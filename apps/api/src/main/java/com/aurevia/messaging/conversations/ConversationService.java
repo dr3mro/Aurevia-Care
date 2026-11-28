@@ -12,7 +12,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.aurevia.api.ApiException;
 import com.aurevia.api.contract.ApiErrorCode;
 import com.aurevia.api.contract.IdempotencyKey;
+import com.aurevia.api.contract.RequestDigest;
 import com.aurevia.audit.AuditAppender;
+import com.aurevia.events.DurableEventContract.DeliveryState;
+import com.aurevia.events.DurableEventContract.OutboxEvent;
+import com.aurevia.events.DeliveryInputs;
 import com.aurevia.messaging.conversations.ConversationContract.AssignRequest;
 import com.aurevia.messaging.conversations.ConversationContract.CloseRequest;
 import com.aurevia.messaging.conversations.ConversationContract.Conversation;
@@ -38,9 +42,10 @@ import com.aurevia.tenant.TenantContext;
  * transaction: membership and roles are re-derived, the action and unit capability
  * are checked, the row is locked and the version is verified; all commands except
  * marking read also require a non-closed state. The conversation change, its
- * append-only facts and the audit event commit together. A reply to a resolved
- * thread reopens the work item only while the verified patient link is still
- * active; a closed thread refuses further mutations.</p>
+ * append-only facts and the audit event commit together; a reply additionally
+ * commits a tenant-scoped notification outbox fact for its published message.
+ * A reply to a resolved thread reopens the work item only while the verified
+ * patient link is still active; a closed thread refuses further mutations.</p>
  *
  * <p>A patient must address a unit through a verified, active connection: the
  * patient, unit and connection identities stored on the conversation are derived
@@ -55,6 +60,10 @@ public class ConversationService {
 
     private static final String SCOPE = "CONVERSATION";
     private static final String RESOURCE_TYPE = "CONVERSATION";
+    /** Stable non-sensitive identifiers for the notification fact published with a reply. */
+    private static final String NOTIFICATION_SENDER = "messaging.conversation";
+    private static final String NOTIFICATION_EVENT_TYPE = "reply.published";
+    private static final String NOTIFICATION_NAMESPACE = "conversation.reply";
 
     private final ConversationRepository repository;
     private final ConversationActions actions;
@@ -193,6 +202,9 @@ public class ConversationService {
                 repository.appendEvent(conversationId, expectedVersion + 1, WorkEventType.REOPENED.wire(),
                         caller.subject(), current.state().wire(), next.wire(), "reply reopened the work item");
             }
+            // The notification fact must join this exact transaction: a failure
+            // here rolls back the message, state, work-item fact and audit fact.
+            repository.insertNotificationOutbox(notification(caller, conversationId, body, key), key.value());
             success(ConversationActions.CONVERSATION_REPLY, conversationId);
             return view(conversationId);
         });
@@ -212,6 +224,30 @@ public class ConversationService {
             throw ApiErrorCode.IDEMPOTENCY_CONFLICT.exception();
         }
         return view(conversationId);
+    }
+
+    /**
+     * Derive the server-side notification fact for an accepted reply.
+     *
+     * <p>The digest binds tenant, authenticated subject, command and normalized
+     * body, so it is a stable non-sensitive fingerprint rather than payload
+     * text. The composite key scopes the client id to one conversation because
+     * a raw client key is not unique across threads; the immutable published
+     * message is the aggregate of this fact, at its create version.</p>
+     *
+     * @param caller         authenticated caller whose reply was accepted
+     * @param conversationId owning conversation
+     * @param body           normalized reply body
+     * @param key            durable client key of the reply
+     * @return the pending outbox event to commit with the reply
+     */
+    private OutboxEvent notification(Caller caller, String conversationId, String body, IdempotencyKey key) {
+        TenantContext context = context();
+        String digest = DeliveryInputs.digest(RequestDigest.of(
+                context.organizationId(), caller.subject(), NOTIFICATION_NAMESPACE, body).hex());
+        return new OutboxEvent(ConversationInputs.newId(), context.organizationId(), conversationId, 1,
+                NOTIFICATION_SENDER, NOTIFICATION_EVENT_TYPE, NOTIFICATION_NAMESPACE, digest,
+                conversationId + ":" + key.value(), DeliveryState.PENDING, 0, null, null, null);
     }
 
     /**

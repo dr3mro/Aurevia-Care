@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import com.aurevia.events.DurableEventContract.OutboxEvent;
 import com.aurevia.messaging.conversations.ConversationContract.Conversation;
 import com.aurevia.messaging.conversations.ConversationContract.InboxEntry;
 import com.aurevia.messaging.conversations.ConversationContract.Message;
@@ -29,7 +30,9 @@ import com.aurevia.messaging.conversations.ConversationContract.WorkItemEvent;
  * row-level security confines it to the active organization. The message and
  * work-item ledgers are append-only for every role, and the V33 triggers derive
  * the conversation author and each message sender from the transaction's
- * {@code app.actor} binding, never from caller input.</p>
+ * {@code app.actor} binding, never from caller input. A reply's notification
+ * outbox insert is owned here for transaction parity with the message insert;
+ * the events-owned table applies the same forced RLS and the V55 actor trigger.</p>
  */
 @Repository
 public class ConversationRepository {
@@ -236,6 +239,46 @@ public class ConversationRepository {
                 .addValue("body", body).addValue("clientMessageId", clientMessageId),
                 results -> results.next() ? results.getString(1) : null);
         return inserted != null;
+    }
+
+    /**
+     * Commit the notification outbox fact for one accepted reply.
+     *
+     * <p>The insert runs on the same named-parameter template as the message
+     * insert, inside the caller's tenant-guarded transaction: it commits or
+     * rolls back with the message, state change, work-item fact and audit fact.
+     * The event's {@code aggregateId} identifies the owning conversation; the
+     * durable row is keyed to the immutable message just published, located by
+     * its durable client id in this statement. Forced row-level security
+     * supplies the tenant and the V55 trigger derives the actor from
+     * {@code app.actor}, so neither value is bound by this method. The conflict
+     * target mirrors the delivery store so a repeated key cannot create a
+     * second notification fact.</p>
+     *
+     * @param notification    server-derived pending notification event
+     * @param clientMessageId durable client key of the accepted message
+     */
+    public void insertNotificationOutbox(OutboxEvent notification, String clientMessageId) {
+        jdbc.update("""
+                INSERT INTO public.delivery_outbox
+                    (organization_id, aggregate_id, aggregate_version, sender, event_type,
+                     namespace, payload_digest, idempotency_key, state)
+                SELECT public.app_org(), message.id, :aggregateVersion, :sender, :eventType,
+                       :namespace, :payloadDigest, :idempotencyKey, :state
+                  FROM public.conversation_message message
+                 WHERE message.conversation_id = CAST(:aggregateId AS uuid)
+                   AND message.client_message_id = :clientMessageId
+                ON CONFLICT (organization_id, sender, event_type, idempotency_key) DO NOTHING
+                """, new MapSqlParameterSource()
+                .addValue("aggregateId", notification.aggregateId())
+                .addValue("aggregateVersion", notification.aggregateVersion())
+                .addValue("sender", notification.sender())
+                .addValue("eventType", notification.eventType())
+                .addValue("namespace", notification.namespace())
+                .addValue("payloadDigest", notification.payloadDigest())
+                .addValue("idempotencyKey", notification.idempotencyKey())
+                .addValue("state", notification.state().wire())
+                .addValue("clientMessageId", clientMessageId));
     }
 
     /**
