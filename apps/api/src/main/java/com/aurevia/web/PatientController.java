@@ -63,7 +63,24 @@ public class PatientController {
     }
 
     /**
-     * Search patients by name.
+     * Search patients with the name inside a JSON command, never in the URL.
+     *
+     * <p>The body is the only place the entered name appears: query strings are
+     * retained independently by proxies and browser history (WEB-02, ARC-06).</p>
+     *
+     * @param request search command carrying the display name or normalized prefix
+     * @return matching patients
+     */
+    @PostMapping("/search")
+    public List<Patient> searchByCommand(@RequestBody PatientSearchRequest request) {
+        return service.search(request.name());
+    }
+
+    /**
+     * Legacy name-in-query search, retained only for callers not yet migrated.
+     *
+     * <p>New clients must use {@code searchByCommand}: a query string is retained
+     * by infrastructure logs and browser history (WEB-02, ARC-06).</p>
      *
      * @param name display name or normalized prefix
      * @return matching patients
@@ -71,6 +88,14 @@ public class PatientController {
     @GetMapping
     public List<Patient> search(@RequestParam String name) {
         return service.search(name);
+    }
+
+    /**
+     * Search command whose name stays out of the request URL.
+     *
+     * @param name display name or normalized prefix validated by the domain service
+     */
+    public record PatientSearchRequest(String name) {
     }
 
     /**

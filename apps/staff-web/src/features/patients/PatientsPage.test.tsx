@@ -162,7 +162,10 @@ describe('PatientsPage search', () => {
     expect(within(table).getByText('SYNTHETIC')).toBeTruthy();
     expect(within(table).getByText('May 12, 1990')).toBeTruthy();
     const descriptor = descriptorAt(0);
-    expect(descriptor.url).toBe('/api/v1/patients?name=Layla');
+    expect(descriptor.method).toBe('POST');
+    expect(descriptor.url).toBe('/api/v1/patients/search');
+    expect(descriptor.url).not.toContain('Layla');
+    expect(descriptor.body).toEqual({ name: 'Layla' });
     expect(descriptor.headers['X-Active-Organization']).toBe(alphaOrganizationId);
     expect(within(table).getByRole('link', { name: 'Layla Haddad' }).getAttribute('href')).toBe(
       '/patients/patient-a1',
