@@ -11,13 +11,13 @@ import type { PatientResponse, PatientViewResponse, RegistrationDraft } from './
 import { registrationBody } from './domain';
 
 /**
- * Patient routes are not published in the generated contract yet, so this
- * module borrows a real contract path for the shared tenant/correlation/
- * idempotency headers and substitutes only the URL.
+ * Shared tenant, correlation and idempotency headers are built from a published
+ * contract path; only the target URL varies. WEB-02 and ARC-06 require that a
+ * patient name never enter that URL, so search carries it in a JSON body.
  */
 const HEADER_SOURCE_PATH: ApiPath = '/api/v1/facilities';
 
-/** Build a descriptor for an unpublished versioned patient route. */
+/** Build a descriptor for a versioned patient route with an explicit URL. */
 function patientDescriptor(
   method: 'GET' | 'POST',
   path: string,
@@ -38,9 +38,12 @@ export async function searchPatients(
   organizationId: string,
 ): Promise<readonly PatientResponse[]> {
   return send<readonly PatientResponse[]>(
-    patientDescriptor('GET', `/api/v1/patients?name=${encodeURIComponent(name)}`, {
-      activeOrganization: organizationId,
-    }),
+    patientDescriptor(
+      'POST',
+      '/api/v1/patients/search',
+      { activeOrganization: organizationId },
+      { name },
+    ),
   );
 }
 

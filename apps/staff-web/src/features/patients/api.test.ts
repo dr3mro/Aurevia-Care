@@ -18,26 +18,32 @@ function descriptorAt(call: number): RequestDescriptor {
 }
 
 describe('patient API client', () => {
-  it('searches on the versioned path with the encoded name and only the tenant header', async () => {
+  it('searches with a JSON body on a URL that never carries the name', async () => {
     const rows = [{ id: 'patient-1' }];
     sendMock.mockResolvedValueOnce(rows);
 
     await expect(searchPatients('Layla Haddad', alphaOrganizationId)).resolves.toEqual(rows);
 
     const descriptor = descriptorAt(0);
-    expect(descriptor.method).toBe('GET');
-    expect(descriptor.url).toBe('/api/v1/patients?name=Layla%20Haddad');
+    expect(descriptor.method).toBe('POST');
+    expect(descriptor.url).toBe('/api/v1/patients/search');
+    expect(descriptor.url).not.toContain('?');
+    expect(descriptor.url).not.toContain('Layla');
     expect(descriptor.headers['X-Active-Organization']).toBe(alphaOrganizationId);
+    expect(descriptor.headers['Content-Type']).toBe('application/json');
     expect(descriptor.headers['Idempotency-Key']).toBeUndefined();
-    expect(descriptor.body).toBeUndefined();
+    expect(descriptor.body).toEqual({ name: 'Layla Haddad' });
   });
 
-  it('percent-encodes an Arabic search name', async () => {
+  it('sends an Arabic search name in the body without encoding it into the URL', async () => {
     sendMock.mockResolvedValueOnce([]);
 
     await searchPatients('ليلى', alphaOrganizationId);
 
-    expect(descriptorAt(0).url).toBe('/api/v1/patients?name=%D9%84%D9%8A%D9%84%D9%89');
+    const descriptor = descriptorAt(0);
+    expect(descriptor.url).toBe('/api/v1/patients/search');
+    expect(descriptor.url).not.toContain('%');
+    expect(descriptor.body).toEqual({ name: 'ليلى' });
   });
 
   it('registers with a fresh idempotency key and no tenant field in the body', async () => {
@@ -93,6 +99,10 @@ describe('patient API client', () => {
     sendMock.mockRejectedValueOnce(failure);
 
     await expect(searchPatients('Layla', alphaOrganizationId)).rejects.toBe(failure);
+
+    const descriptor = descriptorAt(0);
+    expect(descriptor.url).toBe('/api/v1/patients/search');
+    expect(descriptor.body).toEqual({ name: 'Layla' });
   });
 });
 
