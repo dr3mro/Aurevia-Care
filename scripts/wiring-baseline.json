@@ -1,6 +1,5 @@
 {
   "controller-builds": [
-    "apps/api/src/main/java/com/aurevia/messaging/appointments/PatientAppointmentController.java",
     "apps/api/src/main/java/com/aurevia/radiology/ImagingController.java"
   ],
   "fb-suppression": [
@@ -25,10 +24,7 @@
     "db/migrations/V44__rx02_prescription_transmission.sql:rx02_prescription",
     "db/migrations/V44__rx02_prescription_transmission.sql:rx02_submission"
   ],
-  "store-without-durable": [
-    "apps/api/src/main/java/com/aurevia/messaging/appointments/DeviceTokenStore.java",
-    "apps/api/src/main/java/com/aurevia/messaging/appointments/PatientAppointmentStore.java"
-  ],
+  "store-without-durable": [],
   "unreferenced-service": [
     "apps/api/src/main/java/com/aurevia/clinical/templates/TemplateService.java"
   ]
