@@ -4304,16 +4304,20 @@ paths:
         '422': { $ref: '#/components/responses/InvalidRequest' }
   /api/v1/patients:
     get:
-      operationId: patientsearch
-      summary: "Search (GET /api/v1/patients)"
+      operationId: patientsearchlegacy
+      summary: "Legacy search (GET /api/v1/patients)"
+      description: >-
+        Deprecated compatibility route for callers not yet migrated. The
+        controller still accepts a name query string, which infrastructure logs
+        and browser history retain independently of the application (WEB-02,
+        ARC-06). Clients must use POST /api/v1/patients/search; the query
+        parameter is deliberately not published here. Removal is tracked as a
+        follow-up story.
+      deprecated: true
       tags: [patients]
       parameters:
         - $ref: '#/components/parameters/ActiveOrganization'
         - $ref: '#/components/parameters/CorrelationId'
-        - name: name
-          in: query
-          required: false
-          schema: { type: string }
       responses:
         '200':
           description: Successful get response
@@ -4344,6 +4348,34 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PatientRegisterView' }
+        '401': { $ref: '#/components/responses/AuthenticationRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ResourceNotFound' }
+        '409': { $ref: '#/components/responses/StateConflict' }
+        '422': { $ref: '#/components/responses/InvalidRequest' }
+  /api/v1/patients/search:
+    post:
+      operationId: patientsearch
+      summary: "Search (POST /api/v1/patients/search)"
+      description: >-
+        Search patients by display name carried in the JSON body, so the name
+        never enters a URL, proxy access log or browser history.
+      tags: [patients]
+      parameters:
+        - $ref: '#/components/parameters/ActiveOrganization'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/RetryKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PatientSearchRequest' }
+      responses:
+        '200':
+          description: Successful search response
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PatientSearchView' }
         '401': { $ref: '#/components/responses/AuthenticationRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/ResourceNotFound' }
@@ -5698,6 +5730,7 @@ paths:
           required: true
           schema: { type: string }
         - $ref: '#/components/parameters/RetryKey'
+        - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: false
         content:
@@ -5714,6 +5747,7 @@ paths:
         '404': { $ref: '#/components/responses/ResourceNotFound' }
         '409': { $ref: '#/components/responses/StateConflict' }
         '422': { $ref: '#/components/responses/InvalidRequest' }
+        '428': { description: If-Match precondition required }
   /api/v1/clinic/appointments/{id}/check-in:
     post:
       operationId: cliniccheckin
@@ -12346,9 +12380,15 @@ components:
       type: object
       description: Synthetic response projection for GET /api/v1/patients/{patientId}/released-revisions.
       additionalProperties: true
+    PatientSearchRequest:
+      type: object
+      description: Search command; the entered name travels in the body, never in a URL.
+      required: [name]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
     PatientSearchView:
       type: object
-      description: Synthetic response projection for GET /api/v1/patients.
+      description: Synthetic response projection for the patient search routes.
       additionalProperties: true
     PharmacyInboxGetView:
       type: object

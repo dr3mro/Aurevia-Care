@@ -2864,11 +2864,35 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search (GET /api/v1/patients) */
-        get: operations["patientsearch"];
+        /**
+         * Legacy search (GET /api/v1/patients)
+         * @deprecated
+         * @description Deprecated compatibility route for callers not yet migrated. The controller still accepts a name query string, which infrastructure logs and browser history retain independently of the application (WEB-02, ARC-06). Clients must use POST /api/v1/patients/search; the query parameter is deliberately not published here. Removal is tracked as a follow-up story.
+         */
+        get: operations["patientsearchlegacy"];
         put?: never;
         /** Register (POST /api/v1/patients) */
         post: operations["patientregister"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search (POST /api/v1/patients/search)
+         * @description Search patients by display name carried in the JSON body, so the name never enters a URL, proxy access log or browser history.
+         */
+        post: operations["patientsearch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8571,7 +8595,11 @@ export interface components {
         PatientReleasedRevisionsVisibleRevisionsView: {
             [key: string]: unknown;
         };
-        /** @description Synthetic response projection for GET /api/v1/patients. */
+        /** @description Search command; the entered name travels in the body, never in a URL. */
+        PatientSearchRequest: {
+            name: string;
+        };
+        /** @description Synthetic response projection for the patient search routes. */
         PatientSearchView: {
             [key: string]: unknown;
         };
@@ -15836,11 +15864,9 @@ export interface operations {
             422: components["responses"]["InvalidRequest"];
         };
     };
-    patientsearch: {
+    patientsearchlegacy: {
         parameters: {
-            query?: {
-                name?: string;
-            };
+            query?: never;
             header: {
                 /** @description Explicit active organization UUID; membership is verified server-side. */
                 "X-Active-Organization": components["parameters"]["ActiveOrganization"];
@@ -15895,6 +15921,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PatientRegisterView"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ResourceNotFound"];
+            409: components["responses"]["StateConflict"];
+            422: components["responses"]["InvalidRequest"];
+        };
+    };
+    patientsearch: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Explicit active organization UUID; membership is verified server-side. */
+                "X-Active-Organization": components["parameters"]["ActiveOrganization"];
+                /** @description Generated and echoed when absent. */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Opaque client retry key for state-changing commands; the owning service applies replay safety where the command supports it. */
+                "Idempotency-Key"?: components["parameters"]["RetryKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatientSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful search response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientSearchView"];
                 };
             };
             401: components["responses"]["AuthenticationRequired"];
@@ -17778,6 +17840,8 @@ export interface operations {
                 "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
                 /** @description Opaque client retry key for state-changing commands; the owning service applies replay safety where the command supports it. */
                 "Idempotency-Key"?: components["parameters"]["RetryKey"];
+                /** @description Version of the draft the caller last read; weak and quoted validators are accepted. */
+                "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
                 id: string;
@@ -17804,6 +17868,13 @@ export interface operations {
             404: components["responses"]["ResourceNotFound"];
             409: components["responses"]["StateConflict"];
             422: components["responses"]["InvalidRequest"];
+            /** @description If-Match precondition required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     cliniccheckin: {
