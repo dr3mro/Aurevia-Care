@@ -25,6 +25,12 @@ import {
   SupportRequestScreen,
 } from '../features/enrollment/screens';
 import { applyRegistration, commandForSession } from '../features/notifications/registration';
+import type { StatusNoticeSeam } from '../features/notifications/statusChangeTrigger';
+import type {
+  DeliveryDisposition,
+  NoticeLogger,
+  PushGateway,
+} from '../features/notifications/types';
 
 import type { DeviceWriteClient } from '../features/appointments/deviceClient';
 import { eligibleTokens } from '../features/appointments/devices';
@@ -89,6 +95,62 @@ const SYNTHETIC_REGISTERED_DEVICE: DeviceToken = {
 };
 
 /**
+ * Synthetic push port for the installed V1 shell. No provider is wired yet, so
+ * a send is inert and reports acceptance; no provider token is involved.
+ */
+const IDLE_PUSH_GATEWAY: PushGateway = {
+  send(): Promise<DeliveryDisposition> {
+    return Promise.resolve({ kind: 'accepted' });
+  },
+};
+
+/**
+ * Synthetic invalid-token sink for the installed V1 shell. The shared no-op is
+ * reused so no extra uncovered function is introduced; no token is logged.
+ */
+const IDLE_NOTICE_LOGGER: NoticeLogger = {
+  invalidToken: placeholderAction,
+};
+
+/**
+ * Synthetic detail fetch for the installed V1 shell. No authoritative detail
+ * route exists yet, so the fetch resolves to no value and no clinical text can
+ * enter the delivery path.
+ */
+function idleStatusDetail(): Promise<unknown> {
+  return Promise.resolve(undefined);
+}
+
+/**
+ * Build the inert status-notice seam used by the installed shell.
+ *
+ * V1 has no push provider and no authoritative status-change stream, so the
+ * default source accepts a listener but never emits; a wired host supplies its
+ * own emitter through the seam prop. The registry passed here is the tenant-keyed
+ * result of `applyRegistration`; `dispatchNotice` re-filters it with
+ * `eligibleTokens` against the verified organization and patient ids, so
+ * delivery can never select another tenant's or another patient's device. The
+ * notice remains the fixed generic template throughout.
+ *
+ * @param devices tenant-keyed registrations verified for the signed-in session
+ * @returns an inert, content-free seam for the installed patient shell
+ */
+export function buildShellStatusNotices(
+  devices: ReadonlyMap<string, DeviceToken>,
+): StatusNoticeSeam {
+  return {
+    subscribe: () => placeholderAction,
+    auth: { authenticated: true },
+    devices,
+    inbox: [],
+    gateway: IDLE_PUSH_GATEWAY,
+    logger: IDLE_NOTICE_LOGGER,
+    at: placeholderNow(),
+    fetchDetail: idleStatusDetail,
+  };
+}
+
+/**
  * Maximum inline width of readable content. On a large window the shell is
  * centred at this width; narrower windows use the full available width.
  */
@@ -115,6 +177,12 @@ export interface RootNavigatorProps {
   readonly registeredDevice?: DeviceToken;
   /** Injectable device write port; the appointments page builds a real one when omitted. */
   readonly deviceClient?: DeviceWriteClient;
+  /**
+   * Host-owned authoritative status-change source and push gateway. The
+   * installed V1 shell omits it and uses an inert synthetic seam because no
+   * real provider exists; a wired host injects all delivery boundaries together.
+   */
+  readonly statusNotices?: StatusNoticeSeam;
   /** Optional hook for the host after the credential has been cleared. */
   readonly onSessionExpired?: () => void;
 }
@@ -344,6 +412,7 @@ export function RootNavigator({
   transport,
   registeredDevice,
   deviceClient,
+  statusNotices,
   onSessionExpired,
 }: RootNavigatorProps) {
   const [signedOut, setSignedOut] = useState(false);
@@ -396,18 +465,23 @@ export function RootNavigator({
   // foreign or revoked registration can never become a revoke control. A plain const (not a hook)
   // keeps the early return above free of a conditional hook call, and the page
   // reads this mount-time seed before it renders any device action.
+  const registeredDevices = applyRegistration(
+    new Map<string, DeviceToken>(),
+    commandForSession({
+      kind: 'signed_in',
+      organizationId: SYNTHETIC_ORGANIZATION_ID,
+      device: registeredDevice ?? SYNTHETIC_REGISTERED_DEVICE,
+    }),
+  );
   const devices = eligibleTokens(
-    applyRegistration(
-      new Map<string, DeviceToken>(),
-      commandForSession({
-        kind: 'signed_in',
-        organizationId: SYNTHETIC_ORGANIZATION_ID,
-        device: registeredDevice ?? SYNTHETIC_REGISTERED_DEVICE,
-      }),
-    ),
+    registeredDevices,
     SYNTHETIC_ORGANIZATION_ID,
     SYNTHETIC_PATIENT_ID,
   );
+  // The installed shell always supplies a source and gateway: the same verified
+  // tenant-keyed registry feeds the revoke control and the delivery filter, so
+  // the two paths can never disagree about which device is eligible.
+  const shellStatusNotices = statusNotices ?? buildShellStatusNotices(registeredDevices);
 
   const pageProps: AppointmentListPageProps = {
     transport: api,
@@ -416,6 +490,7 @@ export function RootNavigator({
     patientId: SYNTHETIC_PATIENT_ID,
     onSessionExpired: handleSessionExpired,
     initialDevices: devices,
+    statusNotices: shellStatusNotices,
     // Only forward the host's port when one was supplied: an explicitly
     // undefined optional property is rejected under exactOptionalPropertyTypes.
     ...(deviceClient !== undefined ? { deviceClient } : {}),
