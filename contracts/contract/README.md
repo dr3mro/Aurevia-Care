@@ -36,8 +36,12 @@ by X-01.
 | `If-Match` | Positive integer version validator, strong, weak or quoted; compare-and-set belongs to the owning service | `428 PRECONDITION_REQUIRED`, `422 INVALID_IF_MATCH`, `412 STALE_VERSION` |
 | `cursor` / `limit` query | Opaque base64url-without-padding `Cursor` token; limit default `50`, maximum `200` | `422 INVALID_CURSOR`, `422 INVALID_LIMIT` |
 
-All version and idempotency parsing runs after the tenant interceptor, so an
-unauthenticated request still receives `401` rather than a parser error.
+`X-Api-Version` is parsed and refused inside the tenant interceptor before
+authentication and tenant binding, so an unauthenticated caller sending an
+unsupported version receives `422 UNSUPPORTED_API_VERSION` rather than `401`.
+Idempotency parsing still runs after tenant binding: a key is scoped to
+`(organization, subject, command)` and cannot be derived before a tenant is
+selected.
 The canonical request payload is four byte-length-prefixed UTF-8 parts —
 `organizationId`, `subject`, `command`, `payload` — each written as a four-byte
 big-endian length followed by its bytes. The server computes lowercase-hex
@@ -127,6 +131,7 @@ the durable ledger plus explicit clinical and architecture review.
 | Entry point | Primitive | Test |
 |---|---|---|
 | `X-Api-Version` header | `ApiVersion.from` | `ApiContractPrimitivesTest.versionDefaultsToV1AndExposesItsRoute`, `versionAcceptsCaseInsensitiveV1`, `versionRejectsUnsupportedValue` |
+| Unauthenticated `X-Api-Version: v2` | `web.TenantContextInterceptor.preHandle` | `UseVersionedRoutesUnderApiV1CursorTest.unauthenticatedUnsupportedVersionIsRefusedBeforeAuth`, `unauthenticatedRequestWithoutVersionGets401` |
 | `Idempotency-Key` header | `IdempotencyKey.parse` | `ApiContractPrimitivesTest.idempotencyKeyIsRequired`, `idempotencyKeyRejectsMalformedValues`, `idempotencyKeyAcceptsOpaqueTrimmedValue` |
 | Canonical command payload | `RequestDigest.canonicalBytes`, `RequestDigest.of` | `ApiContractPrimitivesTest.digestCanonicalBytesAreLengthPrefixedAndOrderSensitive`, `digestComputesLowercaseHexSha256`, `digestFailsClosedWhenSha256IsUnavailable` |
 | `cursor` and `limit` query | `ByteParts`, `Cursor.decode`, `PageRequest.parse` | `ApiContractPrimitivesTest.bytePartsRoundTripUtf8WithExplicitLengths`, `bytePartsRejectMalformedPayloads`, `cursorRoundTripsTenantScopedOrderingKey`, `cursorRejectsInvalidTokens`, `cursorRejectsNonCanonicalPaddedToken`, `pageAcceptsCursorAndBoundedLimit`, `pageRejectsInvalidLimitsAndForeignCursor` |
