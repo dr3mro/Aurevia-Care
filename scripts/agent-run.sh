@@ -765,7 +765,7 @@ $( { grep -E 'error TS|FAIL |eslint|Cannot find|has no exported' "$out/frontend-
         break
       fi
       activate_ci_config
-      run_agent orca "The quality gate failed, so this task is not complete (repair attempt ${attempt} of 2). Remove every suppression, exclusion, skipped test or lowered threshold it names and fix the cause instead (test the branch, delete the dead code, fix the type). If a reviewer verdict is missing or NO-GO, run that reviewer (code-reviewer, coverage-auditor, devsecops), fix what it finds, run it again, and copy its final VERDICT line into ${notes_file} under the heading \"## Review verdicts\" as \"- <reviewer>: GO\". Gate output:
+      run_agent orca "The quality gate failed, so this task is not complete (repair attempt ${attempt} of 2). Remove every suppression, exclusion, skipped test or lowered threshold it names and fix the cause instead (test the branch, delete the dead code, fix the type). If a reviewer verdict is missing or NO-GO, run that reviewer (code-reviewer, coverage-auditor, devsecops), fix what it finds, run it again, and copy its final VERDICT line into ${notes_file} under the heading \"## Review verdicts\" as \"- <reviewer>: GO\". If the gate names the note revision or revision_binding, keep exactly one canonical line in ${notes_file} with one 40-hex SHA (trailing prose after the SHA is allowed), run 'python3 -I scripts/swarm_gate.py validate-note --note-path ${notes_file}', and fix the line itself; never add a second SHA, skip the note check or weaken ancestry. Gate output:
 $(tail -n 40 "$out/quality.log")" "$out/quality-fix-${attempt}.log" > /dev/null
       restore_config
       commit_agent_work
