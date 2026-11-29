@@ -55,6 +55,7 @@ BUDGET_WORKFLOWS = (
 )
 BRANCH = re.compile(r"swarm/[A-Za-z0-9._-]+")
 LABELS = {
+    "ci-sweep": ("5319e7", "Issue and PR created by the scheduled CI failure sweep"),
     "swarm": ("1d76db", "Pull request opened by a swarm worker"),
     "autofix": ("0e8a16", "Automatic repair of a failed main run"),
     "needs-fix": ("d93f0b", "Integration failed; a worker should fix it"),
