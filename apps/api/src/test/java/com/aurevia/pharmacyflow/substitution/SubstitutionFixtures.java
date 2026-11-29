@@ -81,7 +81,12 @@ final class SubstitutionFixtures {
     }
 
     static Draft draft() {
-        return new Draft(PRESCRIPTION, 1, PATIENT, "draft", ORIGINAL_ID, 1, "Paracetamol",
+        return draftAtVersion(1);
+    }
+
+    /** Return the synthetic draft at a chosen version so tests can freeze a version above one. */
+    static Draft draftAtVersion(int version) {
+        return new Draft(PRESCRIPTION, version, PATIENT, "draft", ORIGINAL_ID, 1, "Paracetamol",
                 "500", "mg", "oral", "twice daily", "60", "tablet", null,
                 "take with water", "pharmacy-a", null, PRESCRIBER, FROM);
     }

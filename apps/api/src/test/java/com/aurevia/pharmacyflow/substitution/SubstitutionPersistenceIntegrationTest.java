@@ -72,7 +72,9 @@ class SubstitutionPersistenceIntegrationTest {
             "73333333-3333-3333-3333-333333333333",
             "73333333-3333-3333-3333-333333333334",
             "73333333-3333-3333-3333-333333333335",
-            "73333333-3333-3333-3333-333333333336"
+            "73333333-3333-3333-3333-333333333336",
+            "73333333-3333-3333-3333-333333333337",
+            "73333333-3333-3333-3333-333333333338"
     };
     private static final java.util.concurrent.atomic.AtomicInteger NEXT_PRESCRIPTION =
             new java.util.concurrent.atomic.AtomicInteger();
@@ -263,6 +265,34 @@ class SubstitutionPersistenceIntegrationTest {
         }
     }
 
+    /** Advance a synthetic draft by exactly one version, as the V43 update guard requires. */
+    private static void bumpDraftVersion(String prescriptionId, int fromVersion) throws Exception {
+        try (Connection connection = DriverManager.getConnection(URL, "aurevia_migrate", "");
+             PreparedStatement update = connection.prepareStatement(
+                     "UPDATE public.prescription_draft SET version = version + 1 "
+                     + "WHERE organization_id = CAST(? AS uuid) AND id = CAST(? AS uuid) AND version = ?")) {
+            try (Statement guc = connection.createStatement()) {
+                guc.execute("SET app.current_org = '" + ORG + "'");
+            }
+            update.setString(1, ORG);
+            update.setString(2, prescriptionId);
+            update.setInt(3, fromVersion);
+            assertEquals(1, update.executeUpdate(), "draft must advance by exactly one version");
+        }
+    }
+
+    private static boolean draftMatches(String prescriptionId, int version, String entryKey) throws Exception {
+        return count("SELECT count(*) FROM public.prescription_draft "
+                + "WHERE organization_id = CAST(? AS uuid) AND id = CAST('" + prescriptionId + "' AS uuid) "
+                + "AND version = " + version + " AND selected_entry_key = '" + entryKey + "'") == 1;
+    }
+
+    private static int auditSuccessCount(String proposalId) throws Exception {
+        return count("SELECT count(*) FROM public.audit_event WHERE organization_id = CAST(? AS uuid) "
+                + "AND action = 'SUBSTITUTION_DECIDED' AND outcome = 'SUCCESS' "
+                + "AND resource_id = '" + proposalId + "'");
+    }
+
     @Test
     void approvalPersistsDecisionAppliesPrescriptionAndAudits() throws Exception {
         String id = proposalId(propose("it-approve-propose"));
@@ -299,6 +329,45 @@ class SubstitutionPersistenceIntegrationTest {
                 + "WHERE organization_id = CAST(? AS uuid) AND proposal_id = CAST('" + id + "' AS uuid)"));
         assertTrue(count("SELECT count(*) FROM public.audit_event WHERE organization_id = CAST(? AS uuid) "
                 + "AND action = 'SUBSTITUTION_DECIDED' AND outcome = 'SUCCESS'") >= 1);
+    }
+
+    @Test
+    void approvalUsesTheDraftVersionCapturedAtPropose() throws Exception {
+        bumpDraftVersion(prescription, 1);
+        String id = proposalId(propose("it-version-capture-propose"));
+        assertNotNull(id);
+
+        decide(id, "approve", PRESCRIBER, "1", "it-version-capture-approve", "synthetic attestation");
+
+        assertEquals("approved", view(id, PHARMACIST, ORG).path("proposal").path("state").asText());
+        assertEquals(2, view(id, PHARMACIST, ORG).path("proposal").path("prescriptionVersion").asInt());
+        assertTrue(draftMatches(prescription, 3, DRUG_ALTERNATIVE));
+        assertEquals(1, count("SELECT count(*) FROM public.pharmacy_substitution_revision "
+                + "WHERE organization_id = CAST(? AS uuid) AND proposal_id = CAST('" + id + "' AS uuid)"));
+        assertEquals(1, auditSuccessCount(id));
+    }
+
+    @Test
+    void approvalIsRejectedWhenTheDraftChangedAfterPropose() throws Exception {
+        bumpDraftVersion(prescription, 1);
+        String id = proposalId(propose("it-draft-changed-propose"));
+        assertNotNull(id);
+        bumpDraftVersion(prescription, 2);
+
+        org.springframework.web.client.HttpStatusCodeException failure =
+                org.junit.jupiter.api.Assertions.assertThrows(
+                        org.springframework.web.client.HttpStatusCodeException.class,
+                        () -> decide(id, "approve", PRESCRIBER, "1", "it-draft-changed-approve",
+                                "synthetic attestation"));
+        assertEquals(412, failure.getStatusCode().value());
+        assertTrue(failure.getResponseBodyAsString().contains("the prescription changed since the proposal was read"),
+                "the 412 must come from the prescription version guard, not the proposal precondition");
+
+        assertEquals("pending", view(id, PHARMACIST, ORG).path("proposal").path("state").asText());
+        assertEquals(0, count("SELECT count(*) FROM public.pharmacy_substitution_revision "
+                + "WHERE organization_id = CAST(? AS uuid) AND proposal_id = CAST('" + id + "' AS uuid)"));
+        assertEquals(0, auditSuccessCount(id));
+        assertTrue(draftMatches(prescription, 3, DRUG_ORIGINAL));
     }
 
     @Test

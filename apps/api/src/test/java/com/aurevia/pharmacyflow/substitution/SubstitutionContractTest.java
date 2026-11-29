@@ -51,15 +51,26 @@ class SubstitutionContractTest {
     @Test
     void proposalRejectsMissingOriginalAndProposedEntries() {
         assertEquals(422, assertThrows(ApiException.class, () -> new Proposal("p", SubstitutionFixtures.ORG,
-                SubstitutionFixtures.PRESCRIPTION, SubstitutionFixtures.PATIENT,
+                SubstitutionFixtures.PRESCRIPTION, 1, SubstitutionFixtures.PATIENT,
                 SubstitutionFixtures.PRESCRIBER, SubstitutionFixtures.PHARMACIST, null,
                 SubstitutionFixtures.alternative(), Reason.STOCK, null, null, check(), State.PENDING, 1,
                 SubstitutionFixtures.AT)).status());
         assertEquals(422, assertThrows(ApiException.class, () -> new Proposal("p", SubstitutionFixtures.ORG,
-                SubstitutionFixtures.PRESCRIPTION, SubstitutionFixtures.PATIENT,
+                SubstitutionFixtures.PRESCRIPTION, 1, SubstitutionFixtures.PATIENT,
                 SubstitutionFixtures.PRESCRIBER, SubstitutionFixtures.PHARMACIST,
                 SubstitutionFixtures.original(), null, Reason.STOCK, null, null, check(), State.PENDING, 1,
                 SubstitutionFixtures.AT)).status());
+    }
+
+    @Test
+    void proposalRejectsANonPositivePrescriptionVersion() {
+        ApiException failure = assertThrows(ApiException.class, () -> new Proposal("p", SubstitutionFixtures.ORG,
+                SubstitutionFixtures.PRESCRIPTION, 0, SubstitutionFixtures.PATIENT,
+                SubstitutionFixtures.PRESCRIBER, SubstitutionFixtures.PHARMACIST,
+                SubstitutionFixtures.original(), SubstitutionFixtures.alternative(), Reason.STOCK,
+                null, null, check(), State.PENDING, 1, SubstitutionFixtures.AT));
+        assertEquals(422, failure.status());
+        assertEquals("INVALID_PROPOSAL", failure.code());
     }
 
     @Test
@@ -87,6 +98,7 @@ class SubstitutionContractTest {
                 List.of(SubstitutionFixtures.tagged(SubstitutionFixtures.alternative())));
         ProposalView view = new ProposalView(proposal("p", Reason.STOCK, State.PENDING), null, supplied);
         supplied.clear();
+        assertEquals(1, view.proposal().prescriptionVersion());
         assertEquals(1, view.alternatives().size());
         assertThrows(UnsupportedOperationException.class, () -> view.alternatives().clear());
         assertEquals(422, assertThrows(ApiException.class,
@@ -103,7 +115,7 @@ class SubstitutionContractTest {
     }
 
     private static Proposal proposalWithCheck(String id, Reason reason, State state, AllergyCheck allergyCheck) {
-        return new Proposal(id, SubstitutionFixtures.ORG, SubstitutionFixtures.PRESCRIPTION,
+        return new Proposal(id, SubstitutionFixtures.ORG, SubstitutionFixtures.PRESCRIPTION, 1,
                 SubstitutionFixtures.PATIENT, SubstitutionFixtures.PRESCRIBER,
                 SubstitutionFixtures.PHARMACIST, SubstitutionFixtures.original(),
                 SubstitutionFixtures.alternative(), reason, null, null, allergyCheck,

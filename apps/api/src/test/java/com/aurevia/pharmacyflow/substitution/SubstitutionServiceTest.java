@@ -432,7 +432,49 @@ class SubstitutionServiceTest {
         service.decide(approve(id, 1, SubstitutionFixtures.PRESCRIBER, CLINICIAN_ROLES, "apply-approve"));
 
         assertEquals(1, application.calls());
+        assertEquals(1, application.lastExpectedVersion());
         assertEquals(SubstitutionFixtures.ALTERNATIVE_ID, application.lastReplacement().entryId());
+    }
+
+    @Test
+    void approvalForwardsThePrescriptionDraftVersionCapturedAtPropose() {
+        catalog.withDraft(SubstitutionFixtures.draftAtVersion(3));
+        ProposalView pending = propose("approve-draft-version-three");
+        assertEquals(3, pending.proposal().prescriptionVersion());
+
+        ProposalView approved = service.decide(approve(pending.proposal().id(), 1,
+                SubstitutionFixtures.PRESCRIBER, CLINICIAN_ROLES, "approve-draft-version-three-decision"));
+
+        assertEquals(State.APPROVED, approved.proposal().state());
+        assertEquals(3, approved.proposal().prescriptionVersion());
+        assertEquals(3, application.lastExpectedVersion());
+    }
+
+    @Test
+    void approvalKeepsTheCapturedVersionWhenTheDraftAdvancesAfterPropose() {
+        catalog.withDraft(SubstitutionFixtures.draftAtVersion(3));
+        ProposalView pending = propose("approve-frozen-draft-version");
+        assertEquals(3, pending.proposal().prescriptionVersion());
+        catalog.withDraft(SubstitutionFixtures.draftAtVersion(4));
+
+        ProposalView approved = service.decide(approve(pending.proposal().id(), 1,
+                SubstitutionFixtures.PRESCRIBER, CLINICIAN_ROLES, "approve-frozen-draft-version-decision"));
+
+        assertEquals(State.APPROVED, approved.proposal().state());
+        assertEquals(3, application.lastExpectedVersion());
+    }
+
+    @Test
+    void declinePreservesTheCapturedPrescriptionVersion() {
+        catalog.withDraft(SubstitutionFixtures.draftAtVersion(3));
+        ProposalView pending = propose("decline-draft-version-three");
+
+        ProposalView declined = service.decide(decline(pending.proposal().id(), 1, null,
+                "decline-draft-version-three-decision"));
+
+        assertEquals(State.DECLINED, declined.proposal().state());
+        assertEquals(3, declined.proposal().prescriptionVersion());
+        assertEquals(0, application.calls());
     }
 
     @Test
