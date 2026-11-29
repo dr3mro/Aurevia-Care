@@ -55,6 +55,15 @@ class InstructionContractTest {
     }
 
     @Test
+    void deliveryFactWireAndParseRoundTrip() {
+        assertEquals("delivered", FactType.DELIVERED.wire());
+        assertEquals(FactType.DELIVERED, FactType.from("delivered"));
+        assertEquals("delivery_failed", FactType.DELIVERY_FAILED.wire());
+        assertEquals(FactType.DELIVERY_FAILED, FactType.from("delivery_failed"));
+        assertThrows(IllegalArgumentException.class, () -> FactType.from("delivery_exploded"));
+    }
+
+    @Test
     void stateWireAndParseRoundTrip() {
         for (State state : State.values()) {
             assertEquals(state, State.from(state.wire()));

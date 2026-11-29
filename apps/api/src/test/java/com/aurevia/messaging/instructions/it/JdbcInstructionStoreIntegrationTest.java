@@ -275,6 +275,24 @@ class JdbcInstructionStoreIntegrationTest {
     }
 
     @Test
+    void deliveryFactTypesAppendAndReadBackInOccurrenceOrder() {
+        bind(ORG_A);
+        String thread = "thread-delivery-facts-1";
+        store.append(fact(thread, 1, FactType.DELIVERED, null, ISSUED));
+        store.append(fact(thread, 1, FactType.DELIVERY_FAILED, null, ISSUED.plusSeconds(1)));
+        List<Fact> facts = store.facts(thread);
+        assertEquals(List.of(FactType.DELIVERED, FactType.DELIVERY_FAILED),
+                facts.stream().map(Fact::type).toList());
+        assertEquals(1, facts.get(0).revision());
+        assertEquals(PATIENT, facts.get(0).recipient());
+        assertNull(facts.get(0).note());
+        assertEquals(1, facts.get(1).revision());
+        assertEquals(PATIENT, facts.get(1).recipient());
+        assertNull(facts.get(1).note());
+        assertTrue(store.facts("missing-thread").isEmpty());
+    }
+
+    @Test
     void supersedeAndWithdrawUpdateStateAndLinksAndMissingThreadFailsClosed() {
         bind(ORG_A);
         store.save(revision("thread-state-1", 1, State.SENT, "First", PATIENT_STATE));

@@ -21,6 +21,7 @@ import com.aurevia.messaging.instructions.InstructionContract.State;
 import com.aurevia.messaging.instructions.InstructionContract.Template;
 import com.aurevia.messaging.instructions.InstructionContract.View;
 import com.aurevia.messaging.instructions.InstructionContract.WithdrawRequest;
+import com.aurevia.messaging.instructions.InstructionNotificationPort.Outcome;
 import com.aurevia.tenant.TenantContext;
 
 /**
@@ -38,17 +39,32 @@ public class InstructionService {
 
     private final InstructionStore store;
     private final InstructionActions actions;
+    private final InstructionNotificationPort notifications;
     private final Clock clock;
 
     /**
-     * Create the service with the application clock.
+     * Compose the service from its Spring-managed ports. This is the single injection
+     * point; the clock is deliberately not injectable because it is a test seam.
+     *
+     * @param store         tenant-scoped instruction store
+     * @param actions       bounded action matrix
+     * @param notifications instruction-owned delivery boundary
+     */
+    @Autowired
+    public InstructionService(InstructionStore store, InstructionActions actions,
+                              InstructionNotificationPort notifications) {
+        this(store, actions, notifications, Clock.systemUTC());
+    }
+
+    /**
+     * Create the service with the local delivery boundary, for standalone HTTP
+     * tests that construct the domain service without Spring.
      *
      * @param store   tenant-scoped instruction store
      * @param actions bounded action matrix
      */
-    @Autowired
     public InstructionService(InstructionStore store, InstructionActions actions) {
-        this(store, actions, Clock.systemUTC());
+        this(store, actions, new LocalInstructionNotificationAdapter(), Clock.systemUTC());
     }
 
     /**
@@ -59,8 +75,23 @@ public class InstructionService {
      * @param clock   application clock
      */
     InstructionService(InstructionStore store, InstructionActions actions, Clock clock) {
+        this(store, actions, new LocalInstructionNotificationAdapter(), clock);
+    }
+
+    /**
+     * Create the service with an injected delivery boundary and clock for
+     * deterministic failure-path tests.
+     *
+     * @param store         tenant-scoped instruction store
+     * @param actions       bounded action matrix
+     * @param notifications instruction-owned delivery boundary
+     * @param clock         application clock
+     */
+    InstructionService(InstructionStore store, InstructionActions actions,
+                       InstructionNotificationPort notifications, Clock clock) {
         this.store = store;
         this.actions = actions;
+        this.notifications = notifications;
         this.clock = clock;
     }
 
@@ -152,6 +183,7 @@ public class InstructionService {
             store.append(new Fact(revision.threadId(), 1, FactType.SENT, patientId, clock.instant(), title));
             store.append(new Fact(revision.threadId(), 1, FactType.DISPATCHED, patientId,
                     clock.instant(), null));
+            recordDelivery(revision);
             return revision;
         });
     }
@@ -198,6 +230,7 @@ public class InstructionService {
                     clock.instant(), "superseded by revision " + number));
             store.append(new Fact(thread, number, FactType.DISPATCHED, current.patientId(),
                     clock.instant(), null));
+            recordDelivery(replacement);
             return store.current(thread).orElseThrow();
         });
     }
@@ -220,6 +253,7 @@ public class InstructionService {
             store.withdraw(thread, current.revision(), reason);
             store.append(new Fact(thread, current.revision(), FactType.WITHDRAWN, current.patientId(),
                     clock.instant(), reason));
+            recordDelivery(current);
             return store.current(thread).orElseThrow();
         });
     }
@@ -316,6 +350,31 @@ public class InstructionService {
             throw forbidden("missing " + action + " permission");
         }
         return work.get();
+    }
+
+    /**
+     * Record the delivery outcome of a published revision as a separate fact.
+     *
+     * <p>The outcome is delivered or failed; a port exception is itself a failed
+     * delivery and never aborts the clinical command, which has already been
+     * saved together with its DISPATCHED fact. The exception message is not
+     * copied into the ledger: the typed fact is the whole outcome, so no clinical
+     * text or transport detail can leak into a patient-visible trail.</p>
+     *
+     * @param published the revision whose notification was attempted
+     */
+    private void recordDelivery(Revision published) {
+        FactType type;
+        try {
+            Outcome outcome = notifications.send(InstructionNotice.instructionUpdate());
+            type = outcome == Outcome.DELIVERED ? FactType.DELIVERED : FactType.DELIVERY_FAILED;
+        } catch (RuntimeException ignored) {
+            // A transport failure must leave a durable outcome rather than a
+            // saved revision with only a DISPATCHED fact and no result.
+            type = FactType.DELIVERY_FAILED;
+        }
+        store.append(new Fact(published.threadId(), published.revision(), type,
+                published.patientId(), clock.instant(), null));
     }
 
     private Revision requireCurrent(String threadId, int expectedVersion, State target) {

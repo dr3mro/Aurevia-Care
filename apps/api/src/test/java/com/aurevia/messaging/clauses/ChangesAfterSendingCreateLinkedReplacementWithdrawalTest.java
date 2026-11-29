@@ -209,6 +209,10 @@ class ChangesAfterSendingCreateLinkedReplacementWithdrawalTest {
                 "replacement must record a patient-notification fact");
         assertEquals(2, countFacts(thread, "DISPATCHED"),
                 "replacement appends a second patient-notification fact");
+        assertTrue(hasFact(thread, "DELIVERED", 2, PATIENT),
+                "the replacement must record a delivery outcome at the new revision");
+        assertEquals(2, countFacts(thread, "DELIVERED"),
+                "send and replacement each append one delivery outcome");
 
         JsonNode list = readJson(mvc.perform(headers(get(THREAD_PATH), "clinician-a", ORG_A)
                         .param("patientId", PATIENT))
@@ -234,6 +238,8 @@ class ChangesAfterSendingCreateLinkedReplacementWithdrawalTest {
                 "withdrawal must record a patient-visible WITHDRAWN fact");
         assertEquals(1, countFacts(thread, "DISPATCHED"),
                 "withdrawal appends no new DISPATCHED fact; the one present came from the send (see Gap)");
+        assertEquals(2, countFacts(thread, "DELIVERED"),
+                "send and withdrawal each append one delivery outcome at the same revision");
 
         JsonNode list = readJson(mvc.perform(headers(get(THREAD_PATH), "clinician-a", ORG_A)
                         .param("patientId", PATIENT))
@@ -255,7 +261,7 @@ class ChangesAfterSendingCreateLinkedReplacementWithdrawalTest {
         assertEquals("SENT", thread.path("history").get(0).path("state").asText());
         assertFalse(hasFact(thread, "REPLACED", 2, PATIENT));
         assertEquals(1, thread.path("current").path("revision").asInt());
-        assertEquals(2, thread.path("facts").size(), "a refused replacement must write no fact");
+        assertEquals(3, thread.path("facts").size(), "a refused replacement must write no fact");
     }
 
     @Test
@@ -269,7 +275,7 @@ class ChangesAfterSendingCreateLinkedReplacementWithdrawalTest {
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
         JsonNode afterDenial = view(threadId, "clinician-a", ORG_A);
         assertEquals(1, afterDenial.path("history").size());
-        assertEquals(2, afterDenial.path("facts").size(), "a refused replacement must write no fact");
+        assertEquals(3, afterDenial.path("facts").size(), "a refused replacement must write no fact");
 
         withdraw(threadId, "assistant-a", ORG_A, "\"1\"")
                 .andExpect(status().isOk())
@@ -288,7 +294,7 @@ class ChangesAfterSendingCreateLinkedReplacementWithdrawalTest {
         JsonNode thread = view(threadId, "clinician-a", ORG_A);
         assertEquals(1, thread.path("history").size(), "a refused replacement must write no revision");
         assertEquals("WITHDRAWN", thread.path("current").path("state").asText());
-        assertEquals(3, thread.path("facts").size(), "a refused replacement must write no fact");
+        assertEquals(5, thread.path("facts").size(), "a refused replacement must write no fact");
     }
 
     @Test
@@ -306,7 +312,7 @@ class ChangesAfterSendingCreateLinkedReplacementWithdrawalTest {
         JsonNode thread = view(threadId, "clinician-a", ORG_A);
         assertEquals(1, thread.path("history").size(), "the peer tenant must write nothing");
         assertEquals("SENT", thread.path("current").path("state").asText());
-        assertEquals(2, thread.path("facts").size(), "a peer tenant must write no fact");
+        assertEquals(3, thread.path("facts").size(), "a peer tenant must write no fact");
     }
 
     @Test
@@ -320,6 +326,6 @@ class ChangesAfterSendingCreateLinkedReplacementWithdrawalTest {
         JsonNode thread = view(threadId, "clinician-a", ORG_A);
         assertEquals(1, thread.path("history").size());
         assertEquals("SENT", thread.path("current").path("state").asText());
-        assertEquals(2, thread.path("facts").size(), "a refused withdrawal must write no fact");
+        assertEquals(3, thread.path("facts").size(), "a refused withdrawal must write no fact");
     }
 }

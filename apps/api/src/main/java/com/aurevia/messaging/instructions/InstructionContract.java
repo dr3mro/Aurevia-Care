@@ -187,7 +187,11 @@ public final class InstructionContract {
         /** The revision was withdrawn. */
         WITHDRAWN("withdrawn"),
         /** Notification dispatch was requested; delivery is a separate fact. */
-        DISPATCHED("dispatched");
+        DISPATCHED("dispatched"),
+        /** The notification reached its generic delivery boundary. */
+        DELIVERED("delivered"),
+        /** The notification was refused or the delivery boundary failed. */
+        DELIVERY_FAILED("delivery_failed");
 
         private final String wire;
 
