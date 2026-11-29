@@ -18,7 +18,9 @@ import com.aurevia.prescription.rx.RxRepository;
  * the same version-guarded repository command the prescriber uses. Ownership,
  * version and market entitlement are re-checked on the locked row inside the
  * caller's transaction, so a revocation between proposal and approval fails
- * closed and rolls the whole decision back. No identity is accepted from the
+ * closed and rolls the whole decision back. The version compared is the
+ * prescription draft version frozen in the proposal at propose time, never the
+ * proposal's own read version. No identity is accepted from the
  * substitution payload; the prescriber is derived from the locked prescription.</p>
  */
 @Component
@@ -51,7 +53,7 @@ public final class PrescriptionSubstitutionService implements SubstitutionApplic
      * @param organizationId active tenant
      * @param subject        approving prescriber
      * @param prescriptionId authoritative prescription identifier
-     * @param expectedVersion version used as the application precondition
+     * @param expectedVersion prescription draft version frozen at propose time, used as the application precondition
      * @param replacement     replacement catalog entry
      * @throws com.aurevia.api.ApiException on denial, a stale version, missing
      *         entitlement or an invisible prescription

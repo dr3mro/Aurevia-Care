@@ -90,9 +90,11 @@ public final class SubstitutionService {
      *
      * <p>The entry must be the one selected on the draft, and the proposed entry
      * must be one of its tagged alternatives with the same strength and approved
-     * route. A verified allergy conflict needs a documented override reason. A
-     * retry with the same idempotency key returns the original proposal without
-     * writing a second one.</p>
+     * route. A verified allergy conflict needs a documented override reason. The
+     * prescription draft version is frozen in the proposal and becomes the
+     * precondition for approval, so a draft that changes afterwards is rejected
+     * instead of being silently re-baked. A retry with the same idempotency key
+     * returns the original proposal without writing a second one.</p>
      *
      * @param command propose command with verified tenant, actor and roles
      * @return the pending proposal with its side-by-side entries and allergy check
@@ -163,8 +165,9 @@ public final class SubstitutionService {
         }
 
         Proposal proposal = new Proposal(SubstitutionInputs.newId(), command.organizationId(),
-                command.prescriptionId(), draft.patientId(), draft.prescriberSubject(), command.subject(),
-                currentEntry, proposed, reason, note, overrideReason, check, State.PENDING, 1, now);
+                command.prescriptionId(), draft.version(), draft.patientId(), draft.prescriberSubject(),
+                command.subject(), currentEntry, proposed, reason, note, overrideReason, check, State.PENDING, 1,
+                now);
         List<Alternative> alternatives = drugCatalog.alternativesFor(currentEntry, now);
         if (!store.claim(command.organizationId(), COMMAND_PROPOSE, key, proposal.id())) {
             return replay(command.organizationId(), COMMAND_PROPOSE, key);
@@ -178,7 +181,8 @@ public final class SubstitutionService {
      *
      * <p>Approval re-resolves the catalog and the allergy, requires an explicit
      * attestation, rechecks the proposal version and prescribing entitlement and
-     * forwards that version as the application precondition, records an immutable
+     * forwards the prescription draft version frozen at propose time as the
+     * application precondition, records an immutable
      * signed revision, applies the replacement
      * through the prescription workflow and appends the audit event. A decline
      * records no revision. Both close the proposal with a fresh version so a stale
@@ -255,17 +259,19 @@ public final class SubstitutionService {
                     command.subject(), freshCheck, command.attestation(),
                     freshProposed.approvalProvenance(), now);
             application.apply(command.organizationId(), command.subject(), current.prescriptionId(),
-                    current.version(), freshProposed);
+                    current.prescriptionVersion(), freshProposed);
             store.insertRevision(command.organizationId(), revision);
             updated = new Proposal(current.id(), current.organizationId(), current.prescriptionId(),
-                    current.patientId(), current.prescriberSubject(), current.proposedBy(), current.original(),
-                    current.proposed(), current.reason(), note, current.overrideReason(), current.allergyCheck(),
-                    State.APPROVED, nextVersion, current.proposedAt());
+                    current.prescriptionVersion(), current.patientId(), current.prescriberSubject(),
+                    current.proposedBy(), current.original(), current.proposed(), current.reason(), note,
+                    current.overrideReason(), current.allergyCheck(), State.APPROVED, nextVersion,
+                    current.proposedAt());
         } else {
             updated = new Proposal(current.id(), current.organizationId(), current.prescriptionId(),
-                    current.patientId(), current.prescriberSubject(), current.proposedBy(), current.original(),
-                    current.proposed(), current.reason(), note, current.overrideReason(), current.allergyCheck(),
-                    State.DECLINED, nextVersion, current.proposedAt());
+                    current.prescriptionVersion(), current.patientId(), current.prescriberSubject(),
+                    current.proposedBy(), current.original(), current.proposed(), current.reason(), note,
+                    current.overrideReason(), current.allergyCheck(), State.DECLINED, nextVersion,
+                    current.proposedAt());
         }
         store.closeProposal(updated, now);
         audit.append(TenantContext.current(), AUDIT_PURPOSE, AUDIT_ACTION, AUDIT_RESOURCE_TYPE,

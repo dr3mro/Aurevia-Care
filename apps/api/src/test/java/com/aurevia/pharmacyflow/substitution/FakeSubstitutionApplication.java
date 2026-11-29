@@ -6,6 +6,7 @@ import com.aurevia.prescription.PrescriptionContract.DrugEntry;
 final class FakeSubstitutionApplication implements SubstitutionApplication {
 
     private int calls;
+    private int lastExpectedVersion;
     private DrugEntry lastReplacement;
     private RuntimeException failure;
 
@@ -16,11 +17,17 @@ final class FakeSubstitutionApplication implements SubstitutionApplication {
             throw failure;
         }
         calls++;
+        lastExpectedVersion = expectedVersion;
         lastReplacement = replacement;
     }
 
     int calls() {
         return calls;
+    }
+
+    /** Return the prescription version precondition the kernel forwarded on the last apply. */
+    int lastExpectedVersion() {
+        return lastExpectedVersion;
     }
 
     DrugEntry lastReplacement() {

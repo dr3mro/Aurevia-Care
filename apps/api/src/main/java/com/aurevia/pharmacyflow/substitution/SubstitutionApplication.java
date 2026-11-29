@@ -11,8 +11,9 @@ import com.aurevia.prescription.PrescriptionContract.DrugEntry;
  * decision back. The named prescriber's active membership, version precondition
  * and market entitlement are re-derived there rather than trusted from the
  * proposal, which may have been read before a permission was revoked. The
- * production applier compares the forwarded proposal version with the locked
- * draft, and the production adapter is
+ * production applier compares the forwarded prescription draft version, frozen
+ * when the proposal was created, with the locked draft, and the production
+ * adapter is
  * {@link com.aurevia.prescription.PrescriptionSubstitutionService}.</p>
  */
 public interface SubstitutionApplication {
@@ -23,7 +24,7 @@ public interface SubstitutionApplication {
      * @param organizationId         active tenant
      * @param subject                approving prescriber
      * @param prescriptionId         authoritative prescription identifier
-     * @param expectedVersion        version used as the application precondition
+     * @param expectedVersion        prescription draft version frozen at propose time, used as the application precondition
      * @param replacement            replacement catalog entry
      * @throws com.aurevia.api.ApiException on denial, a stale version or missing entitlement
      */

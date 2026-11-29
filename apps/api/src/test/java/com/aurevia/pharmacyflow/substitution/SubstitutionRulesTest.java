@@ -30,7 +30,7 @@ class SubstitutionRulesTest {
     @Test
     void partyCheckCoversProposerPrescriberAndOutsider() {
         Proposal proposal = new Proposal("p", SubstitutionFixtures.ORG,
-                SubstitutionFixtures.PRESCRIPTION, SubstitutionFixtures.PATIENT,
+                SubstitutionFixtures.PRESCRIPTION, 1, SubstitutionFixtures.PATIENT,
                 SubstitutionFixtures.PRESCRIBER, SubstitutionFixtures.PHARMACIST,
                 SubstitutionFixtures.original(), SubstitutionFixtures.alternative(), Reason.STOCK,
                 null, null, SubstitutionFixtures.noConflictCheck(), State.PENDING, 1,

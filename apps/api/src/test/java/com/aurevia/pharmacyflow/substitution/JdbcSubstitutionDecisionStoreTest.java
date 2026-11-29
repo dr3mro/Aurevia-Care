@@ -43,7 +43,7 @@ class JdbcSubstitutionDecisionStoreTest {
     }
 
     private Proposal proposal() {
-        return new Proposal("p-1", SubstitutionFixtures.ORG, substitutionId(),
+        return new Proposal("p-1", SubstitutionFixtures.ORG, substitutionId(), 1,
                 SubstitutionFixtures.PATIENT, SubstitutionFixtures.PRESCRIBER,
                 SubstitutionFixtures.PHARMACIST, SubstitutionFixtures.original(),
                 SubstitutionFixtures.alternative(), SubstitutionContract.Reason.STOCK, null, null,
@@ -134,7 +134,7 @@ class JdbcSubstitutionDecisionStoreTest {
     @Test
     void closingAProposalRequiresExactlyOneWinner() {
         Proposal closed = new Proposal(proposal().id(), SubstitutionFixtures.ORG,
-                substitutionId(), SubstitutionFixtures.PATIENT, SubstitutionFixtures.PRESCRIBER,
+                substitutionId(), 1, SubstitutionFixtures.PATIENT, SubstitutionFixtures.PRESCRIBER,
                 SubstitutionFixtures.PHARMACIST, SubstitutionFixtures.original(),
                 SubstitutionFixtures.alternative(), SubstitutionContract.Reason.STOCK, null, null,
                 SubstitutionFixtures.noConflictCheck(), SubstitutionContract.State.APPROVED, 2,
