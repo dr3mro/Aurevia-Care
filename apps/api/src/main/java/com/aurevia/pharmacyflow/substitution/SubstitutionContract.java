@@ -19,6 +19,12 @@ import com.fasterxml.jackson.annotation.JsonValue;
  * decline leaves the originally prescribed medication untouched. The types
  * carry no transport or persistence concern and reuse the versioned drug
  * catalog entries and tagged alternatives from the prescription domain.</p>
+ *
+ * <p>A proposal's own {@code version} is its optimistic read version for the
+ * decision; {@code prescriptionVersion} is the prescription draft version frozen
+ * when the proposal was created and is the precondition for applying an approval.
+ * Keeping the two distinct means a draft that changes after the proposal cannot
+ * be silently re-baked into the approved prescription.</p>
  */
 public final class SubstitutionContract {
 
@@ -102,18 +108,20 @@ public final class SubstitutionContract {
      *
      * @return this immutable proposal
      */
-    public record Proposal(String id, String organizationId, String prescriptionId, String patientId,
-                           String prescriberSubject, String proposedBy, DrugEntry original,
+    public record Proposal(String id, String organizationId, String prescriptionId, int prescriptionVersion,
+                           String patientId, String prescriberSubject, String proposedBy, DrugEntry original,
                            DrugEntry proposed, Reason reason, String note, String overrideReason,
                            AllergyCheck allergyCheck, State state, int version, Instant proposedAt) {
 
         /**
          * Validate the proposal identity and bound collaborators.
          *
-         * @throws ApiException when identity, version or a required collaborator is missing
+         * @throws ApiException when identity, a version or a required collaborator is missing
          */
         public Proposal {
             SubstitutionInputs.requireText(id, "INVALID_PROPOSAL", "proposal id is required");
+            SubstitutionInputs.requirePositive(prescriptionVersion, "INVALID_PROPOSAL",
+                    "prescription version must be positive");
             SubstitutionInputs.requirePositive(version, "INVALID_PROPOSAL", "proposal version must be positive");
             if (original == null) {
                 throw new ApiException(422, "INVALID_PROPOSAL", "a proposal needs the original catalog entry");
