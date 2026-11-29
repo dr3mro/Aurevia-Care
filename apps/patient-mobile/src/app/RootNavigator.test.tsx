@@ -5,7 +5,7 @@
  * languages, while the navigator adds the four contract tabs.
  */
 import { jest } from '@jest/globals';
-import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { registerRootComponent } from 'expo';
 
 import App from '../../App';
@@ -14,9 +14,21 @@ import { clearToken } from '../api/tokenStore';
 import { TransportError } from '../api/transport';
 import type { Transport } from '../api/transport';
 import type { DeviceWriteClient } from '../features/appointments/deviceClient';
-import type { DeviceToken } from '../features/appointments/types';
+import { GENERIC_NOTICE } from '../features/appointments/notifications';
+import { tenantKey } from '../features/appointments/tenancy';
+import type {
+  DeviceToken,
+  GenericNotice,
+  InvalidTokenEvent,
+} from '../features/appointments/types';
+import type {
+  AppointmentStatusChange,
+  StatusNoticeSeam,
+} from '../features/notifications/statusChangeTrigger';
+import type { DeliveryDisposition, InboxItem } from '../features/notifications/types';
 import { appText } from './messages';
-import { RootNavigator } from './RootNavigator';
+import { placeholderNow } from './providers';
+import { buildShellStatusNotices, RootNavigator } from './RootNavigator';
 import { TAB_DEFINITIONS } from './tabs';
 
 jest.mock('expo', () => ({
@@ -393,5 +405,289 @@ describe('installed device revocation', () => {
       '/api/v1/patient/appointments/devices/dev-1?patientId=synthetic-patient',
     );
     await waitFor(() => expect(view.queryByTestId('revoke-dev-1')).toBeNull());
+  });
+});
+
+/** Approved generic text as literals; the placeholder body differs from it. */
+const approvedNotice: GenericNotice = {
+  title: 'Appointment update',
+  body: 'You have an update about your appointment. Open the app to view details.',
+};
+
+/** Synthetic clinical detail; the fetcher may see it, the push never may. */
+const syntheticDetail = {
+  id: 'apt-1',
+  patientName: 'Layla Synthetic',
+  facilityCode: 'synthetic-facility',
+  status: 'cancelled',
+  result: 'Hemoglobin 7.2',
+  startsAt: '2026-12-01T07:00:00Z',
+};
+
+const clinicalFields = [
+  syntheticDetail.patientName,
+  syntheticDetail.facilityCode,
+  syntheticDetail.status,
+  syntheticDetail.result,
+  syntheticDetail.startsAt,
+  syntheticDetail.id,
+];
+
+const statusDetailRef = 'synthetic-organization\u0000apt-1';
+
+/** One synthetic status change emitted through the installed shell's seam. */
+const statusChangeEvent: AppointmentStatusChange = {
+  organizationId: 'synthetic-organization',
+  patientId: 'synthetic-patient',
+  appointmentId: 'apt-1',
+  status: 'cancelled',
+  detailRef: statusDetailRef,
+};
+
+interface StatusSeamOptions {
+  readonly authenticated?: boolean;
+  readonly fetchDetail?: (ref: string) => Promise<unknown>;
+  readonly disposition?: DeliveryDisposition;
+}
+
+type StatusListener = (change: AppointmentStatusChange) => void;
+
+/**
+ * Build a port whose subscribe seam is the only way a change enters the shell.
+ * Every boundary is a spy so the tests prove the shell delegates to the page,
+ * which in turn delegates to the shared notification domain.
+ */
+function statusSeam(options: StatusSeamOptions = {}) {
+  let captured: StatusListener | undefined;
+  let subscribed = 0;
+  let unsubscribed = 0;
+  const tokens: string[] = [];
+  const notices: GenericNotice[] = [];
+  const fetchCalls: string[] = [];
+  const logged: InvalidTokenEvent[] = [];
+
+  const unsubscribe = jest.fn<() => void>(() => {
+    unsubscribed += 1;
+  });
+  const subscribe = jest.fn<(listener: StatusListener) => () => void>((listener) => {
+    subscribed += 1;
+    captured = listener;
+    return unsubscribe;
+  });
+  const send = jest.fn<(token: string, notice: GenericNotice) => Promise<DeliveryDisposition>>(
+    async (token, notice) => {
+      tokens.push(token);
+      notices.push(notice);
+      return options.disposition ?? { kind: 'accepted' };
+    },
+  );
+  const fetchDetail = jest.fn<(ref: string) => Promise<unknown>>(async (ref) => {
+    fetchCalls.push(ref);
+    const fetcher = options.fetchDetail ?? (async () => syntheticDetail);
+    return fetcher(ref);
+  });
+  const invalidToken = jest.fn<(event: InvalidTokenEvent) => void>((event) => {
+    logged.push(event);
+  });
+
+  const device: DeviceToken = {
+    id: 'dev-1',
+    patientId: 'synthetic-patient',
+    state: 'active',
+    token: 'synthetic-dev-1',
+  };
+  const devices = new Map([[tenantKey('synthetic-organization', device.id), device]]);
+  const inbox: readonly InboxItem[] = [{ id: 'notice-1', detailRef: statusDetailRef }];
+  const seam: StatusNoticeSeam = {
+    subscribe,
+    auth: { authenticated: options.authenticated ?? true },
+    devices,
+    inbox,
+    gateway: { send },
+    logger: { invalidToken },
+    at: '2026-11-27T09:00:00Z',
+    fetchDetail,
+  };
+  return {
+    seam,
+    devices,
+    tokens,
+    notices,
+    fetchCalls,
+    logged,
+    subscribe,
+    unsubscribe,
+    send,
+    fetchDetail,
+    invalidToken,
+    subscribedCount: () => subscribed,
+    unsubscribedCount: () => unsubscribed,
+    emit: async (event: AppointmentStatusChange = statusChangeEvent) => {
+      await act(async () => {
+        captured?.(event);
+      });
+    },
+  };
+}
+
+describe('installed status notice source and gateway (PAT-01)', () => {
+  it('sends one content-free notice when the shell source emits a status change', async () => {
+    const h = statusSeam();
+    const onSessionExpired = jest.fn();
+    const view = await render(
+      <RootNavigator locale="en" statusNotices={h.seam} onSessionExpired={onSessionExpired} />,
+    );
+    await waitFor(() => expect(h.subscribedCount()).toBe(1));
+    expect(h.subscribe).toHaveBeenCalledTimes(1);
+
+    await h.emit();
+
+    await waitFor(() => expect(h.send).toHaveBeenCalledTimes(1));
+    expect(h.tokens).toEqual(['synthetic-dev-1']);
+    expect(h.notices).toEqual([GENERIC_NOTICE]);
+    expect(h.fetchCalls).toEqual([statusDetailRef]);
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    expect(view.getByTestId('generic-notice').props.children).toBe(
+      `${approvedNotice.title} — ${approvedNotice.body}`,
+    );
+    const egress = JSON.stringify({ notices: h.notices, devices: [...h.devices.values()] });
+    for (const field of clinicalFields) {
+      expect(egress).not.toContain(field);
+    }
+    expect(JSON.stringify(h.notices)).not.toContain('synthetic-dev-1');
+  });
+
+  it('sends once when the same change is emitted twice', async () => {
+    const h = statusSeam();
+    await render(<RootNavigator locale="en" statusNotices={h.seam} />);
+    await waitFor(() => expect(h.subscribedCount()).toBe(1));
+
+    await h.emit();
+    await h.emit();
+
+    expect(h.send).toHaveBeenCalledTimes(1);
+    expect(h.tokens).toEqual(['synthetic-dev-1']);
+    expect(h.fetchCalls).toEqual([statusDetailRef]);
+  });
+
+  it('ignores a change for another tenant or patient', async () => {
+    const h = statusSeam();
+    await render(<RootNavigator locale="en" statusNotices={h.seam} />);
+    await waitFor(() => expect(h.subscribedCount()).toBe(1));
+
+    await h.emit({ ...statusChangeEvent, organizationId: 'org-b' });
+    await h.emit({ ...statusChangeEvent, patientId: 'patient-2' });
+
+    expect(h.send).not.toHaveBeenCalled();
+    expect(h.tokens).toEqual([]);
+    expect(h.fetchDetail).not.toHaveBeenCalled();
+    expect(h.fetchCalls).toEqual([]);
+    expect([...h.devices.values()].map((device) => device.state)).toEqual(['active']);
+  });
+
+  it('ends the session and sends nothing when detail retrieval reports a 401', async () => {
+    jest.mocked(clearToken).mockReset().mockResolvedValue(undefined);
+    const h = statusSeam({
+      fetchDetail: async () => {
+        throw new TransportError('unauthenticated', {});
+      },
+    });
+    const onSessionExpired = jest.fn();
+    await render(
+      <RootNavigator locale="en" statusNotices={h.seam} onSessionExpired={onSessionExpired} />,
+    );
+    await waitFor(() => expect(h.subscribedCount()).toBe(1));
+
+    await h.emit();
+
+    await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
+    expect(clearToken).toHaveBeenCalledTimes(1);
+    expect(h.fetchDetail).toHaveBeenCalledWith(statusDetailRef);
+    expect(h.send).not.toHaveBeenCalled();
+    expect(h.tokens).toEqual([]);
+  });
+
+  it('fetches no detail and sends nothing while unauthenticated', async () => {
+    const h = statusSeam({ authenticated: false });
+    await render(<RootNavigator locale="en" statusNotices={h.seam} />);
+    await waitFor(() => expect(h.subscribedCount()).toBe(1));
+
+    await h.emit();
+
+    expect(h.fetchDetail).not.toHaveBeenCalled();
+    expect(h.fetchCalls).toEqual([]);
+    expect(h.send).not.toHaveBeenCalled();
+    expect(h.tokens).toEqual([]);
+  });
+
+  it('unsubscribes the shell seam on unmount', async () => {
+    const h = statusSeam();
+    const view = await render(<RootNavigator locale="en" statusNotices={h.seam} />);
+    await waitFor(() => expect(h.subscribedCount()).toBe(1));
+    expect(h.unsubscribedCount()).toBe(0);
+
+    await act(async () => {
+      view.unmount();
+    });
+
+    expect(h.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(h.unsubscribedCount()).toBe(1);
+  });
+
+  it('logs a rejected provider token without ever logging the token value', async () => {
+    const h = statusSeam({ disposition: { kind: 'invalid', reason: 'provider_rejected' } });
+    await render(<RootNavigator locale="en" statusNotices={h.seam} />);
+    await waitFor(() => expect(h.subscribedCount()).toBe(1));
+
+    await h.emit();
+
+    await waitFor(() => expect(h.invalidToken).toHaveBeenCalledTimes(1));
+    expect(h.tokens).toEqual(['synthetic-dev-1']);
+    expect(h.logged).toEqual([{
+      deviceId: 'dev-1',
+      patientId: 'synthetic-patient',
+      reason: 'provider_rejected',
+      at: '2026-11-27T09:00:00Z',
+    }]);
+    expect(JSON.stringify(h.logged)).not.toContain('synthetic-dev-1');
+  });
+
+  it('exercises the inert default seam built with no injected host', async () => {
+    const view = await render(<RootNavigator locale="en" />);
+    await waitFor(() => expect(view.getByTestId('appointment-list')).toBeTruthy());
+    expect(view.getByTestId('generic-notice').props.children).toBe(
+      `${approvedNotice.title} — ${approvedNotice.body}`,
+    );
+
+    const device: DeviceToken = {
+      id: 'dev-1',
+      patientId: 'synthetic-patient',
+      state: 'active',
+      token: 'synthetic-device-token',
+    };
+    const registry = new Map([[tenantKey('synthetic-organization', device.id), device]]);
+    const seam = buildShellStatusNotices(registry);
+    expect(seam.devices).toBe(registry);
+    expect(seam.auth).toEqual({ authenticated: true });
+    expect(seam.inbox).toEqual([]);
+    expect(seam.at).toBe(placeholderNow());
+
+    const listener = jest.fn<StatusListener>();
+    const unsubscribe = seam.subscribe(listener);
+    expect(typeof unsubscribe).toBe('function');
+    unsubscribe();
+    expect(listener).not.toHaveBeenCalled();
+    await expect(seam.gateway.send('synthetic-device-token', GENERIC_NOTICE)).resolves.toEqual({
+      kind: 'accepted',
+    });
+    expect(() =>
+      seam.logger.invalidToken({
+        deviceId: 'dev-1',
+        patientId: 'synthetic-patient',
+        reason: 'provider_rejected',
+        at: placeholderNow(),
+      }),
+    ).not.toThrow();
+    await expect(seam.fetchDetail(statusDetailRef)).resolves.toBeUndefined();
   });
 });
