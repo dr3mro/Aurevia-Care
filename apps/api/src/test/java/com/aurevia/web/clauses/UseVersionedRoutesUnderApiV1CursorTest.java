@@ -281,6 +281,39 @@ class UseVersionedRoutesUnderApiV1CursorTest {
                 response.getHeaders().getFirst(CorrelationIdFilter.CORRELATION_HEADER));
     }
 
+    /**
+     * An unsupported version is refused at the boundary before authentication:
+     * a caller with no synthetic identity still receives the version error and
+     * a traceable correlation header rather than a 401.
+     */
+    @Test
+    void unauthenticatedUnsupportedVersionIsRefusedBeforeAuth() {
+        ResponseEntity<String> response = get("/api/v1/staff?limit=2", null, null,
+                CORRELATION_ID, "v2");
+        assertEquals(422, response.getStatusCode().value(), response.getBody());
+        assertEquals("UNSUPPORTED_API_VERSION", stringField(response.getBody(), "code"),
+                response.getBody());
+        assertFalse(response.getBody().contains("\"subject\""),
+                "the error body must not expose staff rows");
+        assertFalse(response.getBody().contains(ORG_A),
+                "the error body must not expose the tenant id");
+        assertEquals(CORRELATION_ID,
+                response.getHeaders().getFirst(CorrelationIdFilter.CORRELATION_HEADER));
+    }
+
+    /**
+     * Control for ordering: with no version error the same unauthenticated
+     * request reaches the identity guard and is refused with a uniform 401.
+     */
+    @Test
+    void unauthenticatedRequestWithoutVersionGets401() {
+        ResponseEntity<String> response = get("/api/v1/staff?limit=2", null, null,
+                CORRELATION_ID, null);
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode(), response.getBody());
+        assertEquals("UNAUTHENTICATED", stringField(response.getBody(), "code"),
+                response.getBody());
+    }
+
     /** An absent X-Api-Version header still selects the only routed version, v1. */
     @Test
     void absentVersionDefaultsToV1() {
