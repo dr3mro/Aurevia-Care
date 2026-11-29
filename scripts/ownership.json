@@ -28,6 +28,7 @@
   ],
   "files": {
     "scripts/agent-run.sh": "project",
+    "scripts/ci_failure_sweep.py": "project",
     "scripts/aurevia/aurevia.sh": "project",
     "scripts/build-and-test.sh": "project",
     "scripts/check-constraints.py": "project",

@@ -1,0 +1,573 @@
+name: CI failure sweep
+# Every 12 hours, inspect all Actions runs from the previous 12 hours, ask
+# read-only expert agents for a root cause and fix plan, and open one issue and
+# one labelled PR for each distinct cause. A trusted owner can reply on the
+# issue with `/ci-fix-<issue-number> <request>`; the same loop implements the
+# change on that branch and resubmits the PR. A person always merges.
+# The agent jobs hold no GitHub write token; the jobs that create issues, PRs
+# and commits run on fresh runners with trusted scripts from main.
+on:
+  schedule:
+    - cron: '17 */12 * * *'
+  workflow_dispatch:
+    inputs:
+      window_hours:
+        description: Hours of Actions history to inspect (1-24)
+        type: string
+        required: false
+        default: '12'
+      max_candidates:
+        description: Maximum distinct failures to diagnose (1-4)
+        type: string
+        required: false
+        default: '4'
+      dry_run:
+        description: Diagnose only; do not create branches, issues or pull requests
+        type: boolean
+        required: false
+        default: false
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+concurrency:
+  group: ci-failure-sweep-${{ github.repository }}-${{ github.run_id }}
+  cancel-in-progress: false
+env:
+  SWARM_MODEL: ${{ vars.SWARM_MODEL || 'opencode-go/hy4-flash-free' }}
+
+jobs:
+  collect:
+    name: Collect failed runs
+    if: github.event_name != 'issue_comment'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      count: ${{ steps.candidates.outputs.count }}
+      matrix: ${{ steps.candidates.outputs.matrix }}
+      dry_run: ${{ steps.inputs.outputs.dry_run }}
+      image_prefix: ${{ steps.image.outputs.prefix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+      - id: image
+        run: echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}-agent" >> "$GITHUB_OUTPUT"
+      - id: inputs
+        name: Validate dispatch inputs through env
+        env:
+          WINDOW: ${{ inputs.window_hours || '12' }}
+          MAX: ${{ inputs.max_candidates || '4' }}
+          DRY: ${{ inputs.dry_run || false }}
+        run: |
+          set -euo pipefail
+          python3 -I - "$WINDOW" "$MAX" <<'PY'
+          import sys
+          window, maximum = int(sys.argv[1]), int(sys.argv[2])
+          if not 1 <= window <= 24 or not 1 <= maximum <= 4:
+              raise SystemExit("window_hours must be 1-24 and max_candidates 1-4")
+          PY
+          echo "dry_run=$DRY" >> "$GITHUB_OUTPUT"
+      - name: Fetch paginated run history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" \
+            | jq -s '[.[].workflow_runs[]] | {workflow_runs: .}' > "$RUNNER_TEMP/runs.json"
+      - id: candidates
+        name: Reduce failures to sanitized causes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WINDOW: ${{ inputs.window_hours || '12' }}
+          MAX: ${{ inputs.max_candidates || '4' }}
+        run: |
+          set -euo pipefail
+          python3 -I - "$RUNNER_TEMP/runs.json" "$RUNNER_TEMP/candidates.json" "$WINDOW" "$MAX" <<'PY'
+          import datetime
+          import json
+          import os
+          import subprocess
+          import sys
+          sys.path.insert(0, "scripts")
+          import ci_failure_sweep as sweep
+
+          raw = json.load(open(sys.argv[1], encoding="utf-8")).get("workflow_runs", [])
+          runs = [{
+              "databaseId": r.get("id"), "createdAt": r.get("created_at"),
+              "conclusion": r.get("conclusion"), "event": r.get("event"),
+              "name": r.get("name"), "headSha": r.get("head_sha"),
+              "url": r.get("html_url"),
+          } for r in raw]
+          logs = {}
+          for run in runs:
+              if run["conclusion"] in sweep.CONCLUSIONS and run["event"] != "pull_request":
+                  result = subprocess.run(
+                      ["gh", "run", "view", str(run["databaseId"]), "--log-failed"],
+                      capture_output=True, text=True, check=False)
+                  logs[run["databaseId"]] = result.stdout
+          found = sweep.collect(runs, datetime.datetime.now(datetime.timezone.utc),
+                                int(sys.argv[3]), int(sys.argv[4]), logs)
+          with open(sys.argv[2], "w", encoding="utf-8") as handle:
+              json.dump(found, handle)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"count={len(found)}\n")
+              output.write("matrix=" + json.dumps([c["run_id"] for c in found]) + "\n")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ci-failure-candidates-${{ github.run_id }}
+          path: ${{ runner.temp }}/candidates.json
+          retention-days: 3
+
+  diagnose:
+    name: Diagnose candidate ${{ matrix.candidate }}
+    needs: collect
+    if: needs.collect.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      max-parallel: 4
+      fail-fast: false
+      matrix:
+        candidate: ${{ fromJSON(needs.collect.outputs.matrix) }}
+    container:
+      image: ${{ needs.collect.outputs.image_prefix }}-1:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      SWARM: '1'
+      MODE: ci-sweep
+      AGENT_TIMEOUT: 20m
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ci-failure-candidates-${{ github.run_id }}
+          path: ${{ runner.temp }}
+      - name: Extract one candidate as data
+        env:
+          CANDIDATE: ${{ matrix.candidate }}
+        run: |
+          set -euo pipefail
+          python3 -I - "$RUNNER_TEMP/candidates.json" "$RUNNER_TEMP/candidate.json" "$CANDIDATE" <<'PY'
+          import json, sys
+          items = json.load(open(sys.argv[1], encoding="utf-8"))
+          item = next(i for i in items if str(i["run_id"]) == sys.argv[3])
+          with open(sys.argv[2], "w", encoding="utf-8") as handle:
+              json.dump(item, handle)
+          PY
+      - name: Expert diagnosis (no GitHub token in this step)
+        env:
+          CI_CANDIDATE: ${{ runner.temp }}/candidate.json
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY_1 || secrets.OPENCODE_API_KEY }}
+        run: bash scripts/agent-run.sh ci-sweep
+      - name: Tag diagnosis files with the candidate id
+        if: always()
+        env:
+          CANDIDATE: ${{ matrix.candidate }}
+        run: |
+          set -euo pipefail
+          for file in .agent/ci-*.md; do
+            [ -e "$file" ] || continue
+            mv "$file" "${file%.md}-${CANDIDATE}.md"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: ci-failure-diagnosis-${{ github.run_id }}-${{ matrix.candidate }}
+          path: .agent/ci-*.md
+          if-no-files-found: ignore
+          retention-days: 3
+
+  propose:
+    name: Propose fix branch, PR and issue
+    needs: [collect, diagnose]
+    if: needs.collect.outputs.count != '0' && needs.collect.outputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require the trusted owner token
+        env:
+          GH_TOKEN: ${{ secrets.SWARM_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo '::error::SWARM_TOKEN is required to open a CI sweep PR; no branch or issue was created'
+            exit 1
+          fi
+          login=$(gh api user --jq .login)
+          case "$login" in *'[bot]'|github-actions) echo '::error::SWARM_TOKEN must belong to an owner' >&2; exit 1 ;; esac
+          echo "owner=$login" >> "$GITHUB_ENV"
+      - name: Register the dedicated label first
+        env:
+          GH_TOKEN: ${{ secrets.SWARM_TOKEN }}
+        run: python3 -I scripts/swarm.py ensure-labels
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: ci-failure-*-${{ github.run_id }}-*
+          path: ${{ runner.temp }}/diagnoses
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ci-failure-candidates-${{ github.run_id }}
+          path: ${{ runner.temp }}
+      - name: Create one branch, PR and labelled issue per cause
+        env:
+          GH_TOKEN: ${{ secrets.SWARM_TOKEN }}
+          BASE_SHA: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          python3 -I - "$RUNNER_TEMP/candidates.json" "$RUNNER_TEMP/diagnoses" <<'PY'
+          import json, os, pathlib, subprocess, sys
+          sys.path.insert(0, "scripts")
+          import ci_failure_sweep as sweep
+
+          def run(*args, payload=None):
+              return subprocess.run(list(args), input=payload, capture_output=True,
+                                    text=True, check=True).stdout.strip()
+
+          def api(*args, payload=None):
+              return run("gh", "api", *args, payload=payload)
+
+          candidates = json.load(open(sys.argv[1], encoding="utf-8"))
+          folder = pathlib.Path(sys.argv[2])
+          repo = os.environ["GITHUB_REPOSITORY"]
+          base_branch = os.environ["BASE_SHA"]
+          base = api(f"repos/{repo}/branches/{base_branch}", "--jq", ".commit.sha")
+          owner = json.loads(run("gh", "api", "user"))
+          author = {"name": owner.get("name") or owner["login"],
+                    "email": owner.get("email") or f"{owner['login']}@users.noreply.github.com"}
+          for item in candidates:
+              fp = item["fingerprint"]
+              branch = sweep.branch(fp)
+              if not branch:
+                  raise SystemExit("invalid fingerprint; no branch created")
+              summary = " ".join(
+                  p.read_text(encoding="utf-8")[:4000].replace("\n", " ")
+                  for p in sorted(folder.glob(f"ci-*-{item['run_id']}.md"))
+              ) or "Expert diagnosis unavailable."
+              existing = subprocess.run(
+                  ["gh", "api", "--silent", f"repos/{repo}/branches/{branch}"],
+                  capture_output=True, text=True, check=False)
+              if existing.returncode == 0:
+                  parent = api(f"repos/{repo}/branches/{branch}", "--jq", ".commit.sha")
+              else:
+                  parent = base
+                  api("--method", "POST", f"repos/{repo}/git/refs",
+                      payload=json.dumps({"ref": "refs/heads/" + branch, "sha": parent}))
+              document = (f"# CI failure sweep {fp}\n\n{sweep.safe_log(summary)}\n\n"
+                          f"Run: {item['url']}\n")
+              blob = api("--method", "POST", f"repos/{repo}/git/blobs",
+                         payload=json.dumps({"content": document, "encoding": "utf-8"}))
+              blob_sha = json.loads(blob)["sha"]
+              tree = api("--method", "POST", f"repos/{repo}/git/trees",
+                         payload=json.dumps({"base_tree": parent, "tree": [
+                             {"path": f"docs/ci-fixes/{fp}.md", "mode": "100644",
+                              "type": "blob", "sha": blob_sha}]}))
+              commit = api("--method", "POST", f"repos/{repo}/git/commits",
+                           payload=json.dumps({"message": sweep.title(fp),
+                                               "tree": json.loads(tree)["sha"],
+                                               "parents": [parent], "author": author,
+                                               "committer": author}))
+              api("--method", "PATCH", f"repos/{repo}/git/refs/heads/{branch}",
+                  payload=json.dumps({"sha": json.loads(commit)["sha"], "force": False}))
+              body = sweep.issue_body("issue-number", summary, fp)
+              prs = json.loads(subprocess.run(
+                  ["gh", "pr", "list", "--state", "all", "--head", branch,
+                   "--json", "number"], capture_output=True, text=True, check=True).stdout)
+              if not prs:
+                  pr = subprocess.run(
+                      ["gh", "pr", "create", "--base", base_branch, "--head", branch,
+                       "--title", sweep.title(fp), "--label", sweep.LABEL, "--body",
+                       "CI failure sweep for " + fp + ". Diagnosis: "
+                   + sweep.safe_log(summary)[:3000]],
+                      capture_output=True, text=True, check=False)
+                  if pr.returncode != 0:
+                      print("pr create failed: " + pr.stderr[-500:], file=sys.stderr)
+              issues = json.loads(subprocess.run(
+                  ["gh", "issue", "list", "--state", "all", "--label", sweep.LABEL,
+                   "--search", fp + " in:body", "--json", "number"],
+                  capture_output=True, text=True, check=True).stdout)
+              if not issues:
+                  issue = subprocess.run(
+                      ["gh", "issue", "create", "--title", sweep.title(fp), "--body", body,
+                       *[arg for label in sweep.ISSUE_LABELS for arg in ("--label", label)]],
+                      capture_output=True, text=True, check=False)
+                  if issue.returncode != 0:
+                      print("issue create failed: " + issue.stderr[-500:], file=sys.stderr)
+                  else:
+                      import re
+                      match = re.search(r"/issues/(\d+)", issue.stdout)
+                      if match:
+                          number = match.group(1)
+                          fixed = body.replace("/ci-fix-issue-number", f"/ci-fix-{number}")
+                          edited = subprocess.run(
+                              ["gh", "issue", "edit", number, "--body", fixed],
+                              capture_output=True, text=True, check=False)
+                          if edited.returncode != 0:
+                              print("issue edit failed: " + edited.stderr[-500:],
+                                    file=sys.stderr)
+          PY
+
+  feedback_select:
+    name: Select a trusted revision request
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      issue: ${{ steps.pick.outputs.issue }}
+      comment: ${{ steps.pick.outputs.comment }}
+      request: ${{ steps.pick.outputs.request }}
+      branch: ${{ steps.pick.outputs.branch }}
+      image_prefix: ${{ steps.image.outputs.prefix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+      - id: image
+        run: echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}-agent" >> "$GITHUB_OUTPUT"
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_ASSOC: ${{ github.event.comment.author_association }}
+          COMMENT_LOGIN: ${{ github.event.comment.user.login }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          HAS_PR: ${{ github.event.issue.pull_request != null }}
+          LABELS: ${{ toJSON(github.event.issue.labels.*.name) }}
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PY'
+          import json, os, re, subprocess, sys
+          sys.path.insert(0, "scripts")
+          import ci_failure_sweep as sweep
+
+          def comment_lines(repo, number):
+              return subprocess.run(
+                  ["gh", "api", "--paginate", f"repos/{repo}/issues/{number}/comments",
+                   "--jq", ".[] | [.id, .author_association, .login, .body] | @json"],
+                  capture_output=True, text=True, check=True).stdout
+
+          issue_text = ""
+          if os.environ["EVENT_NAME"] == "issue_comment":
+              if os.environ["HAS_PR"] == "true":
+                  raise SystemExit(0)
+              names = json.loads(os.environ["LABELS"])
+              if not all(name in names for name in ("ci-sweep", "ci-failure", "needs-human")):
+                  raise SystemExit(0)
+              issue_text = os.environ["ISSUE_BODY"]
+              if "<!-- swarm-fingerprint:ci-sweep-" not in issue_text:
+                  raise SystemExit(0)
+              repo = os.environ["GITHUB_REPOSITORY"]
+              already = sweep.processed_comment_ids(
+                  comment_lines(repo, os.environ["ISSUE_NUMBER"]))
+              comment = {"id": int(os.environ["COMMENT_ID"]),
+                         "author_association": os.environ["COMMENT_ASSOC"],
+                         "login": os.environ["COMMENT_LOGIN"],
+                         "body": os.environ["COMMENT_BODY"]}
+              found = [{"issue": os.environ["ISSUE_NUMBER"], **item}
+                       for item in sweep.feedback([comment], int(os.environ["ISSUE_NUMBER"]),
+                                                  processed=already)]
+          else:
+              repo = os.environ["GITHUB_REPOSITORY"]
+              numbers = subprocess.run(
+                  ["gh", "api", "--paginate",
+                   f"repos/{repo}/issues?state=open&labels=ci-failure,ci-sweep,needs-human",
+                   "--jq", ".[].number"], capture_output=True, text=True, check=True).stdout
+              found = []
+              for number in numbers.split():
+                  issue = subprocess.run(
+                      ["gh", "api", f"repos/{repo}/issues/{number}", "--jq", ".body"],
+                      capture_output=True, text=True, check=True).stdout
+                  if "<!-- swarm-fingerprint:ci-sweep-" not in issue:
+                      continue
+                  issue_text = issue
+                  raw = comment_lines(repo, number)
+                  comments = [dict(zip(("id", "author_association", "login", "body"),
+                                       json.loads(line))) for line in raw.splitlines()]
+                  processed = sweep.processed_comment_ids(raw)
+                  requests = sweep.feedback(comments, int(number), processed=processed)
+                  if requests:
+                      found = [{"issue": number, **requests[0]}]
+                      break
+          if found:
+              issue = found[0]["issue"]
+              repo = os.environ["GITHUB_REPOSITORY"]
+              comments = subprocess.run(
+                  ["gh", "api", "--paginate", f"repos/{repo}/issues/{issue}/comments"],
+                  capture_output=True, text=True, check=True).stdout
+              if len(sweep.processed_comment_ids(comments)) >= 2:
+                  print("revision cap reached; needs-human")
+              else:
+                  marker = re.search(
+                      r"<!-- swarm-fingerprint:ci-sweep-([0-9a-f]{12}) -->", issue_text)
+                  fp = marker.group(1) if marker else ""
+                  branch = sweep.branch(fp) or ""
+                  if not branch:
+                      raise SystemExit("issue has no valid sweep fingerprint")
+                  with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                      output.write(f"issue={issue}\n")
+                      output.write(f"comment={found[0]['comment_id']}\n")
+                      output.write("request=" + found[0]["request"].replace("\n", " ") + "\n")
+                      output.write(f"branch={branch}\n")
+          PY
+
+  revise_agent:
+    name: Implement the requested change
+    needs: feedback_select
+    if: needs.feedback_select.outputs.issue != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ${{ needs.feedback_select.outputs.image_prefix }}-1:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      SWARM: '1'
+      MODE: ci-revise
+      AGENT_TIMEOUT: 20m
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.feedback_select.outputs.branch }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Save the request outside the checkout
+        env:
+          REQUEST: ${{ needs.feedback_select.outputs.request }}
+        run: printf '%s\n' "$REQUEST" > "$RUNNER_TEMP/ci-request.txt"
+      - name: Revise the fix branch (no GitHub token in this step)
+        env:
+          CI_REQUEST: ${{ runner.temp }}/ci-request.txt
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY_1 || secrets.OPENCODE_API_KEY }}
+        run: bash scripts/agent-run.sh ci-revise
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ci-revision-${{ github.run_id }}
+          path: .agent/ci-fix.patch
+          if-no-files-found: error
+          retention-days: 3
+
+  revise_apply:
+    name: Validate and apply the revision
+    needs: [feedback_select, revise_agent]
+    if: needs.feedback_select.outputs.issue != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require the trusted owner token
+        env:
+          GH_TOKEN: ${{ secrets.SWARM_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo '::error::SWARM_TOKEN is required to resubmit a revision' >&2
+            exit 1
+          fi
+          gh auth setup-git
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ci-revision-${{ github.run_id }}
+          path: ${{ runner.temp }}
+      - name: Reject unsafe patches and report the new head
+        env:
+          GH_TOKEN: ${{ secrets.SWARM_TOKEN }}
+          ISSUE: ${{ needs.feedback_select.outputs.issue }}
+          COMMENT: ${{ needs.feedback_select.outputs.comment }}
+        run: |
+          set -euo pipefail
+          python3 -I - "$RUNNER_TEMP/ci-fix.patch" <<'PY'
+          import pathlib, sys
+          sys.path.insert(0, "scripts")
+          import ci_failure_sweep as sweep
+          text = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+          if len(text) > 100000:
+              raise SystemExit("patch too large")
+          if not sweep.patch_paths_safe(text):
+              raise SystemExit("protected path in patch")
+          if sweep.patch_has_secret(text):
+              raise SystemExit("token-shaped string in patch")
+          print("patch path and secret gate passed")
+          PY
+      - name: Apply and push the validated revision
+        env:
+          GH_TOKEN: ${{ secrets.SWARM_TOKEN }}
+          ISSUE: ${{ needs.feedback_select.outputs.issue }}
+          COMMENT: ${{ needs.feedback_select.outputs.comment }}
+        run: |
+          set -euo pipefail
+          fp=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE}" --jq .body \
+            | sed -n 's/.*<!-- swarm-fingerprint:ci-sweep-\([0-9a-f]\{12\}\) -->.*/\1/p' | head -1)
+          branch=$(python3 -I -c 'import sys; sys.path.insert(0, "scripts"); import ci_failure_sweep as s; print(s.branch(sys.argv[1]) or "")' "$fp")
+          if [ -z "$branch" ]; then
+            echo '::error::issue has no valid sweep fingerprint; revision not applied' >&2
+            exit 1
+          fi
+          git fetch origin "$branch"
+          git checkout -B "$branch" "origin/$branch"
+          before=$(git rev-parse HEAD)
+          git apply --check "$RUNNER_TEMP/ci-fix.patch"
+          git apply "$RUNNER_TEMP/ci-fix.patch"
+          if git diff --quiet; then
+            echo '::notice::revision contained no changes; branch head unchanged'
+          else
+            git add -A
+            login=$(gh api user --jq .login)
+            name=$(gh api user --jq .name)
+            git -c user.name="${name:-$login}" \
+                -c user.email="${login}@users.noreply.github.com" \
+                commit -m "CI sweep revision ${fp}"
+            git fetch origin "$branch"
+            current=$(git rev-parse "origin/$branch")
+            if [ "$current" != "$before" ]; then
+              echo '::error::branch head moved during the revision; refusing to push' >&2
+              exit 1
+            fi
+            git push origin "HEAD:refs/heads/${branch}"
+          fi
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${ISSUE}/comments" \
+            -f "body=<!-- swarm-ci-fix-comment:${COMMENT} --> Revision pushed to ${branch}; a person still approves the merge."
