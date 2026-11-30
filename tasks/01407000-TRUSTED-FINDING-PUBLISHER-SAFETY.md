@@ -1,0 +1,7 @@
+- [ ] 01407000 · Trusted finding publisher safety · agent: none
+  - requirements: OPS-06
+  - scope: scripts/swarm.py, scripts/taskstore.py, scripts/tests/test_swarm.py, scripts/tests/test_task_requests.py, scripts/tests/test_taskstore.py
+  - depends: 01405000
+  - details: Triaged from owner-directed closure of issue #1859. audit_entries and request_entries slice task details with details.strip()[:2000], which produced a task ending mid-sentence with an unclosed backtick; no test covers the limit. Replace the character slice with whole-line accumulation up to a validated cap and reject-and-log an overlong finding so the reviewer is asked for a complete shorter finding. Add tests asserting no truncated body or unbalanced marker. Separately, taskstore.split appends a trailing section heading to the preceding task; add a regression test and ensure trailing '## ' headings stay outside task entries. Both changes must preserve the existing task-file contract and 100% changed-line coverage; no exclusion or suppression.
+  - evidence: triage from issue #1859; owner directed closure with dispositions recorded here
+  - pr: none

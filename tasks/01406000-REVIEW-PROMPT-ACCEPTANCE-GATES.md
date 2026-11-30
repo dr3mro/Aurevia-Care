@@ -1,0 +1,7 @@
+- [ ] 01406000 · Review-prompt acceptance gates · agent: none
+  - requirements: OPS-06
+  - scope: .opencode/agents/qa-reviewer.md, .opencode/agents/plan-reviewer.md, scripts/agent-run.sh
+  - depends: 01405000
+  - details: Triaged from owner-directed closure of issue #1859 (2026-11-29 daily QA review). Three tasks in that review window were accepted as [x] while their own details deferred the promised behavior to open FU- tasks; plans passed for prerequisite-shaped changes under feature-complete titles; the daily audit reviewer prompt sets no length limit. Add a QA checklist line requiring every accepted task's details and merge diff to be traced through the normal entry point to an assertion, with a seam, stub, inert port or migration alone answered 'not done'. Add a plan gate requiring the concrete entry point and proving assertion, and requiring a title-and-scope reduction when the work is a prerequisite. Add a bounded details rule to the audit, daily-QA and daily-DevSecOps prompts (at most 1500 characters, eight complete sentences, no headings or fences, split longer findings). These are protected instruction files, so a worker must propose the text and a person applies it; no instruction threshold or gate is weakened. Nothing from the issue was applied automatically.
+  - evidence: triage from issue #1859; owner directed closure with dispositions recorded here and in MEMORY.md
+  - pr: none

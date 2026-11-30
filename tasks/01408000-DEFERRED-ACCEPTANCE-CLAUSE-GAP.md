@@ -1,0 +1,7 @@
+- [ ] 01408000 · Deferred acceptance and clause-gap follow-ups · agent: none
+  - requirements: OPS-06
+  - scope: scripts/swarm.py, scripts/tests/test_swarm.py, docs/spec/clauses/patient-access/prefer-push-notifications-status-changes-generic-text.md
+  - depends: 01405000
+  - details: Triaged from owner-directed closure of issue #1859. Three tasks in the review window were marked [x] while their own details deferred the promised behavior to open FU- tasks (AUD-20261127-02 to FU-1830-01, FU-1830-01's inert gateway, AUD-20261127-04 to FU-1846-02). In the trusted publish/reconcile step, refuse to mark a task [x] when its note's Findings or hand-off names an open FU- task as the place the promised behavior will land; keep it taken or require an explicit scope-reduction line in details: with a test. Separately, when a merge touches a path cited in a clause document's '## Gap' section, open or require an FU- docs-evidence task before the originating task can be [x]; cover it with a test. The stale patient-access clause note must be refreshed only after the cited merge is verified. Do not weaken the acceptance gate or mark behavior done on a seam alone.
+  - evidence: triage from issue #1859; owner directed closure with dispositions recorded here
+  - pr: none
