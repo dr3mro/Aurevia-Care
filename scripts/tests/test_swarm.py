@@ -3564,6 +3564,8 @@ class GitTests(unittest.TestCase):
         self.run_git("clone", "-q", str(self.origin), str(self.repo), cwd=self.tmp)
         (self.repo / "a.txt").write_text("base\n")
         (self.repo / ".opencode/config").mkdir(parents=True, exist_ok=True)
+        (self.repo / ".opencode/config" / "PROJECT_V1_SPEC.md").write_text(
+            "| IAM-02 | x |\n| ARC-02 | x |\n", encoding="utf-8")
         (self.repo / "tasks").mkdir(parents=True, exist_ok=True)
         (self.repo / "tasks" / "_head.md").write_text(TASKS)
         for args in (["add", "-A"], ["commit", "-qm", "init"], ["push", "-q", "origin", "main"]):
@@ -4814,6 +4816,22 @@ class ReconcileTasksTests(unittest.TestCase):
             self.assertEqual(count, 0)
             git.assert_not_called()
             push.assert_not_called()
+            self.assertIn("- [-] X-1", path.read_text())
+
+    def test_a_dry_run_reconcile_that_would_break_docs_is_restored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "X-1.md")
+            path.write_text("- [-] X-1 · a story\n  - agent: swarm-1\n")
+            merged = ('{"number": 42, "title": "X-1: a story", '
+                      '"baseRefName": "main", "state": "MERGED"}')
+            with mock.patch.object(swarm.subprocess, "check_output", return_value=merged), \
+                    mock.patch.object(swarm, "git") as git, \
+                    mock.patch.object(swarm, "current_doc_errors",
+                                      side_effect=[frozenset(), {"fake"}]), \
+                    mock.patch.dict(os.environ, {"DEFAULT_BRANCH": "main"}):
+                count = swarm.reconcile_tasks(directory=tmp, persist=False)
+            self.assertEqual(count, 0)
+            git.assert_not_called()
             self.assertIn("- [-] X-1", path.read_text())
 
     def test_a_task_that_already_has_evidence_needs_no_extra_fields(self):

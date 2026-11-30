@@ -27,6 +27,9 @@ class Work(unittest.TestCase):
         self.addCleanup(os.chdir, original)
         taskstore.write(TEXT)
         (Path(taskstore.ROOT) / taskstore.MARK).write_text("one file per task\n")
+        spec = Path(".opencode/config/PROJECT_V1_SPEC.md")
+        spec.parent.mkdir(parents=True, exist_ok=True)
+        spec.write_text("| IAM-01 | x |\n", encoding="utf-8")
 
 
 class ReadWriteTests(Work):
@@ -66,7 +69,7 @@ class DocLinkGuardTests(Work):
     def setUp(self):
         super().setUp()
         spec = Path(".opencode/config/PROJECT_V1_SPEC.md")
-        spec.parent.mkdir(parents=True)
+        spec.parent.mkdir(parents=True, exist_ok=True)
         spec.write_text("| IAM-01 | x |\n", encoding="utf-8")
         doc = Path("docs/NOTE.md")
         doc.parent.mkdir(parents=True)
