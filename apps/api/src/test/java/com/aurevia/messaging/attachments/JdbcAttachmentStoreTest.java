@@ -18,6 +18,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -55,6 +56,7 @@ class JdbcAttachmentStoreTest {
     private boolean grantPresent;
     private boolean attachmentPresent;
     private boolean eventPresent;
+    private boolean filingFactPresent;
     private boolean upsertReturnsRow;
 
     @BeforeEach
@@ -69,6 +71,7 @@ class JdbcAttachmentStoreTest {
         grantPresent = true;
         attachmentPresent = true;
         eventPresent = true;
+        filingFactPresent = true;
         upsertReturnsRow = true;
         answerQueries();
     }
@@ -76,12 +79,19 @@ class JdbcAttachmentStoreTest {
     /** Dispatch the row mapper with a synthetic row chosen by SQL purpose. */
     @SuppressWarnings("unchecked")
     private void answerQueries() {
+        when(jdbc.queryForObject(anyString(), any(SqlParameterSource.class),
+                ArgumentMatchers.<Class<Boolean>>any())).thenAnswer(invocation -> filingFactPresent);
         when(jdbc.query(anyString(), any(SqlParameterSource.class),
                 ArgumentMatchers.<RowMapper<Object>>any())).thenAnswer(invocation -> {
                     String sql = invocation.getArgument(0);
                     RowMapper<Object> mapper = invocation.getArgument(2);
                     if (sql.contains("RETURNING id")) {
-                        return upsertReturnsRow ? List.of(FILE) : List.of();
+                        if (!upsertReturnsRow) {
+                            return List.of();
+                        }
+                        ResultSet row = mock(ResultSet.class);
+                        when(row.getString("id")).thenReturn(FILE);
+                        return List.of(mapper.mapRow(row, 1));
                     }
                     if (sql.contains("attachment_event")) {
                         return eventPresent ? List.of(mapper.mapRow(eventRow(), 1)) : List.of();
@@ -220,5 +230,18 @@ class JdbcAttachmentStoreTest {
         eventPresent = false;
         assertTrue(store.events(ORG).isEmpty());
         assertFalse(store.events(ORG).stream().findAny().isPresent());
+    }
+
+    @Test
+    void hasFilingFactUsesTheIndexedProbeOnBothSides() {
+        assertTrue(store.hasFilingFact(ORG, FILE));
+        filingFactPresent = false;
+        assertFalse(store.hasFilingFact(ORG, FILE));
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(jdbc, org.mockito.Mockito.atLeastOnce())
+                .queryForObject(sql.capture(), any(SqlParameterSource.class),
+                        ArgumentMatchers.<Class<Boolean>>any());
+        assertTrue(sql.getValue().contains("attachment_id"));
+        assertTrue(sql.getValue().contains("event_type"));
     }
 }
