@@ -7239,6 +7239,7 @@ export interface components {
             allergyCheck?: components["schemas"]["AllergyCheck"];
             /** @enum {string} */
             state?: "pending" | "approved" | "declined";
+            prescriptionVersion?: number;
             version?: number;
             /** Format: date-time */
             proposedAt?: string;

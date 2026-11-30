@@ -10957,6 +10957,7 @@ components:
         overrideReason: { type: string, nullable: true }
         allergyCheck: { $ref: '#/components/schemas/AllergyCheck' }
         state: { type: string, enum: [pending, approved, declined] }
+        prescriptionVersion: { type: integer }
         version: { type: integer }
         proposedAt: { type: string, format: date-time }
     SignedSubstitutionRevision:
