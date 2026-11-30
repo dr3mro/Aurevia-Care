@@ -20,7 +20,6 @@ import com.aurevia.messaging.acknowledgment.InstructionFactStore;
 import com.aurevia.messaging.attachments.AttachmentContract.Actor;
 import com.aurevia.messaging.attachments.AttachmentContract.Attachment;
 import com.aurevia.messaging.attachments.AttachmentContract.AttachmentState;
-import com.aurevia.messaging.attachments.AttachmentContract.EventType;
 import com.aurevia.messaging.attachments.AttachmentContract.FileRequest;
 import com.aurevia.staff.StaffRepository;
 import com.aurevia.tenant.TenantContext;
@@ -77,7 +76,9 @@ public final class AttachmentFilingController {
      * filed attachment is never returned to a caller whose authorization has
      * since lapsed. A successful command appends exactly one
      * {@link com.aurevia.messaging.attachments.AttachmentContract.EventType#FILED_TO_CHART}
-     * fact; a retry returns the unchanged projection without a second fact.</p>
+     * fact; a retry returns the unchanged projection without a second fact.
+     * Idempotency here is per attachment ("file once"); key-level replay is owned
+     * by the platform's idempotency filter.</p>
      *
      * @param id       attachment identifier from the path
      * @param request  chart subject and non-sensitive provenance note
@@ -102,20 +103,23 @@ public final class AttachmentFilingController {
             throw new ApiException(403, "FORBIDDEN",
                     "missing " + AttachmentActions.FILE + " permission");
         }
-        if (current.version() != expected) {
-            throw ApiErrorCode.STALE_VERSION.exception();
-        }
+        // Unit authorization precedes the version probe so a caller outside the
+        // receiving unit cannot use the response code to test version freshness.
         // The attachment's own unit is only the target of the check; the
-        // authoritative answer comes from the live staff-unit fold, so a
-        // cross-unit clinician cannot pass by naming a matching file.
+        // authoritative answer comes from the live staff-unit fold.
         if (!assignments.isStaffAssignedToUnit(
                 context.organizationId(), context.subject(), current.unitId())) {
             throw new ApiException(403, "WRONG_UNIT",
                     "the clinician is not assigned to the receiving unit");
         }
+        if (current.version() != expected) {
+            throw ApiErrorCode.STALE_VERSION.exception();
+        }
         // Validate before probing: subjectExists casts the key to uuid, while
         // the domain contract accepts any bounded opaque key.
-        String encounterId = AttachmentInputs.key(request.encounterId(), "encounterId");
+        // Chart identifiers are UUIDs in the RLS fold; validating the form here
+        // keeps a key-shaped but non-UUID value from becoming a database error.
+        String encounterId = AttachmentInputs.uuid(request.encounterId(), "encounterId");
         // The subject fold is a plain JDBC repository, so bind the tenant GUC
         // through the guarded transaction before reading forced-RLS rows.
         boolean chartOwned = Boolean.TRUE.equals(
@@ -126,24 +130,14 @@ public final class AttachmentFilingController {
         if (current.state() != AttachmentState.PUBLISHED) {
             throw new ApiException(409, "NOT_PUBLISHED", "only published material can be filed");
         }
-        if (alreadyFiled(context.organizationId(), current.id())) {
+        // Filing is idempotent per attachment, not per client key: the global
+        // keyed replay filter owns key-level semantics. The indexed ledger
+        // probe prevents a second fact when a retry reaches this handler.
+        if (store.hasFilingFact(context.organizationId(), current.id())) {
             return current;
         }
         Actor actor = new Actor(context.organizationId(), context.subject(), roles, null, current.unitId());
         return service.fileIntoChart(actor, current.id(), request, expected);
-    }
-
-    /**
-     * Check the append-only ledger for a prior filing of one attachment.
-     *
-     * @param organizationId active tenant
-     * @param attachmentId   attachment identifier
-     * @return {@code true} when this file was already filed in this tenant
-     */
-    private boolean alreadyFiled(String organizationId, String attachmentId) {
-        return store.events(organizationId).stream()
-                .anyMatch(fact -> fact.eventType() == EventType.FILED_TO_CHART
-                        && attachmentId.equals(fact.attachmentId()));
     }
 
     /**

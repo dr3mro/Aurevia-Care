@@ -6,6 +6,7 @@ import java.util.Optional;
 import com.aurevia.messaging.attachments.AttachmentContract.Attachment;
 import com.aurevia.messaging.attachments.AttachmentContract.AttachmentEvent;
 import com.aurevia.messaging.attachments.AttachmentContract.ConnectionGrant;
+import com.aurevia.messaging.attachments.AttachmentContract.EventType;
 
 /**
  * Tenant-scoped persistence boundary for attachments.
@@ -71,4 +72,22 @@ public interface AttachmentStore {
      * @return immutable snapshot of this tenant's facts
      */
     List<AttachmentEvent> events(String organizationId);
+
+    /**
+     * Check whether one attachment was already filed in the active tenant.
+     *
+     * <p>The default implementation reads the append-only ledger through
+     * {@link com.aurevia.messaging.attachments.AttachmentStore#events(String)}.
+     * Durable implementations override it with an indexed existence probe so a
+     * filing request does not load the whole tenant ledger.</p>
+     *
+     * @param organizationId active organization
+     * @param attachmentId   tenant-local attachment identifier
+     * @return {@code true} when a filing fact already exists for this file
+     */
+    default boolean hasFilingFact(String organizationId, String attachmentId) {
+        return events(organizationId).stream()
+                .anyMatch(fact -> fact.eventType() == EventType.FILED_TO_CHART
+                        && attachmentId.equals(fact.attachmentId()));
+    }
 }

@@ -207,6 +207,21 @@ public class JdbcAttachmentStore implements AttachmentStore {
                 EVENT_MAPPER));
     }
 
+    /** {@inheritDoc} */
+    @Override
+    public boolean hasFilingFact(String organizationId, String attachmentId) {
+        return transactions.execute(status -> Boolean.TRUE.equals(Objects.requireNonNull(
+                jdbc.queryForObject("""
+                        SELECT EXISTS (SELECT 1 FROM public.attachment_event
+                                        WHERE organization_id = CAST(:organizationId AS uuid)
+                                          AND attachment_id = :attachmentId
+                                          AND event_type = 'filed_to_chart')
+                        """, new MapSqlParameterSource()
+                                .addValue("organizationId", organizationId)
+                                .addValue("attachmentId", attachmentId), Boolean.class),
+                "filing fact probe")));
+    }
+
     private static ConnectionGrant mapGrant(ResultSet resultSet, int rowNumber) throws SQLException {
         return new ConnectionGrant(resultSet.getString("organization_id"),
                 resultSet.getString("connection_id"), resultSet.getString("unit_id"),

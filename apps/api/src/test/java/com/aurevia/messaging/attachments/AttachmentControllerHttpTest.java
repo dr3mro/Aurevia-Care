@@ -379,10 +379,12 @@ class AttachmentControllerHttpTest {
 
     @Test
     void malformedEncounterIdIsRefusedBeforeTheChartProbe() throws Exception {
-        mvc.perform(fileRequest("published-1", CLINICIAN, ORG, "3",
-                        UUID.randomUUID().toString(), "!"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.code").value("INVALID_ENCOUNTER_ID"));
+        for (String malformed : new String[] {"!", "not-a-uuid"}) {
+            mvc.perform(fileRequest("published-1", CLINICIAN, ORG, "3",
+                            UUID.randomUUID().toString(), malformed))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.code").value("INVALID_ENCOUNTER_ID"));
+        }
         assertEquals(0L, filedFacts(ORG, "published-1"));
     }
 
@@ -401,6 +403,7 @@ class AttachmentControllerHttpTest {
                         UUID.randomUUID().toString(), CHART))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+        assertEquals(0L, filedFacts(ORG, "missing"));
     }
 
     @Test
