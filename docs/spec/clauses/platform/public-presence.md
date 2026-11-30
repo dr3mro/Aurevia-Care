@@ -35,9 +35,9 @@ Pre-existing assertions that corroborate the boundary, not duplicated here: [`te
 
 Clause 1 is the umbrella title of WEB-13, not a fourth rule. Its three concrete sub-rules are owned by sibling tasks and are deliberately not reproduced here:
 
-- C02 — "V1 has no public marketing site." ([task 00769000](../../../../tasks/00769000-SPEC-WEB-13-C02.md)).
-- C03 — the separately hosted status, maintenance and support pages with privacy notice, accessibility statement, terms and support contact ([task 00770000](../../../../tasks/00770000-SPEC-WEB-13-C03.md)). The pages already exist in `apps/public-pages/` from an earlier delivery; C03 records their evidence.
-- C04 — `noindex` on every authenticated web application and `Disallow: /` in `robots.txt` ([task 00771000](../../../../tasks/00771000-SPEC-WEB-13-C04.md)).
+- C02 — "V1 has no public marketing site." ([task 00798000](../../../../tasks/00798000-SPEC-WEB-13-C02.md)).
+- C03 — the separately hosted status, maintenance and support pages with privacy notice, accessibility statement, terms and support contact ([task 00799000](../../../../tasks/00799000-SPEC-WEB-13-C03.md)). The pages already exist in `apps/public-pages/` from an earlier delivery; C03 records their evidence.
+- C04 — `noindex` on every authenticated web application and `Disallow: /` in `robots.txt` ([task 00800000](../../../../tasks/00800000-SPEC-WEB-13-C04.md)).
 
 C01 proves only that the authenticated portal keeps its own surface clean of public presence; it does not re-prove each sub-rule, so the status is `Partly proven` rather than `Proven by tests`. The maintainer confirmation asked for by the task brief was not available in this worker context. The brief and the story name these exact scope paths, so they were treated as the intended planned paths and no other path was created. Closing the umbrella to `Proven by tests` needs no production change: it needs the three sibling clause documents and their evidence to land on the same branch, which is one integration step rather than a new build task.
 
