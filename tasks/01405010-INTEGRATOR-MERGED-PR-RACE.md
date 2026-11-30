@@ -1,0 +1,7 @@
+- [-] 01405010 · Integrator merged-PR race · agent: orca
+  - requirements: OPS-06
+  - scope: scripts/swarm.py, scripts/tests/test_swarm_integrator_coverage.py
+  - depends: none
+  - details: Swarm integrator run 46353315253 job 141631647398 crashed with `ValueError: Delivery run PR association is missing or ambiguous` while validating QUEUE [1864]. The wave was planned while PR #1864 was open; by validation the PR was merged into main, but the trusted integrator checkout was pinned to 6c7a9c0a (predating the merge), so `pr_already_in_main` returned false. GitHub's REST detail for Delivery run 46351077416 at the PR head now reports `pull_requests: []`, which `delivery_pr_matches` correctly rejects as fatal. Fix by checking live PR state in `integrate_prepare` and classifying a live-MERGED PR as `already` before any delivery evidence lookup. Do not weaken the fail-closed ValueError contract for empty or ambiguous associations in scripts/tests/test_swarm_delivery_state.py. Add a red regression test and prove exact-SHA CI green before merge.
+  - evidence: pending
+  - pr: pending
