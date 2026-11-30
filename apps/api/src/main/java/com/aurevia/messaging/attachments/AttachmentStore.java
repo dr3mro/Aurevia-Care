@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import com.aurevia.messaging.attachments.AttachmentContract.Attachment;
 import com.aurevia.messaging.attachments.AttachmentContract.AttachmentEvent;
+import com.aurevia.messaging.attachments.AttachmentContract.ChartFiling;
 import com.aurevia.messaging.attachments.AttachmentContract.ConnectionGrant;
 import com.aurevia.messaging.attachments.AttachmentContract.EventType;
 
@@ -64,6 +65,22 @@ public interface AttachmentStore {
      * @param event fact to append
      */
     void appendEvent(AttachmentEvent event);
+
+    /**
+     * Persist one chart-filing provenance row at most once per attachment.
+     *
+     * @param filing provenance to insert
+     * @return {@code true} when this call inserted the row
+     */
+    boolean insertChartFilingIfAbsent(ChartFiling filing);
+
+    /**
+     * Append one filing fact at most once per attachment.
+     *
+     * @param event filing fact to append
+     * @return {@code true} when this call appended the fact
+     */
+    boolean appendFilingFactIfAbsent(AttachmentEvent event);
 
     /**
      * Read every recorded fact for one organization in recorded order.
