@@ -8835,7 +8835,8 @@ paths:
           in: path
           required: true
           schema: { type: string }
-        - $ref: '#/components/parameters/RetryKey'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: false
         content:
@@ -8853,6 +8854,11 @@ paths:
         '409': { $ref: '#/components/responses/StateConflict' }
         '412': { $ref: '#/components/responses/StaleVersion' }
         '422': { $ref: '#/components/responses/InvalidRequest' }
+        '428':
+          description: If-Match or Idempotency-Key precondition required
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/v1/pharmacy/clarifications/{threadId}/answer:
     post:
       operationId: clarificationanswer
