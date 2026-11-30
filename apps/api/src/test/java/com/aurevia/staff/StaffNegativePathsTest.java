@@ -20,7 +20,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,8 +38,17 @@ import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aurevia.api.ApiErrorHandler;
+import com.aurevia.api.contract.IdempotencyKey;
+import com.aurevia.api.contract.IdempotencyLedger.Decision;
+import com.aurevia.api.contract.IdempotencyLedger.Scope;
+import com.aurevia.api.contract.IdempotencyResponseStore;
+import com.aurevia.api.contract.RequestDigest;
+import com.aurevia.api.contract.ResponseResolution;
+import com.aurevia.api.contract.StoredResponse;
 import com.aurevia.authz.ActionPolicy;
 import com.aurevia.tenant.TenantContext;
+import com.aurevia.web.IdempotencyBodyCaptureFilter;
+import com.aurevia.web.IdempotencyFilter;
 import com.aurevia.web.StaffController;
 import com.aurevia.web.TenantContextInterceptor;
 
@@ -56,8 +67,10 @@ import com.aurevia.web.TenantContextInterceptor;
  * caller's active organization is the peer. That proves the service's not-found conversion and
  * the HTTP body's non-disclosure, not PostgreSQL forced row-level security; RLS remains
  * database-suite evidence. The staff commands have no version precondition and no domain
- * idempotency key, so repeated business keys and single-use tokens are the honest repeated
- * request evidence here. This class is test-only: no production code, contract, migration,
+ * idempotency key, so repeated business keys and single-use tokens are the domain-level repeated
+ * request evidence; the generic keyed HTTP replay of the invitation pipeline is asserted
+ * separately through the real idempotency interceptor. This class is test-only: no production
+ * code, contract, migration,
  * dependency or existing test is changed. All identifiers, subjects and tokens are synthetic.</p>
  */
 class StaffNegativePathsTest {
@@ -76,11 +89,13 @@ class StaffNegativePathsTest {
     private static final String TOKEN = "synthetic-token-abcdefghijklmnop";
     private static final String CORRELATION = "corr-staff-negative";
     private static final String ROLES = "[\"reception\"]";
+    private static final String KEY = "staff-retry-key";
     private static final Instant NOW = Instant.parse("2026-11-21T12:00:00Z");
 
     private StaffRepository repository;
     private StaffInvitationStore store;
     private MockMvc mvc;
+    private MockMvc keyedMvc;
 
     /** Build the real staff services and one standalone HTTP pipeline with synthetic roles. */
     @BeforeEach
@@ -101,6 +116,16 @@ class StaffNegativePathsTest {
                         new StaffController(staffService), new StaffInvitationController(invitationService))
                 .setControllerAdvice(new ApiErrorHandler())
                 .addInterceptors(new TenantContextInterceptor(environment))
+                .build();
+        // The contract declares RetryKey on the invitation POSTs and the global filter applies to
+        // every keyed POST, so a second pipeline is needed to exercise that real HTTP behavior.
+        IdempotencyResponseStore replayStore = new FakeStore();
+        keyedMvc = MockMvcBuilders.standaloneSetup(
+                        new StaffController(staffService), new StaffInvitationController(invitationService))
+                .setControllerAdvice(new ApiErrorHandler())
+                .addInterceptors(new TenantContextInterceptor(environment),
+                        new IdempotencyFilter(replayStore, (context, command) -> true))
+                .addFilters(new IdempotencyBodyCaptureFilter(replayStore))
                 .build();
     }
 
@@ -163,6 +188,17 @@ class StaffNegativePathsTest {
     private ResultActions acceptInvitation(String token, String subject, String organization) throws Exception {
         return mvc.perform(post("/api/v1/staff-invitations/accept")
                 .contentType(MediaType.APPLICATION_JSON).content(acceptJson(token))
+                .header("X-Synthetic-Subject", subject)
+                .header("X-Active-Organization", organization)
+                .header("X-Correlation-Id", CORRELATION));
+    }
+
+    /** Post one keyed invitation through the pipeline that freezes and replays successful replies. */
+    private ResultActions postKeyedInvitation(String body, String subject, String organization)
+            throws Exception {
+        return keyedMvc.perform(post("/api/v1/staff-invitations")
+                .contentType(MediaType.APPLICATION_JSON).content(body)
+                .header("Idempotency-Key", KEY)
                 .header("X-Synthetic-Subject", subject)
                 .header("X-Active-Organization", organization)
                 .header("X-Correlation-Id", CORRELATION));
@@ -396,20 +432,35 @@ class StaffNegativePathsTest {
         assertFalse(peerBody.contains(ORG_A));
         assertFalse(peerBody.contains("tenant_admin"));
 
+        String ownerRevokeBody = revokeInvitation(INVITATION, ADMIN_A, ORG_A)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subject").value(INVITED_A))
+                .andExpect(jsonPath("$.displayName").value(PRIVATE_DISPLAY))
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(ownerRevokeBody.contains(INVITED_A));
+
         String revokeBody = revokeInvitation(INVITATION, ADMIN_B, ORG_B)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"))
                 .andExpect(jsonPath("$.message").value("invitation not found"))
+                .andExpect(jsonPath("$.correlationId").value(CORRELATION))
+                .andExpect(header().string("X-Correlation-Id", CORRELATION))
                 .andReturn().getResponse().getContentAsString();
         assertFalse(revokeBody.contains(INVITED_A));
         assertFalse(revokeBody.contains(PRIVATE_DISPLAY));
         assertFalse(revokeBody.contains(ORG_A));
+        verify(store, times(2)).revoke(INVITATION);
 
         ArgumentCaptor<TenantContext> audited = ArgumentCaptor.forClass(TenantContext.class);
         verify(repository).appendAudit(audited.capture(),
                 eq("STAFF_READ"), eq(TARGET_A), eq("NOT_FOUND"));
         assertEquals(ORG_B, audited.getValue().organizationId());
         assertEquals(ADMIN_B, audited.getValue().subject());
+        ArgumentCaptor<TenantContext> revokeAudited = ArgumentCaptor.forClass(TenantContext.class);
+        verify(repository).appendAudit(revokeAudited.capture(),
+                eq("STAFF_INVITATION_REVOKE"), eq(INVITATION), eq("NOT_FOUND"));
+        assertEquals(ORG_B, revokeAudited.getValue().organizationId());
+        assertEquals(ADMIN_B, revokeAudited.getValue().subject());
     }
 
     /** Deactivating a member whose current status is already revoked conflicts without a write. */
@@ -478,5 +529,70 @@ class StaffNegativePathsTest {
         verify(store, times(2)).accept(TOKEN);
         verify(repository).appendAudit(any(TenantContext.class),
                 eq("STAFF_INVITATION_ACCEPT"), eq("ME"), eq("CONFLICT"));
+    }
+
+    /**
+     * A repeated keyed invitation replays the frozen response without a second issue.
+     *
+     * <p>The real idempotency interceptor and body-capture filter are installed in this pipeline.
+     * The identical body under one tenant, caller, command and key is answered from the first
+     * response, so the invitation store is invoked once. No durable replay or second business
+     * effect is claimed; this is the generic keyed HTTP behavior of the invitation route.</p>
+     */
+    @Test
+    void sameKeyedInvitationReplaysTheFirstOutcomeWithoutASecondWrite() throws Exception {
+        authorize(ADMIN_A, "tenant_admin");
+        when(repository.findUserIdBySubject(ADMIN_A)).thenReturn(Optional.of("actor-id"));
+        when(repository.findUserIdBySubject("keyed-a")).thenReturn(Optional.empty());
+        when(store.insert(eq(ORG_A), any(), eq("keyed-a"), eq("Name"), eq(FACILITY),
+                eq(List.of("reception")), eq(ADMIN_A), any(), any())).thenReturn(1);
+        String body = createJson("keyed-a", "Name", FACILITY, ROLES, "600");
+
+        String first = postKeyedInvitation(body, ADMIN_A, ORG_A)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.subject").value("keyed-a"))
+                .andExpect(jsonPath("$.token").exists())
+                .andReturn().getResponse().getContentAsString();
+        String replay = postKeyedInvitation(body, ADMIN_A, ORG_A)
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        assertEquals(first, replay);
+        verify(store, times(1)).insert(eq(ORG_A), any(), eq("keyed-a"), eq("Name"), eq(FACILITY),
+                eq(List.of("reception")), eq(ADMIN_A), any(), any());
+    }
+
+    /** Test-only replay cache that freezes the first successful response for one scope and key. */
+    static final class FakeStore implements IdempotencyResponseStore {
+
+        private final Map<String, Entry> rows = new ConcurrentHashMap<>();
+
+        @Override
+        public ResponseResolution evaluate(Scope scope, IdempotencyKey key, RequestDigest digest) {
+            Entry stored = rows.get(slot(scope, key));
+            if (stored == null) {
+                return new ResponseResolution(Decision.PROCEED, null);
+            }
+            if (!stored.digest().equals(digest.hex())) {
+                return new ResponseResolution(Decision.CONFLICT, null);
+            }
+            return new ResponseResolution(Decision.REPLAY, stored.response());
+        }
+
+        @Override
+        public void store(Scope scope, IdempotencyKey key, RequestDigest digest,
+                          StoredResponse response) {
+            rows.putIfAbsent(slot(scope, key), new Entry(digest.hex(), response));
+        }
+
+        /** Build the tenant, caller, command and key slot that owns one frozen response. */
+        private static String slot(Scope scope, IdempotencyKey key) {
+            return scope.organizationId() + "|" + scope.subject() + "|" + scope.command()
+                    + "|" + key.value();
+        }
+
+        /** Digest and first response frozen under one key. */
+        private record Entry(String digest, StoredResponse response) {
+        }
     }
 }
