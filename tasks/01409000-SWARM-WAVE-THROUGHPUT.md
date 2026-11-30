@@ -1,7 +1,6 @@
-- [ ] 01409000 · Swarm wave throughput and queue hygiene · agent: none
+- [ ] 01409000 · Swarm wave throughput and queue hygiene
   - requirements: OPS-06
   - scope: scripts/swarm.py, scripts/tests/test_swarm.py, .github/workflows/delivery.yml, docs/SWARM.md
   - depends: 01405000
   - details: Triaged from owner-directed closure of issue #1863 (2026-11-29 swarm review). The review identified: AUD-20261129-01 and RESP-APP-INSTRUCTION-ACKNOWLEDGMENT-SCREEN overlap almost every API/web story and should be split into narrow slices; paired Delivery runs exist for the same SHA and should be deduplicated by keying the concurrency group on the tested SHA/ref (never cancel PR heads, tags, dispatch or merge groups, and keep Delivery gate required); long waves should release finished worker slots through the existing PR-flow hook with an explicit stale-wave deadline (see the running-run stall task); evidence-only tasks with attempts >= 5 should be surfaced in an owner evidence lane rather than consuming worker retries; notes artifacts should not inflate the PR file count used by guard(); and frontend dependencies should be installed once per gate run. Workflow and protected-file edits require a person to apply and verify after a worker proposes the patch. No coverage or gate threshold may be lowered and no required check may be skipped.
   - evidence: triage from issue #1863; backlog-order suggestions already recorded as planner priorities on the named tasks; owner directed closure with dispositions recorded here and in MEMORY.md
-  - pr: none
