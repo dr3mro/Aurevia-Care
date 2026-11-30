@@ -22050,8 +22050,10 @@ export interface operations {
                 "X-Active-Organization": components["parameters"]["ActiveOrganization"];
                 /** @description Generated and echoed when absent. */
                 "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
-                /** @description Opaque client retry key for state-changing commands; the owning service applies replay safety where the command supports it. */
-                "Idempotency-Key"?: components["parameters"]["RetryKey"];
+                /** @description Opaque key that makes a retried command produce a single accepted effect. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Version of the draft the caller last read; weak and quoted validators are accepted. */
+                "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
                 id: string;
@@ -22079,6 +22081,15 @@ export interface operations {
             409: components["responses"]["StateConflict"];
             412: components["responses"]["StaleVersion"];
             422: components["responses"]["InvalidRequest"];
+            /** @description If-Match or Idempotency-Key precondition required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     clarificationanswer: {
