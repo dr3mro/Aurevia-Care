@@ -1610,11 +1610,23 @@ def reconcile_tasks(directory="tasks", file="", persist=False):
         if extra:
             new = new.replace(insert_after, insert_after + extra, 1)
         updates.append((path, new, tid))
+    # Reconciliation is another [skip ci] writer; never publish a task edit that
+    # leaves the docs gate red, as that stalls every worker's trusted validation.
+    before_docs = current_doc_errors()
+    snapshot = task_file_snapshot(directory)
     changed = []
     for path, new, tid in updates:
         Path(path).write_text(new)
         changed.append(path)
         print(f"reconciled {tid}")
+    added = new_doc_errors(before_docs) if changed else []
+    if added:
+        restore_task_files(directory, snapshot)
+        print(
+            "::error::reconciliation rejected: it would break the docs gate: "
+            + "; ".join(added), file=sys.stderr,
+        )
+        return 0
     if not changed or not persist:
         return len(changed)
     git("add", *changed)
@@ -3196,6 +3208,42 @@ def stale_retry(task_id):
     return update_todo(edit, f"Retry {task_id}: stale candidate")
 
 
+def current_doc_errors(root=None):
+    """Docs-gate errors in a checkout, as a stable set; a missing gate is fatal.
+
+    Tracker commits carry [skip ci] so Delivery never checks them. Reusing the
+    same checker as Delivery keeps this pre-commit guard from drifting away from
+    the real gate. Import or read failures must raise, not silently disable the
+    guard that stands in for the skipped CI gate.
+    """
+    checker = _checker("check-docs")
+    return frozenset(checker.check(Path(root or Path.cwd())))
+
+
+def new_doc_errors(before):
+    """Errors introduced since a snapshot; rename-induced stale links are the common case."""
+    return sorted(current_doc_errors() - before)
+
+
+def task_file_snapshot(root):
+    """Byte-for-byte copy of the task tree so a rejected renumbering can be undone."""
+    base = Path(root)
+    return {path.relative_to(base): path.read_bytes() for path in base.rglob("*.md")}
+
+
+def restore_task_files(root, snapshot):
+    """Put back an exact task-tree snapshot, deleting files created by the rejected edit."""
+    base = Path(root)
+    # rglob reads a live directory; unlinking while iterating can skip entries.
+    for path in list(base.rglob("*.md")):
+        if path.relative_to(base) not in snapshot:
+            path.unlink()
+    for relative, data in snapshot.items():
+        path = base / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+
 def update_todo(edit, message, path="", attempts=8):
     """Apply `edit(text)` to TODO.md on main and push. Reapplied on fresh main if the push races."""
     for attempt in range(attempts):
@@ -3203,7 +3251,23 @@ def update_todo(edit, message, path="", attempts=8):
         new = edit(text)
         if new == text:
             return False
+        # A tracker save renumbers task files, and [skip ci] suppresses the docs
+        # gate that would catch links left pointing at the old filenames.
+        use_store = uses_store(path)
+        before = current_doc_errors() if use_store else frozenset()
+        snapshot = task_file_snapshot(store().ROOT) if use_store else None
         todo_write(path, new)
+        if use_store:
+            added = new_doc_errors(before)
+            if added:
+                # Rewriting the old text is not enough: renumbering changes which
+                # number each task keeps, so restore the exact original files.
+                restore_task_files(store().ROOT, snapshot)
+                print(
+                    "::error::tracker edit rejected: it would break the docs gate: "
+                    + "; ".join(added), file=sys.stderr,
+                )
+                return False
         git("add", *todo_paths(path))
         # [skip ci] keeps this TODO.md-only commit from triggering another
         # swarm.yml push event (which would spawn a wave for every claim).
