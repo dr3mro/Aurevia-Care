@@ -105,4 +105,14 @@ class AttachmentServiceChartFilingTest {
                 .filter(e -> e.eventType() == EventType.FILED_TO_CHART).count();
         assertEquals(1L, facts);
     }
+
+    @Test
+    void alternateConstructorOrderSupportsChartFiling() {
+        AttachmentService altService = new AttachmentService(store, Clock.fixed(NOW, ZoneOffset.UTC), encounters);
+        Attachment published = published();
+        when(encounters.patientId(ORG, "enc-1")).thenReturn(Optional.of(PATIENT));
+        Attachment filed = altService.fileIntoChart(clinician, published.id(),
+                new FileRequest("enc-1", "reviewed"), published.version());
+        assertEquals(published, filed);
+    }
 }
