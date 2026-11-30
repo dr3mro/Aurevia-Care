@@ -19,6 +19,7 @@ import com.aurevia.messaging.governance.MessagingAuditContract.AuditAction;
 import com.aurevia.messaging.governance.MessagingAuditContract.AuditEvent;
 import com.aurevia.messaging.governance.MessagingAuditContract.ConnectionReference;
 import com.aurevia.messaging.governance.MessagingAuditContract.CopyRequest;
+import com.aurevia.messaging.governance.MessagingAuditContract.DeletionEvidence;
 import com.aurevia.messaging.governance.MessagingAuditContract.ExportProvenance;
 import com.aurevia.messaging.governance.MessagingAuditContract.ExportRecord;
 import com.aurevia.messaging.governance.MessagingAuditContract.LegalHold;
@@ -50,7 +51,7 @@ import com.aurevia.messaging.governance.MessagingAuditContract.RetentionPolicy;
  * upserted. No method copies a clinical payload into these governance facts.</p>
  */
 @Repository
-public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore {
+public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, MessagingDeletionStore {
 
     private static final RowMapper<AuditEvent> AUDIT_MAPPER = JdbcMessagingGovernanceStore::mapAudit;
     private static final RowMapper<RetentionPolicy> POLICY_MAPPER = JdbcMessagingGovernanceStore::mapPolicy;
@@ -172,6 +173,51 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore {
                  WHERE organization_id = CAST(:organizationId AS uuid)
                  ORDER BY seq
                 """, Map.of("organizationId", organizationId), RESOURCE_MAPPER));
+    }
+
+    /**
+     * Remove one tracked resource and append its deletion evidence in one transaction.
+     *
+     * <p>Both statements carry the owning organization explicitly and run after
+     * the tenant-guarded transaction has bound {@code app.current_org}. V106's
+     * forced RLS confines the DELETE to that tenant; the evidence INSERT is
+     * replay-safe through its {@code (organization_id, resource_id)} key. A
+     * failed or missing evidence write aborts the transaction, so the
+     * irreversible DELETE cannot be left without a record.</p>
+     *
+     * @param evidence tenant-scoped attribution supplied by the retention run
+     * @return {@code true} when the row was removed and evidence was appended;
+     *         {@code false} when the resource was already absent
+     */
+    @Override
+    public boolean deleteResourceWithEvidence(DeletionEvidence evidence) {
+        return transactions.execute(status -> {
+            int removed = jdbc.update("""
+                    DELETE FROM public.messaging_resource
+                     WHERE organization_id = CAST(:organizationId AS uuid)
+                       AND id = CAST(:resourceId AS uuid)
+                    """, new MapSqlParameterSource()
+                            .addValue("organizationId", evidence.organizationId())
+                            .addValue("resourceId", evidence.resourceId()));
+            if (removed == 0) {
+                // A replay or a concurrent pass already removed the resource:
+                // do not claim a deletion this command did not perform.
+                return false;
+            }
+            jdbc.update("""
+                    INSERT INTO public.messaging_deletion_evidence
+                        (organization_id, resource_id, reason, approved_by, deleted_at)
+                    VALUES (CAST(:organizationId AS uuid), CAST(:resourceId AS uuid), :reason,
+                            :approvedBy, CAST(:deletedAt AS timestamptz))
+                    ON CONFLICT (organization_id, resource_id) DO NOTHING
+                    """, new MapSqlParameterSource()
+                            .addValue("organizationId", evidence.organizationId())
+                            .addValue("resourceId", evidence.resourceId())
+                            .addValue("reason", evidence.reason())
+                            .addValue("approvedBy", evidence.approvedBy())
+                            .addValue("deletedAt", dateTime(evidence.deletedAt())));
+            return true;
+        });
     }
 
     @Override
