@@ -165,11 +165,19 @@ class ArchiveTests(Base):
         self.assertEqual(taskstore.archived(), "")
 
 
+def repo_task_path(root, task_id):
+    """Find a real task file by its id; tracker saves can renumber the filename."""
+    for _, path in taskstore.files(root / "tasks"):
+        if taskstore.first_id(path) == task_id:
+            return path
+    raise AssertionError(f"no task file for {task_id}")
+
+
 class RepositoryIncompleteCleanupTests(unittest.TestCase):
     def test_orca_incomplete_entry_has_its_own_file_and_the_parent_keeps_its_sections(self):
         root = Path(__file__).resolve().parents[2]
-        parent_path = root / "tasks/01279000-WORKFLOW-AUDIT.md"
-        child_path = root / "tasks/01300000-ORCA-INFRASTRUCTURE-REFACTOR.md"
+        parent_path = repo_task_path(root, "WORKFLOW-AUDIT")
+        child_path = repo_task_path(root, "ORCA-INFRASTRUCTURE-REFACTOR")
         parent = parent_path.read_text(encoding="utf-8")
         child = child_path.read_text(encoding="utf-8")
         self.assertNotIn("- [!] ORCA-INFRASTRUCTURE-REFACTOR ·", parent)
@@ -219,7 +227,7 @@ class RepositoryIncompleteCleanupTests(unittest.TestCase):
         self.assertEqual(trusted["status"], "incomplete")
         self.assertTrue(trusted["scope"])
         parent = swarm.parse_tasks(
-            (root / "tasks/01300000-ORCA-INFRASTRUCTURE-REFACTOR.md").read_text(encoding="utf-8")
+            repo_task_path(root, "ORCA-INFRASTRUCTURE-REFACTOR").read_text(encoding="utf-8")
         )[0]
         self.assertIn("01300000-ORCA-INFRASTRUCTURE-REFACTOR", parent["aliases"])
 

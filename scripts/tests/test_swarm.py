@@ -4798,6 +4798,24 @@ class ReconcileTasksTests(unittest.TestCase):
             git.assert_any_call("add", str(path))
             push.assert_called_once_with("push", "origin", "HEAD:main")
 
+    def test_a_reconcile_that_would_break_docs_is_not_committed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "X-1.md")
+            path.write_text("- [-] X-1 · a story\n  - agent: swarm-1\n")
+            merged = ('{"number": 42, "title": "X-1: a story", '
+                      '"baseRefName": "main", "state": "MERGED"}')
+            with mock.patch.object(swarm.subprocess, "check_output", return_value=merged), \
+                    mock.patch.object(swarm, "git") as git, \
+                    mock.patch.object(swarm, "authed_git") as push, \
+                    mock.patch.object(swarm, "current_doc_errors",
+                                      side_effect=[frozenset(), {"fake"}]), \
+                    mock.patch.dict(os.environ, {"GH_TOKEN": "t", "DEFAULT_BRANCH": "main"}):
+                count = swarm.reconcile_tasks(directory=tmp, persist=True)
+            self.assertEqual(count, 0)
+            git.assert_not_called()
+            push.assert_not_called()
+            self.assertIn("- [-] X-1", path.read_text())
+
     def test_a_task_that_already_has_evidence_needs_no_extra_fields(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp, "X-9.md")

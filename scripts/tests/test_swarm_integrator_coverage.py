@@ -200,6 +200,16 @@ class PushMainTest(unittest.TestCase):
         authed.assert_not_called()
         self.assertEqual(self.calls, [])
 
+    def test_a_doc_breaking_edit_is_not_committed_or_pushed(self):
+        authed = mock.Mock(return_value="")
+        with mock.patch.object(swarm, "git", self.git), \
+                mock.patch.object(swarm, "authed_git", authed), \
+                mock.patch.object(swarm, "current_doc_errors",
+                                 side_effect=[frozenset(), {"fake"}]):
+            self.assertFalse(swarm.push_main("m", lambda: True))
+        authed.assert_not_called()
+        self.assertEqual(self.calls, [])
+
     def test_a_clean_change_is_committed_and_pushed(self):
         authed = mock.Mock(return_value="")
         with mock.patch.object(swarm, "git", self.git), \

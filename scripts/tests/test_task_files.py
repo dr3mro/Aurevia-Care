@@ -60,6 +60,70 @@ class ReadWriteTests(Work):
         self.assertFalse(swarm.is_tracker("apps/api/A.java"))
 
 
+class DocLinkGuardTests(Work):
+    """Renumbering a tracker file must not leave a Markdown link pointing at the old name."""
+
+    def setUp(self):
+        super().setUp()
+        spec = Path(".opencode/config/PROJECT_V1_SPEC.md")
+        spec.parent.mkdir(parents=True)
+        spec.write_text("| IAM-01 | x |\n", encoding="utf-8")
+        doc = Path("docs/NOTE.md")
+        doc.parent.mkdir(parents=True)
+        doc.write_text("See [first](../tasks/00001000-A-01.md).\n", encoding="utf-8")
+
+    def test_an_edit_that_breaks_a_doc_link_is_refused_and_restored(self):
+        third = "- [x] A-03 · Third\n  - scope: c\n"
+
+        def move_third_to_the_front(text):
+            return text.replace(third, "").replace(
+                "# TODO\n\n", "# TODO\n\n" + third, 1)
+
+        with mock.patch.object(swarm, "git") as git, mock.patch.object(swarm, "authed_git") as push:
+            changed = swarm.update_todo(move_third_to_the_front, "Move A-03")
+        self.assertFalse(changed)
+        git.assert_not_called()
+        push.assert_not_called()
+        self.assertTrue(Path("tasks/00001000-A-01.md").is_file())
+        self.assertFalse(Path("tasks/00004000-A-01.md").exists())
+        self.assertIn("00001000-A-01.md", Path("docs/NOTE.md").read_text())
+
+    def test_a_preexisting_broken_link_does_not_block_an_unrelated_write(self):
+        Path("docs/NOTE.md").write_text(
+            "See [first](../tasks/00009999-A-01.md).\n", encoding="utf-8")
+        with mock.patch.object(swarm, "git") as git, mock.patch.object(swarm, "authed_git"):
+            changed = swarm.update_todo(
+                lambda t: t.replace("[ ] A-01", "[-] A-01"), "Take A-01")
+        self.assertTrue(changed)
+        git.assert_any_call("add", "tasks")
+
+    def test_a_fixture_path_bypasses_the_store_guard(self):
+        Path("fixture.md").write_text("before\n", encoding="utf-8")
+        with mock.patch.object(swarm, "git") as git, mock.patch.object(swarm, "authed_git"):
+            changed = swarm.update_todo(
+                lambda t: t + "after\n", "change", path="fixture.md")
+        self.assertTrue(changed)
+        git.assert_any_call("add", "fixture.md")
+        self.assertEqual(Path("fixture.md").read_text(), "before\nafter\n")
+
+    def test_a_rejected_write_without_a_new_file_restores_the_same_names(self):
+        with mock.patch.object(swarm, "git") as git, mock.patch.object(swarm, "authed_git"), \
+                mock.patch.object(swarm, "current_doc_errors", side_effect=[frozenset(), {"fake"}]):
+            changed = swarm.update_todo(
+                lambda t: t.replace("[ ] A-01", "[-] A-01"), "Take A-01")
+        self.assertFalse(changed)
+        git.assert_not_called()
+        self.assertIn("[ ] A-01", Path("tasks/00001000-A-01.md").read_text())
+
+    def test_an_edit_without_new_broken_links_still_commits(self):
+        with mock.patch.object(swarm, "git") as git, mock.patch.object(swarm, "authed_git"):
+            changed = swarm.update_todo(
+                lambda t: t.replace("[ ] A-01", "[-] A-01"), "Take A-01")
+        self.assertTrue(changed)
+        git.assert_any_call("add", "tasks")
+        self.assertIn("[-] A-01", Path("tasks/00001000-A-01.md").read_text())
+
+
 class UpdateTests(Work):
     def test_an_update_commits_only_the_task_files(self):
         with mock.patch.object(swarm, "git") as git, mock.patch.object(swarm, "authed_git"):
