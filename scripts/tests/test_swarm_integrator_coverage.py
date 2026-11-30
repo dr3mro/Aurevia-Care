@@ -1125,6 +1125,62 @@ class IntegratorIssueCloseTest(unittest.TestCase):
         self.assertEqual(fake.calls, [])
 
 
+class IntegratorMergedPrRaceTest(unittest.TestCase):
+    """A PR merged after wave planning must not reach Delivery evidence checks."""
+
+    def prepare(self, view):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        old = os.getcwd()
+        os.chdir(tmp.name)
+        self.addCleanup(os.chdir, old)
+        Path("tasks").mkdir()
+        Path("tasks/CW-001.md").write_text("- [ ] CW-001 · synthetic\n")
+        gate = mock.Mock(side_effect=AssertionError("Delivery gate must not run"))
+        with mock.patch.object(swarm, "guard", return_value=[]), \
+                mock.patch.object(swarm, "gh_json", return_value=view), \
+                mock.patch.object(swarm, "git", return_value="abc\n"), \
+                mock.patch.object(swarm, "pr_already_in_main", return_value=False), \
+                mock.patch.object(swarm, "delivery_gate", gate):
+            result = swarm.integrate_prepare([7], check_delivery=True)
+        return result, gate
+
+    def test_live_merge_into_main_is_recorded_as_merged(self):
+        view = {"headRefOid": "abc", "headRefName": "swarm/CW-001-1",
+                "state": "MERGED", "baseRefName": "main"}
+        result, gate = self.prepare(view)
+        self.assertEqual(result["merged"], [{"pr": 7, "task_id": "CW-001"}])
+        self.assertEqual(result["already"], [])
+        self.assertEqual(result["accepted"], [])
+        gate.assert_not_called()
+
+    def test_a_merge_into_another_base_still_needs_delivery_evidence(self):
+        view = {"headRefOid": "abc", "headRefName": "swarm/CW-001-1",
+                "state": "MERGED", "baseRefName": "develop"}
+        with mock.patch.object(swarm, "delivery_gate", return_value="wait") as gate:
+            tmp = tempfile.TemporaryDirectory()
+            self.addCleanup(tmp.cleanup)
+            old = os.getcwd()
+            os.chdir(tmp.name)
+            self.addCleanup(os.chdir, old)
+            Path("tasks").mkdir()
+            Path("tasks/CW-001.md").write_text("- [ ] CW-001 · synthetic\n")
+            with mock.patch.object(swarm, "guard", return_value=[]), \
+                    mock.patch.object(swarm, "gh_json", return_value=view), \
+                    mock.patch.object(swarm, "git", return_value="abc\n"), \
+                    mock.patch.object(swarm, "pr_already_in_main", return_value=False):
+                result = swarm.integrate_prepare([7], check_delivery=True)
+        self.assertEqual(result["merged"], [])
+        self.assertEqual(result["rejected"][0]["kind"], "evidence")
+        gate.assert_called_once_with(7, "abc", report=False)
+
+    def test_reporting_a_live_merge_does_not_reopen_its_task(self):
+        with mock.patch.object(swarm, "close_integrated_pr") as close:
+            swarm.report_validation(
+                {"merged": [{"pr": 7, "task_id": "CW-001"}]}, report_evidence=False)
+        close.assert_not_called()
+
+
 class IntegratorTreeBindingTest(unittest.TestCase):
     """A candidate gate cannot substitute a different tree after validation."""
 

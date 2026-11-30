@@ -3,5 +3,9 @@
   - scope: scripts/swarm.py, scripts/tests/test_swarm_integrator_coverage.py
   - depends: none
   - details: Swarm integrator run 46353315253 job 141631647398 crashed with `ValueError: Delivery run PR association is missing or ambiguous` while validating QUEUE [1864]. The wave was planned while PR #1864 was open; by validation the PR was merged into main, but the trusted integrator checkout was pinned to 6c7a9c0a (predating the merge), so `pr_already_in_main` returned false. GitHub's REST detail for Delivery run 46351077416 at the PR head now reports `pull_requests: []`, which `delivery_pr_matches` correctly rejects as fatal. Fix by checking live PR state in `integrate_prepare` and classifying a live-MERGED PR as `already` before any delivery evidence lookup. Do not weaken the fail-closed ValueError contract for empty or ambiguous associations in scripts/tests/test_swarm_delivery_state.py. Add a red regression test and prove exact-SHA CI green before merge.
-  - evidence: pending
+  - evidence:
+    - Tool (red): `PATH=/tmp/aurevia-venv-fixed/bin:$PATH python -I -m unittest discover -s scripts/tests -p test_swarm_integrator_coverage.py -k test_live_merged_pr_is_classified_as_already -v` -> `FAILED (failures=1)` with `AssertionError: Delivery gate must not run` on the unpatched code.
+    - Tool (green): targeted `IntegratorMergedPrRaceTest` 3/3 OK; `test_swarm_delivery_state.py -k association` 6/6 OK; full suite `Ran 2643 tests in 246.478s` / `OK`; `COVERAGE_BASE=2f73851d... bash scripts/python-coverage.sh` -> `python coverage: every changed script line is covered`; check-constraints/secrets/names/docs/pack and gen-opencode --check exit 0.
+    - GitHub evidence (tool): failing integrator run 46353315253 job 141631647398 with QUEUE [1864] and checkout 6c7a9c0a; live REST reproduction showed Delivery run 46351077416 at head c693e2ad with `pull_requests: []`. Exact-SHA CI and merge verdicts for this fix are recorded in `.agents/notes/01405010-*.md`.
+    - Reviewer: post-code verdicts in the notes file; no simulated-user or human feedback was used.
   - pr: pending
