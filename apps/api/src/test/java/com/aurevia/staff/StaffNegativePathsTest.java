@@ -57,9 +57,9 @@ import com.aurevia.web.TenantContextInterceptor;
  *
  * <p>Every case drives the real {@link com.aurevia.web.StaffController} and the real
  * {@link com.aurevia.staff.StaffInvitationController} over the real staff services, the real
- * action policy, the uniform error advice and the tenant interceptor. Only the persistence
- * boundary and the transaction wrapper are test doubles; the transaction callback is executed
- * so authorization and audit decisions really run. Assertions are on HTTP status, the
+ * action policy, the uniform error advice and the tenant interceptor. The persistence boundary,
+ * the transaction wrapper and the keyed replay authorization are test doubles; the transaction
+ * callback is executed so authorization and audit decisions really run. Assertions are on HTTP status, the
  * machine-readable code, the fixed message and, for the peer-tenant case, on the absence of
  * record fields in the raw body. A behavior that exists only in a domain kernel cannot pass.</p>
  *
