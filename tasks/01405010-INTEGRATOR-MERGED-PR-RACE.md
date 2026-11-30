@@ -1,4 +1,4 @@
-- [-] 01405010 · Integrator merged-PR race · agent: orca
+- [x] 01405010 · Integrator merged-PR race
   - requirements: OPS-06
   - scope: scripts/swarm.py, scripts/tests/test_swarm_integrator_coverage.py
   - depends: none
@@ -6,6 +6,6 @@
   - evidence:
     - Tool (red): `PATH=/tmp/aurevia-venv-fixed/bin:$PATH python -I -m unittest discover -s scripts/tests -p test_swarm_integrator_coverage.py -k test_live_merge_into_main_is_recorded_as_merged -v` -> `FAILED (failures=1)` with `AssertionError: Delivery gate must not run` on the unpatched code.
     - Tool (green): targeted `IntegratorMergedPrRaceTest` 3/3 OK; `test_swarm_delivery_state.py -k association` 6/6 OK; full suite `Ran 2644 tests in 213.230s` / `OK`; `COVERAGE_BASE=2f73851d... bash scripts/python-coverage.sh` -> `python coverage: every changed script line is covered`; check-constraints/secrets/names/docs/pack and gen-opencode --check exit 0.
-    - GitHub evidence (tool): failing integrator run 46353315253 job 141631647398 with QUEUE [1864] and checkout 6c7a9c0a; live REST reproduction showed Delivery run 46351077416 at head c693e2ad with `pull_requests: []`. Exact-SHA CI and merge verdicts for this fix are recorded in Test evidence of `.agents/notes/01405010-20261130-055531.md` after CI completes.
-    - Reviewer: post-code verdicts in the notes file; no simulated-user or human feedback was used.
-  - pr: pending
+    - GitHub evidence (tool): failing integrator run 46353315253 job 141631647398 with QUEUE [1864] and checkout 6c7a9c0a; live REST reproduction showed Delivery run 46351077416 at head c693e2ad with `pull_requests: []`. PR #1866 final head `bf33e381e9e2b398cd9d68749a216d088ba5eb8e`; Delivery run 46364225950 `success` with `Delivery gate` success and all required jobs green, advisory Swarm gate 46364226049 `success`; merged as `0f3102e97beca174edf8df3fdda1d9101fd89ae0`.
+    - Reviewer: senior-python, test-engineer, github-workflow, code-reviewer, coverage-auditor, devsecops and qa-reviewer verdicts are in `.agents/notes/01405010-20261130-055531.md`; every Critical/Required finding was fixed before acceptance. No simulated-user or human feedback was used. Latent plan-step race routed to task 01405020.
+  - pr: 1866

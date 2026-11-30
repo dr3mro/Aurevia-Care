@@ -1,0 +1,5 @@
+- [ ] 01405020 · Plan-step association race
+  - requirements: OPS-06
+  - scope: scripts/swarm.py, scripts/tests/test_swarm_delivery_state.py
+  - depends: 01405010
+  - details: Follow-up from the QA review of task 01405010. The integrator validation path now converts an unusable Delivery PR association into a non-merge `wait` verdict, but callers of `delivery_runs_from` in plan-integration (scripts/swarm.py around 5833, 5851, 5884 and 6567) still let `DeliveryAssociationError` propagate. A PR merged between listing and detail lookup could still abort the planning step. Route each such caller through the same fail-closed non-merge classification, keep strict `delivery_pr_matches` validation and all existing malformed-association tests unchanged, and add a regression test for a merged PR in the plan window. This was out of scope for the validation-path fix and is not a defect in the delivered acceptance.
