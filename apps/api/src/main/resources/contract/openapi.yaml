@@ -8823,6 +8823,36 @@ paths:
         '404': { $ref: '#/components/responses/ResourceNotFound' }
         '409': { $ref: '#/components/responses/StateConflict' }
         '422': { $ref: '#/components/responses/InvalidRequest' }
+  /api/v1/patient/files/{id}/file:
+    post:
+      operationId: attachmentfile
+      summary: "File (POST /api/v1/patient/files/{id}/file)"
+      tags: [patient]
+      parameters:
+        - $ref: '#/components/parameters/ActiveOrganization'
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/RetryKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApiCommand' }
+      responses:
+        '200':
+          description: Successful post response
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttachmentFilingView' }
+        '401': { $ref: '#/components/responses/AuthenticationRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ResourceNotFound' }
+        '409': { $ref: '#/components/responses/StateConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/InvalidRequest' }
   /api/v1/pharmacy/clarifications/{threadId}/answer:
     post:
       operationId: clarificationanswer
@@ -11570,6 +11600,10 @@ components:
     AttachmentDownloadView:
       type: object
       description: Synthetic response projection for GET /api/v1/patient/files/{id}/download.
+      additionalProperties: true
+    AttachmentFilingView:
+      type: object
+      description: Synthetic response projection for POST /api/v1/patient/files/{id}/file.
       additionalProperties: true
     AttachmentScanView:
       type: object

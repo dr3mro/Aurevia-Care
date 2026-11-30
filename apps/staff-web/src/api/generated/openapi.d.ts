@@ -5742,6 +5742,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/patient/files/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** File (POST /api/v1/patient/files/{id}/file) */
+        post: operations["attachmentfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pharmacy/clarifications/{threadId}/answer": {
         parameters: {
             query?: never;
@@ -7784,6 +7801,10 @@ export interface components {
         };
         /** @description Synthetic response projection for GET /api/v1/patient/files/{id}/download. */
         AttachmentDownloadView: {
+            [key: string]: unknown;
+        };
+        /** @description Synthetic response projection for POST /api/v1/patient/files/{id}/file. */
+        AttachmentFilingView: {
             [key: string]: unknown;
         };
         /** @description Synthetic response projection for POST /api/v1/patient/files/{id}/scan. */
@@ -22017,6 +22038,45 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["ResourceNotFound"];
             409: components["responses"]["StateConflict"];
+            422: components["responses"]["InvalidRequest"];
+        };
+    };
+    attachmentfile: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Explicit active organization UUID; membership is verified server-side. */
+                "X-Active-Organization": components["parameters"]["ActiveOrganization"];
+                /** @description Generated and echoed when absent. */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Opaque client retry key for state-changing commands; the owning service applies replay safety where the command supports it. */
+                "Idempotency-Key"?: components["parameters"]["RetryKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApiCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful post response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentFilingView"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ResourceNotFound"];
+            409: components["responses"]["StateConflict"];
+            412: components["responses"]["StaleVersion"];
             422: components["responses"]["InvalidRequest"];
         };
     };
