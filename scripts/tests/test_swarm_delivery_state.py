@@ -232,6 +232,15 @@ class DeliveryRunsTest(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 swarm.delivery_runs(HEAD, 7)
 
+    def test_empty_association_waits_instead_of_crashing_the_batch(self):
+        detail = {"workflow_id": WORKFLOW_ID, "event": "pull_request", "head_sha": HEAD,
+                  "pull_requests": []}
+        with mock.patch.object(swarm, "gh", self.gh_for([delivery_run()], details={7: detail})):
+            self.assertEqual(
+                swarm.delivery_decision(7, HEAD),
+                ("wait", "association-unavailable", []),
+            )
+
     def test_malformed_rest_association_fails_closed(self):
         detail = {"workflow_id": WORKFLOW_ID, "event": "pull_request", "head_sha": HEAD,
                   "pull_requests": "not a list"}

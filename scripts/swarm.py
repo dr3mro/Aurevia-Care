@@ -4527,10 +4527,14 @@ def delivery_workflow_id():
     return value
 
 
+class DeliveryAssociationError(ValueError):
+    """A Delivery run cannot be tied to exactly one PR head; its evidence is unusable."""
+
+
 def delivery_pr_matches(pull_requests, pr, head):
     """Whether one REST PR association exactly matches the expected number, base and head."""
     if not isinstance(pull_requests, list) or len(pull_requests) != 1:
-        raise ValueError("Delivery run PR association is missing or ambiguous")
+        raise DeliveryAssociationError("Delivery run PR association is missing or ambiguous")
     item = pull_requests[0]
     if (
         not isinstance(item, dict)
@@ -4785,9 +4789,14 @@ def delivery_decision(pr, head, runs=None):
 
     ``verdict`` matches :func:`delivery_gate`: merge, wait, fix or request.
     Reporting and re-run dispatch stay in the caller; the gate resolves the
-    head before calling this pure classifier.
+    head before calling this pure classifier. An unusable REST PR association
+    is evidence that cannot authorize a merge, so it waits without a label or
+    a rerun instead of crashing the whole batch.
     """
-    runs = delivery_runs(head, pr) if runs is None else runs
+    try:
+        runs = delivery_runs(head, pr) if runs is None else runs
+    except DeliveryAssociationError:
+        return "wait", "association-unavailable", []
     state = delivery_state(runs, head)
     if state == "passed":
         return "merge", state, runs
@@ -6759,7 +6768,7 @@ def integrate_prepare(
     """Merge and gate each ready PR locally without writing to GitHub.
 
     Returns a manifest-ready dict with ``accepted``, ``rejected``, ``already``,
-    ``conflicted``, ``conflict_details`` and ``gates``. The tree is left at the
+    ``merged``, ``conflicted``, ``conflict_details`` and ``gates``. The tree is left at the
     final gated tip so the caller can bundle it. Reporting every decision is
     deferred to :func:`report_validation` in the trusted publication job.
     """
@@ -6767,6 +6776,7 @@ def integrate_prepare(
         "accepted": [],
         "rejected": [],
         "already": [],
+        "merged": [],
         "conflicted": [],
         "conflict_details": [],
         "gates": {},
@@ -6792,12 +6802,24 @@ def integrate_prepare(
         if kind == "override":
             result["rejected"].append({"pr": pr, "kind": kind, "files": files})
         pr_view = (
-            gh_json("pr", "view", str(pr), "--json", "headRefOid,headRefName") or {}
+            gh_json("pr", "view", str(pr), "--json",
+                    "headRefOid,headRefName,state,baseRefName") or {}
         )
         head = pr_view.get("headRefOid", "")
         current_main = git("rev-parse", "HEAD").strip()
+        tid = task_id_of(pr_view.get("headRefName", "") or "")
+        # The wave is planned against an older main snapshot, so a PR merged
+        # into main while it waited can still look unfinished to
+        # pr_already_in_main. GitHub's live state is authoritative; record an
+        # authoritative merge separately because closing that PR and reopening
+        # its task would undo a completed merge.
+        if (
+            pr_view.get("state") == "MERGED"
+            and pr_view.get("baseRefName") == os.environ.get("DEFAULT_BRANCH", "main")
+        ):
+            result["merged"].append({"pr": pr, "task_id": tid})
+            continue
         if pr_already_in_main(pr, head, current_main):
-            tid = task_id_of(pr_view.get("headRefName", "") or "")
             result["already"].append({"pr": pr, "task_id": tid})
             continue
         verdict = "merge"
@@ -6900,7 +6922,12 @@ def report_validation(result, report_evidence=True):
                 fail(pr, reason, log, simple=simple)
             else:
                 fail(pr, reason, simple=simple)
-    # Already-integrated PRs are recorded separately from rejections. Close the
+    # An authoritative merge is already reflected in the trackers: close nothing
+    # and reopen nothing. If a merged decision is replayed, only log it.
+    for item in result.get("merged", []):
+        tid = item.get("task_id", "")
+        print(f"PR #{item['pr']} merged into main; task {tid or '?'} keeps its merged state")
+    # Content-equivalent PRs are recorded separately from rejections. Close the
     # redundant PR but leave its task recoverable until a merge is confirmed.
     for item in result.get("already", []):
         tid = item.get("task_id", "")
@@ -6951,7 +6978,10 @@ def integrate_validate(
     git("bundle", "create", str(target / "main.bundle"), "--all")
     emit("accepted", json.dumps([a["pr"] for a in result["accepted"]]))
     emit("conflicted", json.dumps(result["conflicted"]))
-    report = result["rejected"] + result["already"] + result["conflict_details"]
+    report = (
+        result["rejected"] + result["already"] + result.get("merged", [])
+        + result["conflict_details"]
+    )
     emit("report", json.dumps(report))
     # The fresh seal job rebuilds the artifact from these exact, independently
     # re-verified PR heads. Candidate-produced files and reporting text never
@@ -7035,7 +7065,7 @@ def integrate_seal(base, payload_file, out="validated"):
     # tokenless validation log for a separate trusted reporting path.
     manifest = {
         key: []
-        for key in ("rejected", "already", "conflicted", "conflict_details")
+        for key in ("rejected", "already", "merged", "conflicted", "conflict_details")
     }
     manifest.update(
         base=base,
