@@ -1378,11 +1378,12 @@ class IntegrateSealTest(unittest.TestCase):
             [self.item()],
             rejected=[{"pr": 99, "kind": "forged"}],
             already=[{"pr": 98, "task_id": "forged"}],
+            merged=[{"pr": 95, "task_id": "forged"}],
             conflicted=[97],
             conflict_details=[{"pr": 96, "reason": "forged", "tries": 0}],
         )
         manifest, _, _ = self.run_seal(payload)
-        for key in ("rejected", "already", "conflicted", "conflict_details"):
+        for key in ("rejected", "already", "merged", "conflicted", "conflict_details"):
             self.assertEqual(manifest[key], [])
 
     def test_seal_rejects_malformed_json_without_artifacts(self):
@@ -1453,6 +1454,19 @@ class ValidatorReportTest(unittest.TestCase):
         seals = [json.loads(call.args[1]) for call in emitted.call_args_list
                  if call.args[0] == "seal"]
         self.assertEqual(seals, [{"accepted": []}])
+
+    def test_integrate_validate_emits_merged_decisions_for_reporting(self):
+        result = {"accepted": [], "rejected": [], "already": [],
+                  "merged": [{"pr": 10, "task_id": "CW-010"}], "conflicted": [],
+                  "conflict_details": [], "gates": {}}
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(swarm, "integrate_prepare", return_value=result), \
+                mock.patch.object(swarm, "git", return_value="tip"), \
+                mock.patch.object(swarm, "emit") as emitted:
+            swarm.integrate_validate([10], "gate.sh", str(Path(directory) / "validated"))
+        reports = [json.loads(call.args[1]) for call in emitted.call_args_list
+                   if call.args[0] == "report"]
+        self.assertEqual(reports, [[{"pr": 10, "task_id": "CW-010"}]])
 
     def test_integrate_validate_emits_exact_heads_and_trees_to_the_seal(self):
         """The trusted seal payload carries exact PR heads and gated trees."""

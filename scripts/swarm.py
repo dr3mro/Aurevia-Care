@@ -6923,7 +6923,7 @@ def report_validation(result, report_evidence=True):
             else:
                 fail(pr, reason, simple=simple)
     # An authoritative merge is already reflected in the trackers: close nothing
-    # and reopen nothing. It is replayed here only so the trusted log names it.
+    # and reopen nothing. If a merged decision is replayed, only log it.
     for item in result.get("merged", []):
         tid = item.get("task_id", "")
         print(f"PR #{item['pr']} merged into main; task {tid or '?'} keeps its merged state")
