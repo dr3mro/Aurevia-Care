@@ -106,6 +106,9 @@ class AttachmentFilingHttpIntegrationTest {
                     + "(organization_id, id, version, mrn, mrn_issuer, display_name, normalized_name, dob) "
                     + "VALUES ('" + ORG + "', '" + CHART + "', 1, 'MRN-AFH', 'CLINIC', "
                     + "'Synthetic Filing Patient', 'synthetic filing patient', DATE '1990-05-20')");
+            statement.execute("INSERT INTO public.encounter "
+                    + "(organization_id, id, patient_id) VALUES ('" + ORG + "', '" + CHART
+                    + "', '" + CHART + "')");
             statement.execute("INSERT INTO public.instruction_fact_unit_assignment "
                     + "(organization_id, subject, unit_id) VALUES ('" + ORG + "', '" + CLINICIAN
                     + "', '" + UNIT + "')");

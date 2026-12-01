@@ -18,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.aurevia.api.ApiException;
 import com.aurevia.messaging.attachments.AttachmentContract.Attachment;
 import com.aurevia.messaging.attachments.AttachmentContract.AttachmentEvent;
+import com.aurevia.messaging.attachments.AttachmentContract.ChartFiling;
 import com.aurevia.messaging.attachments.AttachmentContract.AttachmentState;
 import com.aurevia.messaging.attachments.AttachmentContract.ConnectionGrant;
 import com.aurevia.messaging.attachments.AttachmentContract.EventType;
@@ -192,6 +193,56 @@ public class JdbcAttachmentStore implements AttachmentStore {
                         .addValue("outcome", event.outcome())
                         .addValue("detail", event.detail())
                         .addValue("occurredAt", dateTime(event.occurredAt()))));
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean insertChartFilingIfAbsent(ChartFiling filing) {
+        return !transactions.execute(status -> jdbc.query("""
+                INSERT INTO public.attachment_chart_filing
+                    (organization_id, id, attachment_id, encounter_id, patient_id, note,
+                     checksum, file_name, actor_subject, filed_at)
+                VALUES (CAST(:organizationId AS uuid), CAST(:id AS uuid), :attachmentId,
+                        CAST(:encounterId AS uuid), CAST(:patientId AS uuid), :note,
+                        :checksum, :fileName, :actorSubject, CAST(:filedAt AS timestamptz))
+                ON CONFLICT (organization_id, attachment_id) DO NOTHING
+                RETURNING id::text
+                """, new MapSqlParameterSource()
+                        .addValue("organizationId", filing.organizationId())
+                        .addValue("id", filing.id())
+                        .addValue("attachmentId", filing.attachmentId())
+                        .addValue("encounterId", filing.encounterId())
+                        .addValue("patientId", filing.patientId())
+                        .addValue("note", filing.note())
+                        .addValue("checksum", filing.checksum())
+                        .addValue("fileName", filing.fileName())
+                        .addValue("actorSubject", filing.actorSubject())
+                        .addValue("filedAt", dateTime(filing.filedAt())),
+                        (resultSet, rowNumber) -> resultSet.getString("id"))).isEmpty();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean appendFilingFactIfAbsent(AttachmentEvent event) {
+        return transactions.execute(status -> jdbc.update("""
+                INSERT INTO public.attachment_event
+                    (organization_id, id, attachment_id, event_type, actor_subject,
+                     outcome, detail, occurred_at)
+                VALUES (CAST(:organizationId AS uuid), CAST(:id AS uuid), :attachmentId,
+                        :eventType, :actorSubject, :outcome, :detail,
+                        CAST(:occurredAt AS timestamptz))
+                ON CONFLICT (organization_id, attachment_id, event_type)
+                WHERE event_type = 'filed_to_chart'
+                DO NOTHING
+                """, new MapSqlParameterSource()
+                        .addValue("organizationId", event.organizationId())
+                        .addValue("id", event.id())
+                        .addValue("attachmentId", event.attachmentId())
+                        .addValue("eventType", event.eventType().wire())
+                        .addValue("actorSubject", event.actorSubject())
+                        .addValue("outcome", event.outcome())
+                        .addValue("detail", event.detail())
+                        .addValue("occurredAt", dateTime(event.occurredAt())))) > 0;
     }
 
     /** {@inheritDoc} */

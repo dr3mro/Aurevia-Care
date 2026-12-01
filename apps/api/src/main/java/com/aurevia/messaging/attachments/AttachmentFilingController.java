@@ -1,5 +1,6 @@
 package com.aurevia.messaging.attachments;
 
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +16,6 @@ import com.aurevia.api.ApiException;
 import com.aurevia.api.IfMatch;
 import com.aurevia.api.contract.ApiErrorCode;
 import com.aurevia.api.contract.IdempotencyKey;
-import com.aurevia.documents.DocumentRepository;
 import com.aurevia.messaging.acknowledgment.InstructionFactStore;
 import com.aurevia.messaging.attachments.AttachmentContract.Actor;
 import com.aurevia.messaging.attachments.AttachmentContract.Attachment;
@@ -44,7 +44,7 @@ public final class AttachmentFilingController {
     private final AttachmentStore store;
     private final StaffRepository staff;
     private final InstructionFactStore assignments;
-    private final DocumentRepository subjects;
+    private final EncounterStore encounters;
     private final TransactionTemplate transactions;
 
     /**
@@ -54,18 +54,18 @@ public final class AttachmentFilingController {
      * @param store        tenant-scoped attachment store and fact ledger
      * @param staff        fresh membership and role source
      * @param assignments  live staff-to-unit assignment fold
-     * @param subjects     tenant-owned chart subject probe
+     * @param encounters   tenant-owned encounter-to-patient verifier
      * @param transactions tenant-guarded transaction template
      */
     @Autowired
     public AttachmentFilingController(AttachmentService service, AttachmentStore store,
                                        StaffRepository staff, InstructionFactStore assignments,
-                                       DocumentRepository subjects, TransactionTemplate transactions) {
+                                       EncounterStore encounters, TransactionTemplate transactions) {
         this.service = service;
         this.store = store;
         this.staff = staff;
         this.assignments = assignments;
-        this.subjects = subjects;
+        this.encounters = encounters;
         this.transactions = transactions;
     }
 
@@ -115,16 +115,16 @@ public final class AttachmentFilingController {
         if (current.version() != expected) {
             throw ApiErrorCode.STALE_VERSION.exception();
         }
-        // Validate before probing: subjectExists casts the key to uuid, while
+        // Validate before probing: the encounter fold casts the key to uuid, while
         // the domain contract accepts any bounded opaque key.
-        // Chart identifiers are UUIDs in the RLS fold; validating the form here
+        // Encounter identifiers are UUIDs in the RLS fold; validating the form here
         // keeps a key-shaped but non-UUID value from becoming a database error.
         String encounterId = AttachmentInputs.uuid(request.encounterId(), "encounterId");
-        // The subject fold is a plain JDBC repository, so bind the tenant GUC
+        // The encounter fold is a plain JDBC repository, so bind the tenant GUC
         // through the guarded transaction before reading forced-RLS rows.
-        boolean chartOwned = Boolean.TRUE.equals(
-                transactions.execute(status -> subjects.subjectExists("chart", encounterId)));
-        if (!chartOwned) {
+        Optional<String> encounterPatient = transactions.execute(status ->
+                encounters.patientId(context.organizationId(), encounterId));
+        if (encounterPatient.isEmpty()) {
             throw new ApiException(404, "NOT_FOUND", "chart subject not found");
         }
         if (current.state() != AttachmentState.PUBLISHED) {

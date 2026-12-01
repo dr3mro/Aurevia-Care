@@ -29,6 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.aurevia.api.ApiException;
 import com.aurevia.messaging.attachments.AttachmentContract.Attachment;
 import com.aurevia.messaging.attachments.AttachmentContract.AttachmentEvent;
+import com.aurevia.messaging.attachments.AttachmentContract.ChartFiling;
 import com.aurevia.messaging.attachments.AttachmentContract.ConnectionGrant;
 import com.aurevia.messaging.attachments.AttachmentContract.EventType;
 
@@ -117,6 +118,16 @@ class JdbcAttachmentStoreTest {
 
     private static AttachmentEvent event() {
         return new AttachmentEvent(EVENT, ORG, FILE, EventType.UPLOADED, "patient-a",
+                "success", null, NOW);
+    }
+
+    private static ChartFiling filing() {
+        return new ChartFiling(ORG, EVENT, FILE, "cccccccc-cccc-cccc-cccc-cccccccccccc",
+                PATIENT, "reviewed", CHECKSUM, "notes.pdf", "clinician-a", NOW);
+    }
+
+    private static AttachmentEvent filingFact() {
+        return new AttachmentEvent(EVENT, ORG, FILE, EventType.FILED_TO_CHART, "clinician-a",
                 "success", null, NOW);
     }
 
@@ -243,5 +254,28 @@ class JdbcAttachmentStoreTest {
                         ArgumentMatchers.<Class<Boolean>>any());
         assertTrue(sql.getValue().contains("attachment_id"));
         assertTrue(sql.getValue().contains("event_type"));
+    }
+
+    @Test
+    void insertChartFilingIfAbsentReturnsTrueWhenRowIsInserted() {
+        assertTrue(store.insertChartFilingIfAbsent(filing()));
+    }
+
+    @Test
+    void insertChartFilingIfAbsentReturnsFalseWhenNoRowIsInserted() {
+        upsertReturnsRow = false;
+        assertFalse(store.insertChartFilingIfAbsent(filing()));
+    }
+
+    @Test
+    void appendFilingFactIfAbsentReturnsTrueWhenRowIsInserted() {
+        when(jdbc.update(anyString(), any(SqlParameterSource.class))).thenReturn(1);
+        assertTrue(store.appendFilingFactIfAbsent(filingFact()));
+    }
+
+    @Test
+    void appendFilingFactIfAbsentReturnsFalseWhenNoRowIsInserted() {
+        when(jdbc.update(anyString(), any(SqlParameterSource.class))).thenReturn(0);
+        assertFalse(store.appendFilingFactIfAbsent(filingFact()));
     }
 }

@@ -245,6 +245,17 @@ class AuthorizedReviewerExplicitlyFilesChartAppropriateTest {
         }
 
         @Override
+        public boolean insertChartFilingIfAbsent(
+                com.aurevia.messaging.attachments.AttachmentContract.ChartFiling filing) {
+            return delegate.insertChartFilingIfAbsent(filing);
+        }
+
+        @Override
+        public boolean appendFilingFactIfAbsent(AttachmentEvent event) {
+            return delegate.appendFilingFactIfAbsent(event);
+        }
+
+        @Override
         public List<AttachmentEvent> events(String organizationId) {
             return delegate.events(organizationId);
         }

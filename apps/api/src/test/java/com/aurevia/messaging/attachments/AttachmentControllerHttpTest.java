@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aurevia.api.ApiErrorHandler;
 import com.aurevia.api.ApiException;
-import com.aurevia.documents.DocumentRepository;
+import com.aurevia.messaging.attachments.EncounterStore;
 import com.aurevia.messaging.acknowledgment.InstructionFactStore;
 import com.aurevia.messaging.attachments.AttachmentContract.Attachment;
 import com.aurevia.messaging.attachments.AttachmentContract.AttachmentEvent;
@@ -87,9 +87,10 @@ class AttachmentControllerHttpTest {
         InstructionFactStore assignments = mock(InstructionFactStore.class);
         when(assignments.isStaffAssignedToUnit(ORG, CLINICIAN, UNIT)).thenReturn(true);
         when(assignments.isStaffAssignedToUnit(ORG, OTHER_CLINICIAN, UNIT)).thenReturn(false);
-        DocumentRepository subjects = mock(DocumentRepository.class);
-        when(subjects.subjectExists("chart", CHART)).thenReturn(true);
-        when(subjects.subjectExists("chart", FOREIGN_CHART)).thenReturn(false);
+        EncounterStore subjects = mock(EncounterStore.class);
+        when(subjects.patientId(ORG, CHART)).thenReturn(java.util.Optional.of(PATIENT));
+        when(subjects.patientId(ORG, FOREIGN_CHART)).thenReturn(java.util.Optional.empty());
+        when(subjects.patientId(PEER, CHART)).thenReturn(java.util.Optional.empty());
         TransactionTemplate transactions = mock(TransactionTemplate.class);
         when(transactions.execute(any())).thenAnswer(invocation ->
                 ((TransactionCallback<?>) invocation.getArgument(0)).doInTransaction(null));

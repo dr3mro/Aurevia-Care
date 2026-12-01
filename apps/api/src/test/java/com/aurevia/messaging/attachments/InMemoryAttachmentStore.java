@@ -7,7 +7,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.aurevia.messaging.attachments.AttachmentContract.Attachment;
 import com.aurevia.messaging.attachments.AttachmentContract.AttachmentEvent;
+import com.aurevia.messaging.attachments.AttachmentContract.ChartFiling;
 import com.aurevia.messaging.attachments.AttachmentContract.ConnectionGrant;
+import com.aurevia.messaging.attachments.AttachmentContract.EventType;
 
 /**
  * Thread-safe, synthetic in-memory implementation of {@code AttachmentStore}.
@@ -22,6 +24,8 @@ public final class InMemoryAttachmentStore implements AttachmentStore {
     private final ConcurrentHashMap<String, Attachment> attachments = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, CopyOnWriteArrayList<AttachmentEvent>> events =
             new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, ChartFiling> chartFilings = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Boolean> filingFacts = new ConcurrentHashMap<>();
 
     /**
      * Create an empty store.
@@ -65,6 +69,29 @@ public final class InMemoryAttachmentStore implements AttachmentStore {
     @Override
     public List<AttachmentEvent> events(String organizationId) {
         return List.copyOf(events.getOrDefault(organizationId, new CopyOnWriteArrayList<>()));
+    }
+
+    @Override
+    public boolean insertChartFilingIfAbsent(ChartFiling filing) {
+        return chartFilings.putIfAbsent(filingKey(filing.organizationId(), filing.attachmentId()), filing) == null;
+    }
+
+    @Override
+    public boolean appendFilingFactIfAbsent(AttachmentEvent event) {
+        // Only filing facts are deduplicated; other event types use appendEvent.
+        if (event.eventType() != EventType.FILED_TO_CHART) {
+            return false;
+        }
+        String factKey = filingKey(event.organizationId(), event.attachmentId());
+        if (filingFacts.putIfAbsent(factKey, Boolean.TRUE) != null) {
+            return false;
+        }
+        events.computeIfAbsent(event.organizationId(), ignored -> new CopyOnWriteArrayList<>()).add(event);
+        return true;
+    }
+
+    private static String filingKey(String organizationId, String attachmentId) {
+        return organizationId + "|" + attachmentId;
     }
 
     private static String key(String organizationId, String id) {
