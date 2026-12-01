@@ -3,6 +3,7 @@ package com.aurevia.messaging.governance;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -24,6 +25,7 @@ import org.springframework.http.ResponseEntity;
 import com.aurevia.api.ApiException;
 import com.aurevia.messaging.governance.MessagingAuditContract.AuditAction;
 import com.aurevia.messaging.governance.MessagingAuditContract.AuditEvent;
+import com.aurevia.messaging.governance.MessagingAuditContract.DeletionEvidence;
 import com.aurevia.messaging.governance.MessagingAuditContract.CopyRequest;
 import com.aurevia.messaging.governance.MessagingAuditContract.CreateExportRequest;
 import com.aurevia.messaging.governance.MessagingAuditContract.ExportProvenance;
@@ -436,6 +438,26 @@ class MessagingGovernanceServiceTest {
 
         assertEquals("INVALID_PURPOSE", assertThrows(ApiException.class,
                 () -> service.requestCopy(new RequestCopyRequest(RESOURCE, "  "))).code());
+    }
+
+
+    @Test
+    void deletionEvidencePagesByDeletedAtAndResourceId() {
+        store.addDeletionEvidence(ORG, new DeletionEvidence(ORG, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                "retention", "retention-policy", NOW));
+        store.addDeletionEvidence(ORG, new DeletionEvidence(ORG, "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                "retention", "retention-policy", NOW));
+        as("auditor", ORG);
+        // first page of one row
+        var first = service.deletionEvidence(null, "1");
+        assertEquals(1, first.items().size());
+        assertEquals("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", first.items().get(0).resourceId());
+        assertNotNull(first.nextCursor());
+        // second page returns the tied row with the larger resourceId
+        var second = service.deletionEvidence(first.nextCursor(), "1");
+        assertEquals(1, second.items().size());
+        assertEquals("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", second.items().get(0).resourceId());
+        assertNull(second.nextCursor());
     }
 
     @Test

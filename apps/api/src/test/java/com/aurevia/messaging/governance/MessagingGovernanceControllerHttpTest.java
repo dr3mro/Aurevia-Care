@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.aurevia.api.ApiErrorHandler;
 import com.aurevia.messaging.governance.MessagingAuditContract.CreateExportRequest;
+import com.aurevia.messaging.governance.MessagingAuditContract.DeletionEvidence;
 import com.aurevia.messaging.governance.MessagingAuditContract.ExportProvenance;
 import com.aurevia.tenant.TenantContext;
 import com.aurevia.web.TenantContextInterceptor;
@@ -39,9 +40,12 @@ import tools.jackson.databind.ObjectMapper;
 class MessagingGovernanceControllerHttpTest {
 
     private static final String ORG = "11111111-1111-1111-1111-111111111111";
+    private static final String OTHER_ORG = "22222222-2222-2222-2222-222222222222";
     private static final String AUDITOR = "auditor";
     private static final String CONVERSATION = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
     private static final Instant NOW = Instant.parse("2026-11-19T12:00:00Z");
+    private static final Instant LATER = Instant.parse("2026-11-20T12:00:00Z");
+    private static final Instant LATEST = Instant.parse("2026-11-21T12:00:00Z");
 
     private InMemoryMessagingGovernanceStore store;
     private MockMvc mvc;
@@ -107,4 +111,85 @@ class MessagingGovernanceControllerHttpTest {
         return builder.header("X-Synthetic-Subject", AUDITOR)
                 .header("X-Active-Organization", ORG);
     }
+
+    @Test
+    void deletionEvidenceEmptyPageReturnsNoItemsAndNullCursor() throws Exception {
+        store.addMember(ORG, "admin", "tenant_admin", true);
+        mvc.perform(headers(get("/api/v1/messaging-governance/deletion-evidence")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.nextCursor").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    void deletionEvidenceFirstPageReturnsRowsAndNextCursor() throws Exception {
+        store.addMember(ORG, "admin", "tenant_admin", true);
+        store.addDeletionEvidence(ORG, new DeletionEvidence(ORG, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                "retention", "retention-policy", NOW));
+        store.addDeletionEvidence(ORG, new DeletionEvidence(ORG, "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                "retention", "retention-policy", LATER));
+        store.addDeletionEvidence(ORG, new DeletionEvidence(ORG, "cccccccc-cccc-cccc-cccc-cccccccccccc",
+                "retention", "retention-policy", LATEST));
+
+        mvc.perform(headers(get("/api/v1/messaging-governance/deletion-evidence")
+                        .param("limit", "2")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.nextCursor").isString());
+    }
+
+    @Test
+    void deletionEvidenceNextPageReturnsRemainingRows() throws Exception {
+        store.addMember(ORG, "auditor", "privacy_auditor", true);
+        store.addDeletionEvidence(ORG, new DeletionEvidence(ORG, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                "retention", "retention-policy", NOW));
+        store.addDeletionEvidence(ORG, new DeletionEvidence(ORG, "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                "retention", "retention-policy", LATER));
+        store.addDeletionEvidence(ORG, new DeletionEvidence(ORG, "cccccccc-cccc-cccc-cccc-cccccccccccc",
+                "retention", "retention-policy", LATEST));
+
+        String nextCursor = mvc.perform(headers(get("/api/v1/messaging-governance/deletion-evidence")
+                        .param("limit", "2")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        // extract nextCursor via simple parse using ObjectMapper
+        tools.jackson.databind.JsonNode node = new ObjectMapper().readTree(nextCursor);
+        String cursor = node.get("nextCursor").asText();
+
+        mvc.perform(headers(get("/api/v1/messaging-governance/deletion-evidence")
+                        .param("cursor", cursor).param("limit", "2")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.nextCursor").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    void deletionEvidenceWrongRoleIsForbidden() throws Exception {
+        store.addMember(ORG, "patient", "patient", true);
+        store.addDeletionEvidence(ORG, new DeletionEvidence(ORG, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                "retention", "retention-policy", NOW));
+
+        mvc.perform(get("/api/v1/messaging-governance/deletion-evidence")
+                        .header("X-Synthetic-Subject", "patient")
+                        .header("X-Active-Organization", ORG))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+
+    @Test
+    void deletionEvidenceDoesNotLeakAcrossTenants() throws Exception {
+        store.addMember(ORG, "auditor", "privacy_auditor", true);
+        store.addMember(OTHER_ORG, "auditor", "privacy_auditor", true);
+        store.addDeletionEvidence(ORG, new DeletionEvidence(ORG, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                "retention", "retention-policy", NOW));
+
+        mvc.perform(get("/api/v1/messaging-governance/deletion-evidence")
+                        .header("X-Synthetic-Subject", "auditor")
+                        .header("X-Active-Organization", OTHER_ORG))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.nextCursor").value(org.hamcrest.Matchers.nullValue()));
+    }
+
 }

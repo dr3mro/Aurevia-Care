@@ -1,6 +1,7 @@
 package com.aurevia.messaging.governance;
 
 import java.time.Instant;
+import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonValue;
 
@@ -378,6 +379,37 @@ public final class MessagingAuditContract {
      */
     public record DeletionEvidence(String organizationId, String resourceId, String reason,
                                    String approvedBy, Instant deletedAt) {
+    }
+
+    /**
+     * One cursor-paginated page of append-only retention deletion evidence.
+     *
+     * <p>The {@code nextCursor} is the opaque {@code <deletedAt>:<resourceId>}
+     * of the last returned row, or {@code null} on the final page.</p>
+     *
+     * @param items      evidence rows on this page
+     * @param nextCursor opaque cursor for the next page, or {@code null}
+     */
+    public record DeletionEvidencePage(List<DeletionEvidence> items, String nextCursor) {
+
+        /**
+         * Freeze the page list so callers cannot mutate an evidence projection.
+         *
+         * @throws NullPointerException when items is null
+         */
+        public DeletionEvidencePage {
+            items = List.copyOf(items);
+        }
+
+        /**
+         * Return the immutable evidence list.
+         *
+         * @return evidence rows on this page
+         */
+        @Override
+        public List<DeletionEvidence> items() {
+            return List.copyOf(items);
+        }
     }
 
     /**
