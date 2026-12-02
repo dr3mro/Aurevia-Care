@@ -185,7 +185,8 @@ class WebNegativePathsTest {
     void patientSearchRejectsMissingBody() throws Exception {
         patientMvc.perform(post("/api/v1/patients/search")
                         .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST_BODY"));
         verifyNoInteractions(patientService);
     }
 
