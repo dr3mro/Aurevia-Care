@@ -25,14 +25,14 @@
 - none
 
 ## Test evidence
-Tested revision: ee5429bcc5d1244b71da071e7030ed7951fe133a
+Tested revision: 9415208ba02b229762934493fabbe4a2f6e6e6f4
 
 Commands run (all in this workspace, synthetic data only):
 
 1. `git merge --no-edit origin/main`
    - Final line: `Already up to date.`
 
-2. `cd apps/staff-web && npx vitest run tests/a11y/adminKeyboard.test.tsx`
+2. `cd apps/staff-web && npx vitest run tests/a11y/adminKeyboard.test.tsx` (on 9415208ba02b229762934493fabbe4a2f6e6e6f4)
    - Final lines:
      - `Test Files  1 passed (1)`
      - `     Tests  5 passed (5)`
@@ -87,8 +87,7 @@ Commands run (all in this workspace, synthetic data only):
 - When `apps/staff-web/check.sh` fails at coverage with a stale `.vitest-lock` pid in a shared sandbox, capture typecheck/lint/build/bundle evidence from the check.sh log and rerun `vitest --coverage --coverage.reportsDirectory=<fresh>` to confirm coverage; record the environment detail honestly rather than changing gates.
 
 ## Why this is not finished
-- Plan-reviewer returned NO-GO; Required items addressed in notes (explicit omissions/per-control activation limits, docs/pr/notes/START-67.md added, canonical gate/env lock documented with separate 100% coverage evidence). Awaiting re-review verdict.
-- Code-reviewer returned NO-GO; Required in-scope fixes applied in test (renamed focus helper to `assertFocusedAndFocusable`, removed click-fallback masking keyboard activation, made activation claims honest, full trap traversal in StaffPage). Awaiting re-review verdict.
+- Plan-reviewer/code-reviewer NO-GO findings addressed in-scope (notes clarified; test helper/claims fixed; click-fallback masking removed; full traversal added). Awaiting re-review verdicts.
 - Out-of-scope/unasserted by task rule (page behavior missing today, no source changes allowed):
   - `StaffPage` deactivate dialog: Escape closes dialog and returns focus to opener - not implemented today; check omitted.
   - `ConfigPage` approval dialog: Escape closes dialog and returns focus to opener - not implemented today; check omitted.
