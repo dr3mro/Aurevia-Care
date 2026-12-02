@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.aurevia.messaging.governance.MessagingAuditContract.AuditEvent;
 import com.aurevia.messaging.governance.MessagingAuditContract.CopyRequest;
 import com.aurevia.messaging.governance.MessagingAuditContract.CreateExportRequest;
+import com.aurevia.messaging.governance.MessagingAuditContract.DeletionEvidencePage;
 import com.aurevia.messaging.governance.MessagingAuditContract.ExportRecord;
 import com.aurevia.messaging.governance.MessagingAuditContract.LegalHold;
 import com.aurevia.messaging.governance.MessagingAuditContract.LinkToChartRequest;
@@ -152,5 +153,19 @@ public class MessagingGovernanceController {
     @PostMapping("/copy-requests")
     public CopyRequest requestCopy(@RequestBody RequestCopyRequest request) {
         return service.requestCopy(request);
+    }
+
+    /**
+     * Read a tenant-scoped page of append-only retention deletion evidence.
+     *
+     * @param cursor opaque cursor token for the next page
+     * @param limit  page size
+     * @return one page with an opaque next cursor when more rows exist
+     */
+    @GetMapping("/deletion-evidence")
+    public DeletionEvidencePage deletionEvidence(
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) String limit) {
+        return service.deletionEvidence(cursor, limit);
     }
 }

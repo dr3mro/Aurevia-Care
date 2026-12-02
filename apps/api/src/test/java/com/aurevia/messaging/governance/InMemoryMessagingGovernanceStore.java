@@ -3,6 +3,7 @@ package com.aurevia.messaging.governance;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Comparator;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -11,6 +12,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import com.aurevia.messaging.governance.MessagingAuditContract.AuditEvent;
 import com.aurevia.messaging.governance.MessagingAuditContract.ConnectionReference;
 import com.aurevia.messaging.governance.MessagingAuditContract.CopyRequest;
+import com.aurevia.messaging.governance.MessagingAuditContract.DeletionEvidence;
 import com.aurevia.messaging.governance.MessagingAuditContract.ExportRecord;
 import com.aurevia.messaging.governance.MessagingAuditContract.LegalHold;
 import com.aurevia.messaging.governance.MessagingAuditContract.MessagingResource;
@@ -19,6 +21,7 @@ import com.aurevia.messaging.governance.MessagingAuditContract.RecordAccessPolic
 import com.aurevia.messaging.governance.MessagingAuditContract.RevocationEffect;
 import com.aurevia.messaging.governance.MessagingAuditContract.RetentionDuty;
 import com.aurevia.messaging.governance.MessagingAuditContract.RetentionPolicy;
+import com.aurevia.api.contract.Cursor;
 
 /**
  * Synthetic, tenant-keyed in-memory adapter for MSG-07 governance facts.
@@ -44,6 +47,7 @@ public class InMemoryMessagingGovernanceStore implements MessagingGovernanceStor
     private final Map<String, ExportRecord> exports = new ConcurrentHashMap<>();
     private final Map<String, List<CopyRequest>> copyRequests = new ConcurrentHashMap<>();
     private final Map<String, List<RevocationEffect>> revocationEffects = new ConcurrentHashMap<>();
+    private final Map<String, List<DeletionEvidence>> deletionEvidence = new ConcurrentHashMap<>();
 
     /**
      * Seed a synthetic membership and role.
@@ -113,6 +117,18 @@ public class InMemoryMessagingGovernanceStore implements MessagingGovernanceStor
                               java.time.Instant revokedAt) {
         addConnection(organizationId,
                 new ConnectionReference(id, organizationId, unitId, patientId, revokedAt));
+    }
+
+
+
+    /**
+     * Seed one append-only retention deletion evidence row.
+     *
+     * @param organizationId owning organization
+     * @param evidence       evidence to seed
+     */
+    public void addDeletionEvidence(String organizationId, DeletionEvidence evidence) {
+        deletionEvidence.computeIfAbsent(organizationId, ignored -> new CopyOnWriteArrayList<>()).add(evidence);
     }
 
     @Override
@@ -279,6 +295,32 @@ public class InMemoryMessagingGovernanceStore implements MessagingGovernanceStor
     @Override
     public List<RevocationEffect> revocationEffects(String organizationId, String connectionId) {
         return List.copyOf(revocationEffects.getOrDefault(key(organizationId, connectionId), List.of()));
+    }
+
+
+    @Override
+    public List<DeletionEvidence> deletionEvidence(String organizationId, Cursor cursor, int limit) {
+        List<DeletionEvidence> all = new ArrayList<>(deletionEvidence.getOrDefault(organizationId, List.of()));
+        all.sort(Comparator.comparing(DeletionEvidence::deletedAt)
+                .thenComparing(DeletionEvidence::resourceId));
+        List<DeletionEvidence> result = new ArrayList<>();
+        for (DeletionEvidence evidence : all) {
+            if (cursor != null) {
+                java.time.Instant cursorDeletedAt = java.time.Instant.parse(cursor.sortKey());
+                int comparison = evidence.deletedAt().compareTo(cursorDeletedAt);
+                if (comparison < 0) {
+                    continue;
+                }
+                if (comparison == 0 && evidence.resourceId().compareTo(cursor.id()) <= 0) {
+                    continue;
+                }
+            }
+            result.add(evidence);
+            if (result.size() >= limit) {
+                break;
+            }
+        }
+        return List.copyOf(result);
     }
 
     private static String key(String organizationId, String identifier) {

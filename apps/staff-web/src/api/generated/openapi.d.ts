@@ -1762,6 +1762,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/messaging-governance/deletion-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a tenant-scoped page of append-only retention deletion evidence */
+        get: operations["messagingGovernanceDeletionEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/patient/appointments/devices/{tokenId}": {
         parameters: {
             query?: never;
@@ -6558,6 +6575,21 @@ export interface components {
             organizationId?: string;
             code?: string;
             name?: string;
+        };
+        /** @description Append-only evidence of one retention deletion of active messaging data. */
+        DeletionEvidence: {
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            resourceId?: string;
+            reason?: string;
+            approvedBy?: string;
+            /** Format: date-time */
+            deletedAt?: string;
+        };
+        DeletionEvidencePage: {
+            items?: components["schemas"]["DeletionEvidence"][];
+            nextCursor?: string | null;
         };
         FacilityPage: {
             items?: components["schemas"]["Facility"][];
@@ -13587,6 +13619,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessagingAuditList"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+        };
+    };
+    messagingGovernanceDeletionEvidence: {
+        parameters: {
+            query?: {
+                /** @description Opaque deletedAt:resourceId cursor for the next page */
+                cursor?: string;
+                /** @description Page size 1-200 */
+                limit?: number;
+            };
+            header: {
+                /** @description Explicit active organization UUID; membership is verified server-side. */
+                "X-Active-Organization": components["parameters"]["ActiveOrganization"];
+                /** @description Generated and echoed when absent. */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of retention deletion evidence ordered by deletion time ascending */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionEvidencePage"];
                 };
             };
             401: components["responses"]["AuthenticationRequired"];

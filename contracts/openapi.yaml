@@ -2670,6 +2670,25 @@ paths:
         '401': { $ref: '#/components/responses/AuthenticationRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/InvalidRequest' }
+  /api/v1/messaging-governance/deletion-evidence:
+    get:
+      operationId: messagingGovernanceDeletionEvidence
+      summary: Read a tenant-scoped page of append-only retention deletion evidence
+      tags: [messaging-governance]
+      parameters:
+        - $ref: '#/components/parameters/ActiveOrganization'
+        - $ref: '#/components/parameters/CorrelationId'
+        - { name: cursor, in: query, required: false, description: Opaque deletedAt:resourceId cursor for the next page, schema: { type: string } }
+        - { name: limit, in: query, required: false, description: Page size 1-200, default 50, schema: { type: integer, minimum: 1, maximum: 200 } }
+      responses:
+        '200':
+          description: One page of retention deletion evidence ordered by deletion time ascending
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeletionEvidencePage' }
+        '401': { $ref: '#/components/responses/AuthenticationRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/InvalidRequest' }
   /api/v1/patient/appointments/devices/{tokenId}:
     delete:
       operationId: patientappointmentrevoke
@@ -10242,6 +10261,22 @@ components:
         organizationId: { type: string, format: uuid }
         code: { type: string }
         name: { type: string }
+    DeletionEvidence:
+      type: object
+      description: Append-only evidence of one retention deletion of active messaging data.
+      properties:
+        organizationId: { type: string, format: uuid }
+        resourceId: { type: string, format: uuid }
+        reason: { type: string }
+        approvedBy: { type: string }
+        deletedAt: { type: string, format: date-time }
+    DeletionEvidencePage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/DeletionEvidence' }
+        nextCursor: { type: string, nullable: true }
     FacilityPage:
       type: object
       properties:

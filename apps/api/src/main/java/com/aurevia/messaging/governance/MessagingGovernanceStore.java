@@ -3,6 +3,8 @@ package com.aurevia.messaging.governance;
 import java.util.List;
 import java.util.Optional;
 
+import com.aurevia.api.contract.Cursor;
+
 import com.aurevia.messaging.governance.MessagingAuditContract.AuditEvent;
 import com.aurevia.messaging.governance.MessagingAuditContract.ConnectionReference;
 import com.aurevia.messaging.governance.MessagingAuditContract.CopyRequest;
@@ -13,6 +15,7 @@ import com.aurevia.messaging.governance.MessagingAuditContract.ProvenanceLink;
 import com.aurevia.messaging.governance.MessagingAuditContract.RecordAccessPolicy;
 import com.aurevia.messaging.governance.MessagingAuditContract.RevocationEffect;
 import com.aurevia.messaging.governance.MessagingAuditContract.RetentionDuty;
+import com.aurevia.messaging.governance.MessagingAuditContract.DeletionEvidence;
 import com.aurevia.messaging.governance.MessagingAuditContract.RetentionPolicy;
 
 /**
@@ -242,4 +245,19 @@ public interface MessagingGovernanceStore {
      * @return effects in insertion order
      */
     List<RevocationEffect> revocationEffects(String organizationId, String connectionId);
+
+    /**
+     * Read a tenant-scoped, append-only page of retention deletion evidence.
+     *
+     * <p>Rows are ordered by {@code deleted_at} then {@code resource_id}. The
+     * caller supplies an optional cursor and a maximum fetch size; the store
+     * returns at most that many rows so the service can decide whether a next
+     * page exists.</p>
+     *
+     * @param organizationId active organization
+     * @param cursor          decoded cursor for a subsequent page, or {@code null}
+     * @param limit          maximum rows to fetch
+     * @return evidence rows in ascending deletion order
+     */
+    List<DeletionEvidence> deletionEvidence(String organizationId, Cursor cursor, int limit);
 }

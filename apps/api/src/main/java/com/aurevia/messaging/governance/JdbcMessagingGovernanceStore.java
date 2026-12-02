@@ -20,6 +20,7 @@ import com.aurevia.messaging.governance.MessagingAuditContract.AuditEvent;
 import com.aurevia.messaging.governance.MessagingAuditContract.ConnectionReference;
 import com.aurevia.messaging.governance.MessagingAuditContract.CopyRequest;
 import com.aurevia.messaging.governance.MessagingAuditContract.DeletionEvidence;
+import com.aurevia.api.contract.Cursor;
 import com.aurevia.messaging.governance.MessagingAuditContract.ExportProvenance;
 import com.aurevia.messaging.governance.MessagingAuditContract.ExportRecord;
 import com.aurevia.messaging.governance.MessagingAuditContract.LegalHold;
@@ -64,6 +65,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     private static final RowMapper<ExportRecord> EXPORT_MAPPER = JdbcMessagingGovernanceStore::mapExport;
     private static final RowMapper<CopyRequest> COPY_MAPPER = JdbcMessagingGovernanceStore::mapCopy;
     private static final RowMapper<RevocationEffect> REVOCATION_MAPPER = JdbcMessagingGovernanceStore::mapRevocation;
+    private static final RowMapper<DeletionEvidence> DELETION_EVIDENCE_MAPPER = JdbcMessagingGovernanceStore::mapDeletionEvidence;
 
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate transactions;
@@ -483,6 +485,37 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
                  ORDER BY seq
                 """, new MapSqlParameterSource().addValue("organizationId", organizationId)
                         .addValue("connectionId", connectionId), REVOCATION_MAPPER));
+    }
+
+    @Override
+    public List<DeletionEvidence> deletionEvidence(String organizationId, Cursor cursor, int limit) {
+        return transactions.execute(status -> {
+            MapSqlParameterSource params = new MapSqlParameterSource()
+                    .addValue("organizationId", organizationId)
+                    .addValue("limit", limit);
+            StringBuilder sql = new StringBuilder("""
+                    SELECT organization_id::text, resource_id::text, reason, approved_by, deleted_at
+                      FROM public.messaging_deletion_evidence
+                     WHERE organization_id = CAST(:organizationId AS uuid)
+                    """);
+            if (cursor != null) {
+                sql.append("""
+                         AND (deleted_at > CAST(:cursorDeletedAt AS timestamptz)
+                              OR (deleted_at = CAST(:cursorDeletedAt AS timestamptz)
+                                  AND resource_id > CAST(:cursorResourceId AS uuid)))
+                        """);
+                params.addValue("cursorDeletedAt", dateTime(java.time.Instant.parse(cursor.sortKey())))
+                        .addValue("cursorResourceId", cursor.id());
+            }
+            sql.append(" ORDER BY deleted_at, resource_id LIMIT :limit");
+            return jdbc.query(sql.toString(), params, DELETION_EVIDENCE_MAPPER);
+        });
+    }
+
+    private static DeletionEvidence mapDeletionEvidence(ResultSet resultSet, int rowNumber) throws SQLException {
+        return new DeletionEvidence(resultSet.getString("organization_id"),
+                resultSet.getString("resource_id"), resultSet.getString("reason"),
+                resultSet.getString("approved_by"), instant(resultSet, "deleted_at"));
     }
 
     private static AuditEvent mapAudit(ResultSet resultSet, int rowNumber) throws SQLException {
