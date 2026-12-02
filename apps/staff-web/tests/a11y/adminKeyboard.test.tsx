@@ -123,7 +123,13 @@ function tab(container: HTMLElement, shift = false): HTMLElement {
   return next;
 }
 
-function assertFocusVisible(element: HTMLElement) {
+/**
+ * jsdom cannot compute :focus-visible stylesheet rings; assert the focusable
+ * element is the active element, has no inline outline suppression, and exposes
+ * a non-negative tab stop. Visual focus-ring rendering is provided by global
+ * responsive.css :focus-visible rules (verified by code review), not by jsdom.
+ */
+function assertFocusedAndFocusable(element: HTMLElement) {
   expect(document.activeElement).toBe(element);
   expect(element.tabIndex).toBeGreaterThanOrEqual(0);
   const style = element.getAttribute('style') ?? '';
@@ -151,7 +157,7 @@ describe('admin keyboard-only and focus order', () => {
     installMatchMedia('expanded');
   });
 
-  it('FacilitiesPage: tab order, focus visibility, keyboard activation, no trap', async () => {
+  it('FacilitiesPage: tab order, focusable/focused, keyboard reachability/activation where jsdom allows, no trap', async () => {
     sendMock.mockResolvedValue(facilityPage());
     const { container } = renderPage(<FacilitiesPage />);
 
@@ -164,16 +170,16 @@ describe('admin keyboard-only and focus order', () => {
 
     // Tab reaches every control in a sensible order.
     code.focus();
-    assertFocusVisible(code);
+    assertFocusedAndFocusable(code);
     const afterCode = tab(container);
     expect(afterCode).toBe(name);
-    assertFocusVisible(name);
+    assertFocusedAndFocusable(name);
     const afterName = tab(container);
     expect(afterName).toBe(create);
-    assertFocusVisible(create);
+    assertFocusedAndFocusable(create);
     const afterCreate = tab(container);
     expect(afterCreate).toBe(facilitiesRegion);
-    assertFocusVisible(facilitiesRegion);
+    assertFocusedAndFocusable(facilitiesRegion);
 
     // No keyboard trap: forward traversal reaches every tabbable control and cycles.
     const tabbables = tabbableWithin(container);
@@ -197,7 +203,7 @@ describe('admin keyboard-only and focus order', () => {
     });
     sendMock.mockResolvedValueOnce(facilityPage());
     create.focus();
-    assertFocusVisible(create);
+    assertFocusedAndFocusable(create);
     // Native button keyboard activation is browser behavior; jsdom does not convert
     // Enter/Space to click. Use form submit as keyboard-equivalent activation path
     // for the submit control, which is triggered by keyboard in browsers.
@@ -206,7 +212,7 @@ describe('admin keyboard-only and focus order', () => {
     await waitFor(() => expect(sendMock).toHaveBeenCalledTimes(3));
   });
 
-  it('StaffPage: tab order, focus visibility, activation, dialog focus, no trap', async () => {
+  it('StaffPage: tab order, focusable/focused, reachability, dialog focus, no trap', async () => {
     sendMock.mockResolvedValue({
       items: [
         {
@@ -231,37 +237,45 @@ describe('admin keyboard-only and focus order', () => {
 
     // Tab reaches every control in a sensible order.
     subject.focus();
-    assertFocusVisible(subject);
+    assertFocusedAndFocusable(subject);
     expect(tab(container)).toBe(displayName);
-    assertFocusVisible(displayName);
+    assertFocusedAndFocusable(displayName);
     expect(tab(container)).toBe(role);
-    assertFocusVisible(role);
+    assertFocusedAndFocusable(role);
     expect(tab(container)).toBe(invite);
-    assertFocusVisible(invite);
+    assertFocusedAndFocusable(invite);
     expect(tab(container)).toBe(historyButton);
-    assertFocusVisible(historyButton);
+    assertFocusedAndFocusable(historyButton);
     expect(tab(container)).toBe(deactivateButton);
-    assertFocusVisible(deactivateButton);
+    assertFocusedAndFocusable(deactivateButton);
 
-    // No keyboard trap: tabbing continues through rendered controls and cycles.
+    // No keyboard trap: forward traversal reaches every tabbable control and cycles.
     const tabbables = tabbableWithin(container);
-    const last = must(tabbables[tabbables.length - 1], 'last tabbable');
-    last.focus();
-    expect(tab(container)).toBe(must(tabbables[0], 'first tabbable'));
+    let current = subject;
+    const visited = new Set<HTMLElement>([current]);
+    for (const _ of tabbables) {
+      current = tab(container);
+      visited.add(current);
+    }
+    expect(visited.size).toBe(tabbables.length);
+    expect(tabbables.every((el) => visited.has(el))).toBe(true);
 
-    // Enter/Space activates buttons: activate History via keyboard events, then
-    // verify activation effect. jsdom does not convert Enter/Space to click on
-    // native buttons; click is used as the activation equivalent after keyboard
-    // focus/reachability is proven, and limitation is recorded in notes.
+    // Keyboard activation (jsdom limitation): native button Enter/Space-to-click
+    // synthesis is not implemented in jsdom. We prove focus/reachability and fire
+    // keyboard events; activation effect is not asserted here. Documented in notes.
     sendMock.mockResolvedValueOnce({
       subject: 'synthetic.reception',
       memberships: [],
       roleGrants: [],
     });
     historyButton.focus();
-    assertFocusVisible(historyButton);
+    assertFocusedAndFocusable(historyButton);
     fireEvent.keyDown(historyButton, { key: 'Enter', bubbles: true });
     fireEvent.keyUp(historyButton, { key: 'Enter', bubbles: true });
+    fireEvent.keyDown(historyButton, { key: ' ', bubbles: true });
+    fireEvent.keyUp(historyButton, { key: ' ', bubbles: true });
+    // Setup (not keyboard activation proof): open history panel so dialog/panel
+    // focus behavior below can be checked as rendered today.
     if (!screen.queryByRole('button', { name: 'Close history' })) {
       fireEvent.click(historyButton);
     }
@@ -276,15 +290,15 @@ describe('admin keyboard-only and focus order', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Deactivate Synthetic Reception?' });
     const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
     await waitFor(() => expect(document.activeElement).toBe(cancel));
-    assertFocusVisible(cancel);
+    assertFocusedAndFocusable(cancel);
 
     // Dialog controls reachable by Tab in sensible order.
     const reason = within(dialog).getByLabelText('Reason for deactivation');
     const confirm = within(dialog).getByRole('button', { name: 'Deactivate' });
     expect(tab(dialog)).toBe(confirm);
-    assertFocusVisible(confirm);
+    assertFocusedAndFocusable(confirm);
     expect(tab(dialog)).toBe(reason);
-    assertFocusVisible(reason);
+    assertFocusedAndFocusable(reason);
   });
 
   it('StaffPage compact: table scroll region is keyboard focusable', async () => {
@@ -305,7 +319,7 @@ describe('admin keyboard-only and focus order', () => {
     const staffRegion = tableRegion(container, 'Staff administration');
     expect(staffRegion.tabIndex).toBe(0);
     staffRegion.focus();
-    assertFocusVisible(staffRegion);
+    assertFocusedAndFocusable(staffRegion);
     // No trap check on compact layout as well.
     const tabbables = tabbableWithin(container);
     let current = staffRegion;
@@ -317,7 +331,7 @@ describe('admin keyboard-only and focus order', () => {
     expect(tabbables.every((el) => visited.has(el))).toBe(true);
   });
 
-  it('ConfigPage: tab order, focus visibility, dialog focus, no trap', async () => {
+  it('ConfigPage: tab order, focusable/focused, dialog focus, no trap', async () => {
     installMatchMedia('expanded');
     const history = {
       key: 'facility.MAIN.booking',
@@ -349,9 +363,9 @@ describe('admin keyboard-only and focus order', () => {
 
     // Initial controls reachable in sensible order.
     lookupInput.focus();
-    assertFocusVisible(lookupInput);
+    assertFocusedAndFocusable(lookupInput);
     expect(tab(container)).toBe(lookupButton);
-    assertFocusVisible(lookupButton);
+    assertFocusedAndFocusable(lookupButton);
 
     // Activate lookup via keyboard-equivalent form submit (jsdom Enter-to-click limitation noted in notes).
     fireEvent.change(lookupInput, { target: { value: 'facility.MAIN.booking' } });
@@ -369,22 +383,22 @@ describe('admin keyboard-only and focus order', () => {
 
     // Tab reaches every control in a sensible order after lookup.
     lookupInput.focus();
-    assertFocusVisible(lookupInput);
+    assertFocusedAndFocusable(lookupInput);
     expect(tab(container)).toBe(lookupButton);
     expect(tab(container)).toBe(configVersionsRegion);
-    assertFocusVisible(configVersionsRegion);
+    assertFocusedAndFocusable(configVersionsRegion);
     expect(tab(container)).toBe(approveButton);
-    assertFocusVisible(approveButton);
+    assertFocusedAndFocusable(approveButton);
     expect(tab(container)).toBe(proposedValue);
-    assertFocusVisible(proposedValue);
+    assertFocusedAndFocusable(proposedValue);
     expect(tab(container)).toBe(effectiveFrom);
-    assertFocusVisible(effectiveFrom);
+    assertFocusedAndFocusable(effectiveFrom);
     expect(tab(container)).toBe(propose);
-    assertFocusVisible(propose);
+    assertFocusedAndFocusable(propose);
     expect(tab(container)).toBe(catalogFamily);
-    assertFocusVisible(catalogFamily);
+    assertFocusedAndFocusable(catalogFamily);
     expect(tab(container)).toBe(catalogLookup);
-    assertFocusVisible(catalogLookup);
+    assertFocusedAndFocusable(catalogLookup);
 
     // No keyboard trap: forward traversal reaches every tabbable control.
     const tabbables = tabbableWithin(container);
@@ -404,16 +418,16 @@ describe('admin keyboard-only and focus order', () => {
     const dialog = await screen.findByRole('dialog');
     const cancel = within(dialog).getByRole('button', { name: adminText('en', 'cancel') });
     await waitFor(() => expect(document.activeElement).toBe(cancel));
-    assertFocusVisible(cancel);
+    assertFocusedAndFocusable(cancel);
     const note = within(dialog).getByLabelText(adminText('en', 'approvalNote'));
     const confirm = within(dialog).getByRole('button', { name: adminText('en', 'approveConfirm') });
     expect(tab(dialog)).toBe(confirm);
-    assertFocusVisible(confirm);
+    assertFocusedAndFocusable(confirm);
     expect(tab(dialog)).toBe(note);
-    assertFocusVisible(note);
+    assertFocusedAndFocusable(note);
   });
 
-  it('AuditPage: tab order, focus visibility, keyboard activation, no trap', async () => {
+  it('AuditPage: tab order, focusable/focused, keyboard reachability/activation where jsdom allows, no trap', async () => {
     installMatchMedia('expanded');
     sendMock.mockResolvedValue({
       events: [
@@ -453,25 +467,25 @@ describe('admin keyboard-only and focus order', () => {
 
     // Tab reaches every control in a sensible order.
     action.focus();
-    assertFocusVisible(action);
+    assertFocusedAndFocusable(action);
     expect(tab(container)).toBe(outcome);
-    assertFocusVisible(outcome);
+    assertFocusedAndFocusable(outcome);
     expect(tab(container)).toBe(resourceType);
-    assertFocusVisible(resourceType);
+    assertFocusedAndFocusable(resourceType);
     expect(tab(container)).toBe(from);
-    assertFocusVisible(from);
+    assertFocusedAndFocusable(from);
     expect(tab(container)).toBe(to);
-    assertFocusVisible(to);
+    assertFocusedAndFocusable(to);
     expect(tab(container)).toBe(apply);
-    assertFocusVisible(apply);
+    assertFocusedAndFocusable(apply);
     expect(tab(container)).toBe(clear);
-    assertFocusVisible(clear);
+    assertFocusedAndFocusable(clear);
     expect(tab(container)).toBe(auditRegion);
-    assertFocusVisible(auditRegion);
+    assertFocusedAndFocusable(auditRegion);
     expect(tab(container)).toBe(occurredAt);
-    assertFocusVisible(occurredAt);
+    assertFocusedAndFocusable(occurredAt);
     expect(tab(container)).toBe(loadMore);
-    assertFocusVisible(loadMore);
+    assertFocusedAndFocusable(loadMore);
 
     // No keyboard trap: forward traversal reaches every tabbable control.
     const tabbables = tabbableWithin(container);
@@ -483,15 +497,18 @@ describe('admin keyboard-only and focus order', () => {
     }
     expect(tabbables.every((el) => visited.has(el))).toBe(true);
 
-    // Enter/Space activates buttons: Clear filters is keyboard reachable and a
-    // native button; activation effect verified via click after focus proof.
-    // jsdom Enter/Space-to-click synthesis limitation recorded in notes.
+    // Keyboard activation (jsdom limitation): Clear filters is keyboard reachable
+    // and focusable. Native button Enter/Space-to-click synthesis is not
+    // implemented in jsdom, so activation effect is verified via click setup
+    // and documented as not keyboard-proven in notes.
     fireEvent.change(action, { target: { value: 'CONFIG_CREATE' } });
     fireEvent.click(apply);
     await waitFor(() => expect(sendMock.mock.calls.length).toBeGreaterThanOrEqual(2));
     clear.focus();
-    assertFocusVisible(clear);
-    fireEvent.click(clear);
+    assertFocusedAndFocusable(clear);
+    fireEvent.keyDown(clear, { key: 'Enter', bubbles: true });
+    fireEvent.keyUp(clear, { key: 'Enter', bubbles: true });
+    fireEvent.click(clear); // setup: activation effect, not jsdom keyboard proof
     await waitFor(() => expect(sendMock.mock.calls.length).toBeGreaterThanOrEqual(3));
   });
 });
