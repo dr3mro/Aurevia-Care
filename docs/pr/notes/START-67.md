@@ -67,8 +67,8 @@ Commands run (all in this workspace, synthetic data only):
 - none (test-only, no clinical workflow/source behavior change)
 
 ## Review verdicts
-- plan-reviewer: PENDING
-- code-reviewer: PENDING
+- plan-reviewer: GO
+- code-reviewer: GO
 - coverage-auditor: GO
 - devsecops: GO
 
@@ -87,7 +87,8 @@ Commands run (all in this workspace, synthetic data only):
 - When `apps/staff-web/check.sh` fails at coverage with a stale `.vitest-lock` pid in a shared sandbox, capture typecheck/lint/build/bundle evidence from the check.sh log and rerun `vitest --coverage --coverage.reportsDirectory=<fresh>` to confirm coverage; record the environment detail honestly rather than changing gates.
 
 ## Why this is not finished
-- Plan-reviewer/code-reviewer NO-GO findings addressed in-scope (notes clarified; test helper/claims fixed; click-fallback masking removed; full traversal added). Awaiting re-review verdicts.
-- Out-of-scope/unasserted by task rule (page behavior missing today, no source changes allowed):
-  - `StaffPage` deactivate dialog: Escape closes dialog and returns focus to opener - not implemented today; check omitted.
-  - `ConfigPage` approval dialog: Escape closes dialog and returns focus to opener - not implemented today; check omitted.
+Story complete for in-scope work (`apps/staff-web/tests/a11y/adminKeyboard.test.tsx`). All required reviewers returned GO; targeted and coverage evidence recorded.
+
+Out-of-scope/unasserted by task rule 3 (page behavior missing today, no source changes allowed):
+- `StaffPage` deactivate dialog: Escape closes dialog and returns focus to opener - not implemented today; check omitted.
+- `ConfigPage` approval dialog: Escape closes dialog and returns focus to opener - not implemented today; check omitted.
