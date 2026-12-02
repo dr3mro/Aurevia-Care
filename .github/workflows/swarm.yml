@@ -557,6 +557,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             scripts
+            .opencode/config
             tasks/
             tasks
       # The SM allocation job is skipped when no feature is selected, so this
