@@ -176,7 +176,7 @@ describe('DuplicatesPage keyboard-only and focus order (WEB-09, UX-01)', () => {
     expectFullTabCycle(view.container, controls);
   });
 
-  it('activates the worklist review button with Enter and Space keyboard events', async () => {
+  it('activates the worklist review button with Enter keyboard event', async () => {
     sendMock.mockResolvedValueOnce([syntheticPair]);
     sendMock.mockResolvedValueOnce(syntheticDetail);
     render(pageElement(<DuplicatesPage />));
@@ -304,15 +304,28 @@ describe('DuplicatesPage keyboard-only and focus order (WEB-09, UX-01)', () => {
     expect(await screen.findByText(duplicatesText('en', 'approved'))).toBeTruthy();
   });
 
-  it('activates the Back to worklist button with keyboard events', async () => {
-    await openSelectedDetail(syntheticDetail);
+  it('activates the Back to worklist button with Enter and Space keyboard events', async () => {
+    const first = await openSelectedDetail(syntheticDetail);
     sendMock.mockResolvedValueOnce([syntheticPair]);
 
     const back = screen.getByRole('button', { name: duplicatesText('en', 'back') });
     back.focus();
     expectFocusVisible(back);
     activateByKeyboard(back, 'Enter');
+    expect(
+      await screen.findByRole('table', { name: duplicatesText('en', 'worklistCaption') }),
+    ).toBeTruthy();
 
+    first.unmount();
+    sendMock.mockReset();
+    installCompactMatchMedia();
+    await openSelectedDetail(syntheticDetail);
+    sendMock.mockResolvedValueOnce([syntheticPair]);
+
+    const backSpace = screen.getByRole('button', { name: duplicatesText('en', 'back') });
+    backSpace.focus();
+    expectFocusVisible(backSpace);
+    activateByKeyboard(backSpace, ' ');
     expect(
       await screen.findByRole('table', { name: duplicatesText('en', 'worklistCaption') }),
     ).toBeTruthy();
