@@ -182,6 +182,10 @@ describe('SchedulingPage keyboard-only and focus order (WEB-09, UX-01)', () => {
     }
   });
 
+  // "Enter or Space activates buttons" (WEB-09): New booking is used as the
+  // representative safe button because it has no API side effect and moves focus
+  // to the booking form deterministically; other rendered buttons trigger refetches
+  // or state changes not suited to this focused keyboard activation assertion.
   it('activates the New booking button with Enter and moves focus to the booking form', async () => {
     resolveSchedulingRequests();
     render(schedulingPageElement(<SchedulingPage anchorCivilDate="2026-03-09" />));
