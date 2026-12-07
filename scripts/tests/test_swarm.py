@@ -442,9 +442,17 @@ class RepairTaskTests(unittest.TestCase):
         self.assertIn("log line", task["details"])
         self.assertIn(swarm.REPAIR_HEADER, text)
 
-    def test_second_repair_waits_while_one_is_open(self):
+    def test_stale_open_repair_task_is_refreshed_for_a_newer_failed_run(self):
         _, once = self.run_add("# Tasks\n")
         added, again = self.run_add(once, task={**self.TASK, "id": "FIX-10"})
+        self.assertTrue(added)
+        task = next(t for t in swarm.parse_tasks(again) if t["id"] == "FIX-10")
+        self.assertEqual((task["status"], task["scope"]), ("todo", ["*"]))
+        self.assertNotIn("FIX-9", again)
+
+    def test_same_open_repair_task_is_not_duplicated(self):
+        _, once = self.run_add("# Tasks\n")
+        added, again = self.run_add(once, task={**self.TASK, "id": "FIX-9"})
         self.assertFalse(added)
         self.assertEqual(once, again)
 
@@ -537,6 +545,18 @@ class RepairTaskTests(unittest.TestCase):
                 "- [ ] FIX-9 · Repair main\n  - scope: *\n  - details:\n    fix it\n"
                 "- [ ] B-1 · other\n  - scope: docs\n  - details:\n    do it\n")
         plan = swarm.plan_workers(10, [{"slot": n} for n in range(1, 4)], text, [])
+        self.assertEqual([t["id"] for t in plan], ["FIX-9"])
+
+    def test_red_main_auto_plans_open_repair_task_without_explicit_repair(self):
+        text = ("- [ ] A-1 · feature\n  - scope: apps/api\n  - details:\n    do it\n"
+                "- [ ] FIX-9 · Repair main: Delivery failed\n  - scope: *\n  - details:\n    fix it\n")
+        plan = swarm.plan_workers(10, [{"slot": n} for n in range(1, 4)], text, [], red=True)
+        self.assertEqual([t["id"] for t in plan], ["FIX-9"])
+
+    def test_red_main_repair_not_blocked_by_incomplete_reserved_scope(self):
+        text = ("- [!] A-1 · stuck\n  - scope: apps/api\n  - details:\n    stopped\n"
+                "- [ ] FIX-9 · Repair main: Delivery failed\n  - scope: *\n  - details:\n    fix it\n")
+        plan = swarm.plan_workers(10, [{"slot": n} for n in range(1, 4)], text, [], red=True)
         self.assertEqual([t["id"] for t in plan], ["FIX-9"])
 
 
@@ -873,18 +893,20 @@ class PlanTests(unittest.TestCase):
                   "title": "Repair main", "body": "body", "fix": ""}
         self.assertEqual(swarm.plan_workers(1, [{"slot": 1}], text, [], repair=repair), [])
 
-    def test_an_untracked_repair_argument_reserves_every_incomplete_scope(self):
+    def test_an_untracked_red_main_repair_bypasses_incomplete_reserved_scope(self):
         text = "- [!] OLD-1 · Incomplete ordinary work\n  - scope: apps/api/shared\n"
         repair = {"kind": "story", "id": "FIX-404", "number": 0, "branch": "",
                   "title": "Repair main: Delivery failed", "body": "body", "fix": ""}
-        self.assertEqual(swarm.plan_workers(1, [{"slot": 1}], text, [], repair=repair, red=True), [])
+        plan = swarm.plan_workers(1, [{"slot": 1}], text, [], repair=repair, red=True)
+        self.assertEqual([t["id"] for t in plan], ["FIX-404"])
 
-    def test_an_incomplete_scope_blocks_a_red_main_repair_argument(self):
+    def test_a_red_main_repair_bypasses_incomplete_reserved_scope_overlap(self):
         text = ("- [!] OLD-1 · Incomplete ordinary work\n  - scope: apps/api/shared\n"
                 "- [ ] FIX-9 · Open repair\n  - scope: apps/api/shared/deep\n")
         repair = {"kind": "story", "id": "FIX-9", "number": 0, "branch": "",
                   "title": "Delivery failed on main", "body": "body", "fix": ""}
-        self.assertEqual(swarm.plan_workers(1, [{"slot": 1}], text, [], repair=repair, red=True), [])
+        plan = swarm.plan_workers(1, [{"slot": 1}], text, [], repair=repair, red=True)
+        self.assertEqual([t["id"] for t in plan], ["FIX-9"])
 
     def test_an_alias_of_a_done_story_satisfies_dependencies_across_sections(self):
         plan = swarm.plan_workers(10, SLOTS, ALIASED, [])
