@@ -17,7 +17,7 @@ COPY apps/staff-web ./apps/staff-web
 RUN cd apps/staff-web && npm run build
 
 # maven:3.9-eclipse-temurin-21 (digest pinned; Dependabot bumps it)
-FROM maven:3.9-eclipse-temurin-21@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320 AS api
+FROM maven:3.10.0-eclipse-temurin-27@sha256:a83dca2f65c72ace081f55a63231adbd6d88741caa4fdc68f7d5c9e450d1070c AS api
 WORKDIR /src
 COPY apps/api/pom.xml ./apps/api/pom.xml
 RUN mvn -B -q -f apps/api/pom.xml dependency:go-offline -Pno-security || true
