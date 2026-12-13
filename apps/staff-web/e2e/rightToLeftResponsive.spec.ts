@@ -9,8 +9,9 @@
  * test — and then measures painted geometry: the navigation meets the
  * inline-start (right) edge, the application shell does not scroll horizontally,
  * visible clinical text does not overlap, and the main landmark carries a
- * heading. Document-level overflow is kept strict in one parked test because a
- * real, out-of-scope defect in the HTML skip-link currently breaks it. A
+ * heading. Document-level overflow is asserted strict in a dedicated test:
+ * the skip link uses a visually-hidden pattern in both the boot CSS and the
+ * app stylesheet, so it cannot stretch into an RTL overlay (#1944). A
  * dedicated design-preview check proves that a clinical value and its unit stay
  * in one isolated bidirectional run. All data is synthetic; no patient record,
  * credential or application endpoint is used.
@@ -322,10 +323,10 @@ test.describe('Arabic right-to-left responsive shell', () => {
 
       const breakpoint = await page.locator('.app-shell').getAttribute('data-breakpoint');
       const compact = breakpoint === 'compact';
-      // At compact widths the drawer cannot be opened by a real pointer while
-      // the documented RTL skip-link defect is present, so measure the always
-      // visible opener instead. The drawer-open interaction itself is parked in
-      // the single fixme test below; no synthetic click is used to reach it.
+      // The opener is always visible, so measuring its geometry proves the
+      // navigation placement without depending on drawer state; the
+      // drawer-open interaction itself is asserted by the dedicated test
+      // below. No synthetic click is used anywhere in this spec.
       const navSelector = compact
         ? 'button[aria-controls="staff-navigation-drawer"]'
         : '.app-shell__nav';
@@ -381,14 +382,12 @@ test.describe('Arabic right-to-left responsive shell', () => {
     expect(measurement.lang, `${context}; measurement run language = "${measurement.lang}"`).toBe('ar');
   });
 
-  // Real product defect found by running this spec: apps/staff-web/index.html
-  // boots .skip-link with a physical `left: -9999px` while responsive.css uses
-  // `inset-inline-start: -9999px`. Under dir="rtl" both resolve to -9999px, so
-  // the skip link becomes ~20k px wide and the document scrolls horizontally.
-  // The fix belongs to index.html, outside this story's scope; keep the strict
-  // assertion here so the fixing story can re-enable it without rewriting it.
-  test.fixme(
-    '/design-preview: Arabic has no document overflow and a compact drawer opens by a real click (index.html skip-link uses a physical left)',
+  // Regression test for #1944: the skip link previously combined a physical
+  // boot-CSS offset with a logical app-CSS offset, stretching to ~20k px
+  // under dir="rtl". Both stylesheets now use one visually-hidden pattern,
+  // so the strict overflow and real-click assertions run unparked.
+  test(
+    '/design-preview: Arabic has no document overflow and a compact drawer opens by a real click',
     async ({ page }) => {
       const context = caseContext(DESIGN_PREVIEW);
       await page.goto(DESIGN_PREVIEW.path);
@@ -400,11 +399,15 @@ test.describe('Arabic right-to-left responsive shell', () => {
         `${context}; Arabic horizontal overflow: scrollWidth ${widths.scrollWidth} > clientWidth ${widths.clientWidth}`,
       ).toBeLessThanOrEqual(widths.clientWidth);
 
-      // The stretched skip link is also a viewport-wide pointer overlay, so a
-      // real user at a compact width cannot open the drawer until index.html is
-      // fixed. Keep this interaction assertion strict for the fixing story, but
-      // only on projects that actually render the drawer: medium and expanded
-      // widths mount a rail, so the click must not fail there after re-enable.
+      // The skip link itself must reveal fully on focus: the visually-hidden
+      // resting state expands to a visible target, never an overlay.
+      const skipLink = page.locator('a.skip-link');
+      await skipLink.focus();
+      await expect(skipLink, `${context}; skip link did not take focus`).toBeFocused();
+      await expect(skipLink, `${context}; skip link is not visible on focus`).toBeVisible();
+
+      // Only on projects that actually render the drawer: medium and expanded
+      // widths mount a rail, so the real click must not run there.
       const breakpoint = await page.locator('.app-shell').getAttribute('data-breakpoint');
       if (breakpoint === 'compact') {
         await page.locator('button[aria-controls="staff-navigation-drawer"]').click();

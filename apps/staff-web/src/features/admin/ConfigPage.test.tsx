@@ -289,6 +289,34 @@ describe('ConfigPage commands', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('announces approval after a definition in the same session', async () => {
+    wrap(<ConfigPage />);
+    lookup();
+    await screen.findByText('Synthetic booking rule');
+    fillDefineForm();
+    sendMock.mockResolvedValueOnce(entry({ version: 3, status: 'pending' }));
+
+    fireEvent.click(screen.getByRole('button', { name: adminText('en', 'propose') }));
+    expect(
+      await screen.findByText(adminText('en', 'defineVersion').replace('{key}', key)),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: adminText('en', 'approve') }));
+    fireEvent.change(screen.getByLabelText(adminText('en', 'approvalNote')), {
+      target: { value: 'Synthetic approval note' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: adminText('en', 'approveConfirm') }));
+
+    expect(
+      await screen.findByText(
+        adminText('en', 'approvedNotice').replace('{key}', key).replace('{version}', '3'),
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(adminText('en', 'defineVersion').replace('{key}', key)),
+    ).toBeNull();
+  });
+
   it('keeps the dialog open and shows the conflict state when approval is rejected', async () => {
     wrap(<ConfigPage />);
     lookup();

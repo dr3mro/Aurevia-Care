@@ -518,6 +518,9 @@ function ConfigContent({ organizationId }: ConfigContentProps) {
   async function handlePropose(key: string, draft: ConfigurationDraft): Promise<boolean> {
     setCommandError(undefined);
     setDefined(undefined);
+    // At most one notice is ever shown: a stale approval must not mask the
+    // new definition notice, nor a definition mask a later approval (#1945).
+    setApproved(undefined);
     try {
       await defineConfiguration(
         {
@@ -546,6 +549,7 @@ function ConfigContent({ organizationId }: ConfigContentProps) {
     setApproveError(undefined);
     try {
       await approveConfiguration(key, version, note, organizationId);
+      setDefined(undefined);
       setApproved(adminMessage(locale, 'approvedNotice', { key, version: String(version) }));
       setApproval(undefined);
       setReloadToken((value) => value + 1);
