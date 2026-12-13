@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TransportError } from '../../../api/transport';
 import type { TransportErrorKind } from '../../../api/transport';
@@ -24,6 +24,10 @@ import { MessengerPanel } from './MessengerPanel';
 import type { MessengerPanelProps } from './MessengerPanel';
 import type { StreamHandlers } from './realtime';
 import type { RealtimePage } from './types';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 /** A controllable stream so connection states are driven, never timed. */
 function fakeRealtime() {
@@ -103,6 +107,31 @@ describe('MessengerPanel structure', () => {
     const { props } = wrap();
     fireEvent.click(screen.getByRole('button', { name: /Synthetic triage peer/ }));
     expect(props.onSelectConversation).toHaveBeenCalledWith(messengerView.conversations[0]?.id);
+  });
+
+  it('opens the thread over the list at compact width and returns with Back', () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const { props } = wrap();
+    expect(screen.getByTestId('staff-message-pane-list')).toBeTruthy();
+    expect(screen.queryByTestId('staff-message-pane-detail')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Synthetic triage peer/ }));
+    expect(props.onSelectConversation).toHaveBeenCalledWith(messengerView.conversations[0]?.id);
+    expect(screen.queryByTestId('staff-message-pane-list')).toBeNull();
+    expect(screen.getByTestId('staff-message-pane-detail')).toBeTruthy();
+    // The emergency banner lives in the notices slot, above the panes, so
+    // the detail state cannot hide it.
+    expect(screen.getByTestId('messenger-emergency-banner')).toBeTruthy();
+    // The composer pane stays mounted and reachable in the detail state.
+    expect(screen.getByTestId('staff-message-pane-composer')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
+    expect(screen.getByTestId('staff-message-pane-list')).toBeTruthy();
+    expect(screen.queryByTestId('staff-message-pane-detail')).toBeNull();
   });
 
   it('renders the empty conversation list state', () => {

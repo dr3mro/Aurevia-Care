@@ -279,6 +279,42 @@ async function rawCall(page: Page, call: RawCall): Promise<{ status: number; bod
   }, { request: call, defaultTenant: organizationId });
 }
 
+/**
+ * Open the conversation when the layout is in its compact band.
+ *
+ * <p>At phone widths the thread pane mounts only after a conversation is
+ * opened, exactly as a real user taps the row first; wider bands mount the
+ * thread beside the list, so no action is taken there.</p>
+ */
+async function openConversationIfCompact(messenger: ReturnType<Page['getByRole']>): Promise<void> {
+  // The messenger region is the layout section itself, so its own
+  // data-breakpoint attribute names the resolved band.
+  if ((await messenger.getAttribute('data-breakpoint')) === 'compact') {
+    await messenger.getByRole('button', { name: /Synthetic triage peer/ }).first().click();
+  }
+}
+
+/** Return to the list pane at compact width, as a phone user taps Back. */
+async function backToListIfCompact(
+  region: ReturnType<Page['getByRole']>,
+  locale: 'en' | 'ar',
+): Promise<void> {
+  if ((await region.getAttribute('data-breakpoint')) === 'compact') {
+    const back = locale === 'ar' ? 'العودة إلى القائمة' : 'Back to list';
+    await region.getByRole('button', { name: back }).click();
+  }
+}
+
+/** Open one mail message at compact width so its reading pane mounts. */
+async function openMailIfCompact(
+  mail: ReturnType<Page['getByRole']>,
+  subject: string,
+): Promise<void> {
+  if ((await mail.getAttribute('data-breakpoint')) === 'compact') {
+    await mail.getByRole('button', { name: new RegExp(subject) }).first().click();
+  }
+}
+
 /** Drive the whole three-view journey in one locale. */
 async function runJourney(page: Page, browser: Browser, words: JourneyWords): Promise<void> {
   const api: StaffMessageApi = createStaffMessageApi();
@@ -297,6 +333,7 @@ async function runJourney(page: Page, browser: Browser, words: JourneyWords): Pr
 
     await test.step('an attachment is pending until explicit send, then reaches the peer', async () => {
       const messenger = page.getByRole('region', { name: words.messengerTitle });
+      await openConversationIfCompact(messenger);
       await stageInstantFile(page, words, cleanDocumentId);
       await expect(page.getByTestId('messenger-pending-files')).toContainText(cleanFileName);
       await expect(page.getByTestId('messenger-pending-files')).toContainText(words.pending);
@@ -322,8 +359,9 @@ async function runJourney(page: Page, browser: Browser, words: JourneyWords): Pr
       expect(sent?.idempotencyKey).toBe('synthetic-instant-send');
 
       await omar.getByTestId('staffmsg-refresh').click();
-      const inbound = omar
-        .getByRole('region', { name: words.messengerTitle })
+      const omarMessenger = omar.getByRole('region', { name: words.messengerTitle });
+      await openConversationIfCompact(omarMessenger);
+      const inbound = omarMessenger
         .locator('[data-message]')
         .filter({ hasText: words.instantBody });
       await expect(inbound).toBeVisible();
@@ -352,6 +390,7 @@ async function runJourney(page: Page, browser: Browser, words: JourneyWords): Pr
       expect(api.store.mails[0]?.attachmentNames).toEqual([cleanDocumentId]);
 
       await omar.getByTestId('staffmsg-refresh').click();
+      await backToListIfCompact(omar.getByRole('region', { name: words.messengerTitle }), words.locale);
       await expect(
         omar.getByRole('region', { name: words.messengerTitle }).getByRole('button', {
           name: /Synthetic triage peer/,
@@ -366,6 +405,7 @@ async function runJourney(page: Page, browser: Browser, words: JourneyWords): Pr
       ).toBeVisible();
 
       const remoteMail = layla.getByRole('region', { name: words.mailTitle }).first();
+      await openMailIfCompact(remoteMail, words.mailSubject);
       await remoteMail.getByRole('button', { name: words.reply, exact: true }).click();
       await expect(remoteMail.locator('[data-recipient-list="to"]')).toContainText(authorSubject);
       await remoteMail.locator('#mail-body').fill(words.replyBody);
@@ -385,6 +425,10 @@ async function runJourney(page: Page, browser: Browser, words: JourneyWords): Pr
       expect(api.store.mails[1]?.to).toEqual([authorSubject]);
 
       await page.getByTestId('staffmsg-refresh').click();
+      await openMailIfCompact(
+        page.getByRole('region', { name: words.mailTitle }).first(),
+        words.mailSubject,
+      );
       await expect(
         page.getByRole('region', { name: words.mailTitle }).first().getByText(words.replyBody).first(),
       ).toBeVisible();
@@ -673,6 +717,7 @@ test('an instant send without staged files publishes no file marker', async ({ p
     words: english,
   });
   const messenger = page.getByRole('region', { name: english.messengerTitle });
+  await openConversationIfCompact(messenger);
   await messenger.locator('#messenger-composer-body').fill(english.instantBody);
   await messenger.getByRole('button', { name: english.send, exact: true }).click();
   await expect(messenger.locator('[data-message]').filter({ hasText: english.instantBody })).toBeVisible();

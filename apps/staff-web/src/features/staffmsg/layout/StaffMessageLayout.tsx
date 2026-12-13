@@ -16,6 +16,12 @@ export interface StaffMessageLayoutProps {
   detail: ReactNode;
   /** Composer, docked where a virtual keyboard cannot cover its action. */
   composer: ReactNode;
+  /**
+   * Notices that must stay visible in every pane state (for example the
+   * messenger emergency banner). Rendered above the panes, never inside one,
+   * so hiding the list on a compact detail screen cannot hide them.
+   */
+  notices?: ReactNode;
   /** Whether a detail has been opened on a compact screen. */
   detailOpen: boolean;
   /** Accessible name of the compact back action that restores the list. */
@@ -44,6 +50,7 @@ export function StaffMessageLayout({
   list,
   detail,
   composer,
+  notices,
   detailOpen,
   backLabel,
   onBack,
@@ -91,6 +98,7 @@ export function StaffMessageLayout({
         scrollPaddingBlockEnd: 'var(--sc-space-8, 32px)',
       }}
     >
+      {notices ?? null}
       {compact && detailOpen ? (
         <button type="button" className="touch" onClick={onBack}>
           {backLabel}

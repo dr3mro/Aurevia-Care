@@ -1,34 +1,20 @@
 /**
- * Public surface of the shared responsive messenger and mail layouts.
+ * Public surface of the shared responsive messaging layout.
  *
- * The unqualified label helpers belong to the shared responsive messaging API.
- * The controlled staff-message wrapper and the grouped message wrapper are
- * exported under distinct names with their own label bundles, so both public
- * surfaces stay importable without ambiguous duplicate exports.
+ * One controlled wrapper serves both panels: {@link StaffMessageLayout}
+ * decides pane visibility from the resolved breakpoint while callers own
+ * selection state. The duplicate wrappers and their pure helpers were
+ * removed once both panels adopted it (#1946, #1950): a single surface
+ * cannot drift between three subtly different pane behaviours.
  */
-
-export { MessagingLayout, useMessagingNavigation } from './MessagingLayout';
-export type { MessagingLayoutProps, MessagingNavigation, MessagingPane } from './MessagingLayout';
-export { layoutMessages, layoutText } from './layoutText';
-export type { LayoutMessageKey } from './layoutText';
-export { columnsFor, paneVisibility } from './layoutModel';
-export type { MessagingStage, PaneId, PaneVisibility } from './layoutModel';
 
 export { StaffMessageLayout } from './StaffMessageLayout';
 export type { StaffMessageLayoutProps } from './StaffMessageLayout';
 export {
+  layoutKeys,
+  layoutMessages,
+  layoutText,
   layoutMessages as staffMessageLayoutMessages,
   layoutText as staffMessageLayoutText,
 } from './labels';
-export type { LayoutMessageKey as StaffMessageLayoutMessageKey } from './labels';
-
-export { MessageLayout } from './MessageLayout';
-export type { MessageLayoutProps } from './MessageLayout';
-export {
-  layoutKeys,
-  layoutMessages as messageLayoutMessages,
-  layoutText as messageLayoutText,
-} from './layoutMessages';
-export type { LayoutMessageKey as MessageLayoutMessageKey } from './layoutMessages';
-export { paneLayout } from './layoutStyles';
-export type { LayoutShape, PaneLayout, PanePlacement } from './layoutStyles';
+export type { LayoutMessageKey, LayoutMessageKey as StaffMessageLayoutMessageKey } from './labels';
