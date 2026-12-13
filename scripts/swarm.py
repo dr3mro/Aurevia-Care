@@ -3478,7 +3478,9 @@ def plan_workers(
     `focus` is a task id a person asked to launch: it is planned first, ignores the attempt limit and
     the waiting-pull-request gate, but still needs open status, a scope, met dependencies and a free scope.
     Incomplete tasks are never planned, including as repairs or fixes, and keep their scope reserved
-    even under `force`; tracked and untracked repair arguments cannot overlap them.
+    even under `force`; tracked and untracked repair arguments cannot overlap them. The one
+    exception is a main-repair task during a red main: stale incomplete reserved scopes must not
+    deadlock the repair that restores the green baseline, so only live taken-repair overlap blocks it.
     ``force`` is the workflow's scheduling override: it relaxes claim, dependency, attempt and
     waiting-wave limits so a wave can start, but never weakens a verification or merge gate."""
     if not swarm_enabled():
@@ -3510,7 +3512,13 @@ def plan_workers(
     repair_record = by_id.get(repair["id"]) if repair else None
     if repair:
         repair_scope = repair_record["scope"] if repair_record else ["*"]
-        if any(overlaps(repair_scope, scope) for scope in incomplete_busy):
+        if red and main_repair_id(repair["id"], repair.get("title", "")):
+            # A red-main repair must not be deadlocked by stale incomplete
+            # reserved scopes; taken-main-repair conflicts are handled below.
+            blocked_repairs = []
+        else:
+            blocked_repairs = incomplete_busy
+        if any(overlaps(repair_scope, scope) for scope in blocked_repairs):
             repair = None
     plan = (
         [repair]
@@ -3612,7 +3620,13 @@ def plan_workers(
             continue
         if not force and not set(task["depends"]) <= done:
             continue
-        if any(overlaps(task["scope"], other) for other in (busy if not force else incomplete_busy)):
+        blocked = incomplete_busy if force else busy
+        if red and main_repair_id(task["id"], task["task"]):
+            # A red-main repair is the highest-priority unblocker. It may not
+            # overlap a live taken repair, but stale incomplete reserved scopes
+            # must not deadlock the only task that can turn main green again.
+            blocked = [s for s in busy if s not in incomplete_busy]
+        if any(overlaps(task["scope"], other) for other in blocked):
             continue
         busy.append(task["scope"])
         plan.append(
@@ -5049,6 +5063,15 @@ def repair_entry(task):
     )
 
 
+def remove_task_block(text, task_id):
+    """Drop one top-level task entry from flat task markdown."""
+    pattern = re.compile(
+        r"^- \[[ x!\-]\] " + re.escape(task_id) + r" ·.*?(?=^- \[[ x!\-]\] |\Z)",
+        re.MULTILINE | re.DOTALL,
+    )
+    return pattern.subn("", text, count=1)[0]
+
+
 def add_repair_task(run_id, path=""):
     """Turn a failed run on main into a repair task in TODO.md. Returns True when added.
 
@@ -5066,13 +5089,30 @@ def add_repair_task(run_id, path=""):
     added = []
 
     def edit(text):
-        if any(
-            t["status"] != "done"
+        tasks = parse_tasks(text)
+        open_repairs = [
+            t for t in tasks
+            if t["status"] != "done"
             and main_repair_id(t["id"], t["task"] if delivery else "")
-            for t in parse_tasks(text)
-        ):
-            print("A repair task is already open.")
-            return text
+        ]
+        if open_repairs:
+            # Same run already tracked.
+            if any(t["id"] == task["id"] for t in open_repairs):
+                print("A repair task is already open.")
+                return text
+            # Refresh only auto FIX-* run repairs; keep manual DLV/open non-run repairs.
+            stale = [
+                t for t in open_repairs
+                if re.fullmatch(r"FIX-\d+", t["id"]) and re.fullmatch(r"FIX-\d+", task["id"])
+            ]
+            if not stale:
+                print("A repair task is already open.")
+                return text
+            for old in stale:
+                text = remove_task_block(text, old["id"])
+            print(
+                f"Refreshing stale repair task(s): {', '.join(t['id'] for t in stale)} -> {task['id']}"
+            )
         head = "" if REPAIR_HEADER in text else f"\n{REPAIR_HEADER}\n\n"
         added.append(task["id"])
         return text.rstrip("\n") + "\n" + head + repair_entry(task) + "\n"

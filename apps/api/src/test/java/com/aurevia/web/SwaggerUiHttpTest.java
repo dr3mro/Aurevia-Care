@@ -356,14 +356,36 @@ class SwaggerUiHttpTest {
     }
 
     /**
-     * The pinned webjar version in Java and the dependency in the build file
-     * cannot drift: this resolves the exact classpath asset the handler serves.
+     * The pinned Swagger UI version in Java and the vendored assets cannot
+     * drift: this resolves the exact classpath asset the handler serves.
      */
     @Test
     void pinnedWebjarVersionIsResolvable() {
-        assertTrue(new ClassPathResource("META-INF/resources/webjars/swagger-ui/5.36.0/"
+        assertTrue(new ClassPathResource(SwaggerUiResourceResolver.WEBJAR_ROOT
                 + "swagger-ui-bundle.js").exists());
     }
+
+    /**
+     * Patched bundles override the vulnerable webjar assets so the served
+     * Swagger UI ships DOMPurify 3.5.1 (CVE-2026-144292 fixed) instead of 3.4.17.
+     *
+     * @throws Exception when a bundle cannot be read
+     */
+    @Test
+    void resolverServesPatchedBundlesWithoutVulnerableDomPurify() throws Exception {
+        SwaggerUiResourceResolver resolver = new SwaggerUiResourceResolver();
+        for (String name : List.of("swagger-ui-bundle.js", "swagger-ui-es-bundle.js")) {
+            org.springframework.core.io.Resource resource =
+                    resolver.resolveResource(null, "/swagger-ui/" + name, List.of(), null);
+            assertNotNull(resource, name);
+            String content = new String(resource.getInputStream().readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(!content.contains("3.4.17"), name + " still contains vulnerable DOMPurify");
+            assertTrue(content.contains("3.5.1"), name + " missing patched DOMPurify");
+        }
+    }
+
+
 
     /**
      * Build one isolated runner; one-call rate limiting is deliberately not

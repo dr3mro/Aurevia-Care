@@ -24,7 +24,7 @@
     <maven.compiler.release>21</maven.compiler.release>
     <postgresql.version>42.7.14</postgresql.version>
     <!-- Pinned AWS SDK for Java v2 used by the managed S3 object-store adapter (ARC-06). -->
-    <aws.sdk.version>2.59.7</aws.sdk.version>
+    <aws.sdk.version>2.59.12</aws.sdk.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <jacoco.version>0.8.16</jacoco.version>
     <owasp.version>13.0.0</owasp.version>
@@ -55,14 +55,11 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-web</artifactId>
     </dependency>
-    <!-- Pinned in-repository Swagger UI assets. The version is mirrored in
-         SwaggerUiResourceResolver so a drift between build and served path is
-         caught by SwaggerUiHttpTest.pinnedWebjarVersionIsResolvable. -->
-    <dependency>
-      <groupId>org.webjars</groupId>
-      <artifactId>swagger-ui</artifactId>
-      <version>5.36.0</version>
-    </dependency>
+    <!-- Swagger UI 5.36.0 assets are vendored in src/main/resources/swagger-ui/5.36.0/
+         (SwaggerUiResourceResolver.WEBJAR_ROOT). The two bundle JS files carry DOMPurify
+         3.5.1 to remediate CVE-2026-144292; the upstream webjar 5.36.0 still ships 3.4.17,
+         so we do not depend on it. -->
+
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-jdbc</artifactId>

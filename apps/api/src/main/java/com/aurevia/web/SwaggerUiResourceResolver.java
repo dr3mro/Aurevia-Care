@@ -25,8 +25,11 @@ import jakarta.servlet.http.HttpServletRequest;
  */
 final class SwaggerUiResourceResolver implements ResourceResolver {
 
-    /** Classpath root of the pinned webjar; mirrors the version declared in the build file. */
-    static final String WEBJAR_ROOT = "META-INF/resources/webjars/swagger-ui/5.36.0/";
+    /**
+     * Classpath root of the vendored Swagger UI assets (5.36.0). The two bundle
+     * files carry a patched DOMPurify 3.5.1 to resolve CVE-2026-144292.
+     */
+    static final String WEBJAR_ROOT = "swagger-ui/5.36.0/";
 
     /** Prefix stripped from the full request path before resolving a local asset. */
     private static final String DOCS_PREFIX = "/swagger-ui";
