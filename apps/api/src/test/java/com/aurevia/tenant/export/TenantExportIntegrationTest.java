@@ -2,11 +2,19 @@ package com.aurevia.tenant.export;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.Statement;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import org.flywaydb.core.Flyway;
@@ -17,8 +25,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import com.aurevia.api.ApiException;
+import com.aurevia.audit.AuditAppender;
+import com.aurevia.documents.storage.ObjectStorePort;
 import com.aurevia.tenant.TenantContext;
+import com.aurevia.tenant.TenantGuardTransactionManager;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import com.aurevia.tenant.export.ExportModel.AuditEntry;
 import com.aurevia.tenant.export.ExportModel.ExportJob;
 import com.aurevia.tenant.export.ExportModel.ExportSource;
@@ -129,6 +144,52 @@ class TenantExportIntegrationTest {
         assertEquals(1, entries.size());
         assertEquals("released", entries.get(0).action());
         assertTrue(store.auditFor("22222222-2222-2222-2222-222222222222").isEmpty());
+    }
+
+    /**
+     * A refused export must leave its EXPORT_DENIED audit row behind even
+     * though the 403 rolls the command transaction back (#1948): the denial
+     * is appended in a second, committed transaction before rethrowing.
+     */
+    @Test
+    void deniedStartAuditSurvivesRollbackOnRealPostgres() throws Exception {
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl(URL);
+        config.setUsername("aurevia_app");
+        config.setPassword("");
+        config.setMaximumPoolSize(4);
+        try (HikariDataSource application = new HikariDataSource(config)) {
+            NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(application);
+            ExportPermissionGuard denying = mock(ExportPermissionGuard.class);
+            when(denying.mayExport(any())).thenReturn(false);
+            TenantExportService service = new TenantExportService(
+                    new JdbcExportStore(named), mock(ObjectStorePort.class), new ExportDigests(),
+                    denying, new AuditAppender(named),
+                    Clock.fixed(Instant.parse("2026-11-21T10:00:00Z"), ZoneOffset.UTC),
+                    new TransactionTemplate(new TenantGuardTransactionManager(application)));
+            TenantContext.set(new TenantContext(ORG_A, "admin", "EXPORT", "corr"));
+
+            long before = deniedAuditCount();
+            ApiException failure = assertThrows(ApiException.class, service::start);
+            assertEquals(403, failure.status());
+            assertEquals("FORBIDDEN", failure.code());
+            assertEquals(before + 1, deniedAuditCount(),
+                    "the EXPORT_DENIED row must survive the refused start rollback");
+        }
+    }
+
+    /** Count committed EXPORT_DENIED/start rows visible to the active tenant. */
+    private static long deniedAuditCount() throws Exception {
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("SET app.current_org = '" + ORG_A + "'");
+            statement.execute("SET app.actor = 'admin'");
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT count(*) FROM public.audit_event WHERE action = 'EXPORT_DENIED' "
+                            + "AND outcome = 'DENIED' AND resource_id = 'start'")) {
+                assertTrue(result.next());
+                return result.getLong(1);
+            }
+        }
     }
 
     @Test
