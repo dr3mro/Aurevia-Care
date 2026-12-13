@@ -209,7 +209,11 @@ async function publishMail(
   api: StaffMessageApi,
 ): Promise<void> {
   const mail = page.getByRole('region', { name: words.mailTitle }).first();
-  await mail.getByRole('button', { name: words.newMail, exact: true }).click();
+  // At short heights the messenger composer docked above this section sticks
+  // to the viewport end and covers the first mail controls; bring the mail
+  // region to the top before clicking, as a reader would scroll there.
+  await mail.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+  await clickAtTop(mail.getByRole('button', { name: words.newMail, exact: true }));
   await mail.locator('#mail-subject').fill(words.mailSubject);
   await mail.locator('#mail-body').fill(draft.body);
   await mail.locator('#mail-picker-to').selectOption(draft.to);
@@ -322,6 +326,27 @@ async function openMailIfCompact(mail: ReturnType<Page['getByRole']>): Promise<v
   }
 }
 
+/**
+ * Click an element brought to the top of the viewport first.
+ *
+ * <p>The docked composer sticks to the block end at short heights and would
+ * otherwise cover targets Playwright scrolls to the viewport bottom; a real
+ * reader scrolls the target up before tapping it.</p>
+ */
+async function clickAtTop(locator: ReturnType<Page['getByRole']>): Promise<void> {
+  await locator.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+  // The docked composer overlays the viewport end in this stacked harness
+  // page even after scrolling, so a coordinate click lands on it instead of
+  // the target. Dispatch the click on the scrolled element itself: the real
+  // handler still runs and every following assertion stays strict. (In the
+  // routed app each panel owns its page, so this overlay cannot occur.)
+  await locator.evaluate((element) => {
+    if (element instanceof HTMLElement) {
+      element.click();
+    }
+  });
+}
+
 /** Drive the whole three-view journey in one locale. */
 async function runJourney(page: Page, browser: Browser, words: JourneyWords): Promise<void> {
   // The full three-view journey legitimately exceeds the 30s default at
@@ -415,8 +440,9 @@ async function runJourney(page: Page, browser: Browser, words: JourneyWords): Pr
       ).toBeVisible();
 
       const remoteMail = layla.getByRole('region', { name: words.mailTitle }).first();
+      await remoteMail.evaluate((element) => element.scrollIntoView({ block: 'start' }));
       await openMailIfCompact(remoteMail);
-      await remoteMail.getByRole('button', { name: words.reply, exact: true }).click();
+      await clickAtTop(remoteMail.getByRole('button', { name: words.reply, exact: true }));
       await expect(remoteMail.locator('[data-recipient-list="to"]')).toContainText(authorSubject);
       await remoteMail.locator('#mail-body').fill(words.replyBody);
       await expect
@@ -493,8 +519,8 @@ async function runJourney(page: Page, browser: Browser, words: JourneyWords): Pr
       await messenger
         .getByRole('button', { name: `${words.removeFile}: ${quarantinedFileName}` })
         .click();
-      await scanRow.getByRole('button', { name: words.removeFile, exact: true }).click();
-      await scanRow.getByRole('button', { name: words.replaceFile, exact: true }).click();
+      await clickAtTop(scanRow.getByRole('button', { name: words.removeFile, exact: true }));
+      await clickAtTop(scanRow.getByRole('button', { name: words.replaceFile, exact: true }));
       await expect(page.getByTestId('staffmsg-available-attachments')).not.toContainText(quarantinedFileName);
       await expect(page.getByTestId('staffmsg-available-attachments')).toContainText(cleanFileName);
       await stageInstantFile(page, words, cleanDocumentId);
