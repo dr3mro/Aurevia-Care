@@ -37,6 +37,19 @@ public interface StaffAttachmentStore {
     List<StaffAttachment> attachmentsForDraft(String organizationId, String draftId);
 
     /**
+     * List every attachment published with one message.
+     *
+     * <p>Sent links are resolved by their published message binding, never by
+     * the draft binding: the two bindings are distinct columns since V108, and
+     * conflating them let a draft lookup silently double as a message lookup.</p>
+     *
+     * @param organizationId active organization
+     * @param messageId      published message identifier
+     * @return immutable snapshot in this tenant
+     */
+    List<StaffAttachment> attachmentsForMessage(String organizationId, String messageId);
+
+    /**
      * Insert or replace one attachment in its owning organization.
      *
      * @param attachment attachment to store

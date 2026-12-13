@@ -90,8 +90,12 @@ class JdbcStaffAttachmentStoreTest {
                 ScanVerdict.PENDING, state, AT);
     }
 
-    @SuppressWarnings("unchecked")
     private void stubLinkRows(List<String> states) {
+        stubLinkRows(states, "draft-from-link");
+    }
+
+    @SuppressWarnings("unchecked")
+    private void stubLinkRows(List<String> states, String draftId) {
         when(jdbc.query(anyString(), any(SqlParameterSource.class), any(RowMapper.class)))
                 .thenAnswer(invocation -> {
                     RowMapper<Object> mapper = (RowMapper<Object>) invocation.getArgument(2);
@@ -101,6 +105,7 @@ class JdbcStaffAttachmentStoreTest {
                             when(resultSet.getString("organization_id")).thenReturn(ORG);
                             when(resultSet.getString("id")).thenReturn("11111111-1111-1111-1111-111111111111");
                             when(resultSet.getString("message_id")).thenReturn("message-1");
+                            when(resultSet.getString("draft_id")).thenReturn(draftId);
                             when(resultSet.getString("document_id"))
                                     .thenReturn("22222222-2222-2222-2222-222222222222");
                             when(resultSet.getString("checksum")).thenReturn("checksum");
@@ -123,12 +128,22 @@ class JdbcStaffAttachmentStoreTest {
         StaffAttachment sent = store.attachment(ORG, "11111111-1111-1111-1111-111111111111").orElseThrow();
         assertTrue(sent.sent());
         assertEquals("message-1", sent.messageId());
+        assertEquals("draft-from-link", sent.draftId());
 
         when(documents.artifact(ORG, "22222222-2222-2222-2222-222222222222"))
                 .thenReturn(Optional.of(artifact(ArtifactState.QUARANTINED, MediaType.PDF)));
         StaffAttachment draft = store.attachment(ORG, "11111111-1111-1111-1111-111111111111").orElseThrow();
         assertFalse(draft.sent());
         assertEquals(null, draft.messageId());
+    }
+
+    @Test
+    void attachmentFallsBackToArtifactContextForLegacyRowsWithoutDraftBinding() {
+        stubLinkRows(List.of("clean"), null);
+        when(documents.artifact(ORG, "22222222-2222-2222-2222-222222222222"))
+                .thenReturn(Optional.of(artifact(ArtifactState.CLEAN, MediaType.PDF)));
+        StaffAttachment draft = store.attachment(ORG, "11111111-1111-1111-1111-111111111111").orElseThrow();
+        assertEquals("draft-1", draft.draftId());
     }
 
     @Test
@@ -147,6 +162,20 @@ class JdbcStaffAttachmentStoreTest {
         when(documents.artifact(ORG, "22222222-2222-2222-2222-222222222222"))
                 .thenReturn(Optional.of(artifact(ArtifactState.CLEAN, MediaType.PDF)), Optional.empty());
         assertEquals(1, store.attachmentsForDraft(ORG, "draft-1").size());
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).query(sql.capture(), any(SqlParameterSource.class), any(RowMapper.class));
+        assertTrue(sql.getValue().contains("draft_id = CAST(:draftId AS uuid)"));
+    }
+
+    @Test
+    void attachmentsForMessageSkipsLinksWithoutMetadata() {
+        stubLinkRows(List.of("clean", "pending"));
+        when(documents.artifact(ORG, "22222222-2222-2222-2222-222222222222"))
+                .thenReturn(Optional.of(artifact(ArtifactState.COMPLETED, MediaType.PDF)), Optional.empty());
+        assertEquals(1, store.attachmentsForMessage(ORG, "message-1").size());
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).query(sql.capture(), any(SqlParameterSource.class), any(RowMapper.class));
+        assertTrue(sql.getValue().contains("message_id = CAST(:messageId AS uuid)"));
     }
 
     @SuppressWarnings("unchecked")
@@ -187,6 +216,25 @@ class JdbcStaffAttachmentStoreTest {
                 () -> store.putAttachment(attachment(ScanState.PENDING, false))).code());
     }
 
+    @Test
+    void putAttachmentBindsDraftIdAndLeavesMessageIdNullUntilSent() {
+        stubInsertRow(true);
+        when(documents.artifact(ORG, "22222222-2222-2222-2222-222222222222")).thenReturn(Optional.empty());
+        store.putAttachment(attachment(ScanState.PENDING, false));
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<SqlParameterSource> params = ArgumentCaptor.forClass(SqlParameterSource.class);
+        verify(jdbc).query(sql.capture(), params.capture(), any(RowMapper.class));
+        assertTrue(sql.getValue().contains("draft_id = EXCLUDED.draft_id"));
+        assertEquals(null, params.getValue().getValue("messageId"));
+        assertEquals("draft-1", params.getValue().getValue("draftId"));
+
+        store.putAttachment(attachment(ScanState.CLEAN, true));
+        verify(jdbc, org.mockito.Mockito.times(2)).query(sql.capture(), params.capture(), any(RowMapper.class));
+        assertEquals("message-1", params.getAllValues().getLast().getValue("messageId"));
+        assertEquals("draft-1", params.getAllValues().getLast().getValue("draftId"));
+    }
+
     private void stubBoundMessage(String messageId) {
         when(jdbc.query(anyString(), any(SqlParameterSource.class), any(RowMapper.class)))
                 .thenAnswer(invocation -> {
@@ -204,6 +252,10 @@ class JdbcStaffAttachmentStoreTest {
         when(documents.artifact(ORG, "22222222-2222-2222-2222-222222222222")).thenReturn(Optional.empty());
         assertTrue(store.bindToMessage(binding));
         verify(documents).putArtifact(any(Artifact.class));
+        ArgumentCaptor<String> bindSql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(bindSql.capture(), any(SqlParameterSource.class));
+        assertTrue(bindSql.getValue().contains("message_id IS NULL"));
+        assertTrue(bindSql.getValue().contains("draft_id = CAST(:draftId AS uuid)"));
 
         when(jdbc.update(anyString(), any(SqlParameterSource.class))).thenReturn(0);
         stubBoundMessage("message-1");
@@ -219,6 +271,11 @@ class JdbcStaffAttachmentStoreTest {
         when(jdbc.queryForObject(anyString(), any(SqlParameterSource.class),
                 org.mockito.ArgumentMatchers.eq(Integer.class))).thenReturn(3);
         assertEquals(3, store.countForDraft(ORG, "draft-1"));
+        ArgumentCaptor<String> countSql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForObject(countSql.capture(), any(SqlParameterSource.class),
+                eq(Integer.class));
+        assertTrue(countSql.getValue().contains("draft_id = CAST(:draftId AS uuid)"));
+        assertTrue(countSql.getValue().contains("message_id IS NULL"));
 
         when(jdbc.queryForObject(anyString(), any(SqlParameterSource.class),
                 org.mockito.ArgumentMatchers.eq(Boolean.class)))

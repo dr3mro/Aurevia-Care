@@ -183,7 +183,7 @@ class JdbcStaffMessageGovernanceStoreTest {
 
     @Test
     void attachmentLinksCarryChecksumsFromTheDurableLinkTable() {
-        when(attachments.attachmentsForDraft(ORG, MESSAGE)).thenReturn(List.of(
+        when(attachments.attachmentsForMessage(ORG, MESSAGE)).thenReturn(List.of(
                 new StaffAttachment(ORG, "link-1", "nurse-a", "draft-1", "doc-1", "note.pdf",
                         "application/pdf", 12L, "sha-1", "object-key", 1, ScanState.CLEAN,
                         MESSAGE, true, AT)));

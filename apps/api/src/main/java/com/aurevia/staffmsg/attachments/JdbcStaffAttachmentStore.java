@@ -46,6 +46,12 @@ public class JdbcStaffAttachmentStore implements StaffAttachmentStore {
 
     private static final RowMapper<Link> LINK_MAPPER = JdbcStaffAttachmentStore::mapLink;
 
+    private static final String LINK_SELECT = """
+            SELECT organization_id::text, id::text, message_id::text, draft_id::text,
+                   document_id::text, checksum, scan_state, created_at
+              FROM public.staff_attachment_link
+            """;
+
     private static final Map<AuditType, EventType> AUDIT_TO_EVENT = Map.of(
             AuditType.UPLOADED, EventType.UPLOAD_ACCEPTED,
             AuditType.SCANNED_CLEAN, EventType.SCAN_CLEAN,
@@ -91,10 +97,7 @@ public class JdbcStaffAttachmentStore implements StaffAttachmentStore {
     @Override
     public Optional<StaffAttachment> attachment(String organizationId, String id) {
         return transactions.execute(status -> {
-            Optional<Link> link = jdbc.query("""
-                    SELECT organization_id::text, id::text, message_id::text, document_id::text,
-                           checksum, scan_state, created_at
-                      FROM public.staff_attachment_link
+            Optional<Link> link = jdbc.query(LINK_SELECT + """
                      WHERE organization_id = CAST(:organizationId AS uuid) AND id = CAST(:id AS uuid)
                     """, new MapSqlParameterSource()
                             .addValue("organizationId", organizationId)
@@ -115,15 +118,36 @@ public class JdbcStaffAttachmentStore implements StaffAttachmentStore {
      */
     @Override
     public List<StaffAttachment> attachmentsForDraft(String organizationId, String draftId) {
-        return transactions.execute(status -> jdbc.query("""
-                SELECT organization_id::text, id::text, message_id::text, document_id::text,
-                       checksum, scan_state, created_at
-                  FROM public.staff_attachment_link
-                 WHERE organization_id = CAST(:organizationId AS uuid) AND message_id = :draftId
+        // Draft files resolve through the V108 draft binding, never through
+        // message_id: an unsent link has no message yet (#1953).
+        return transactions.execute(status -> jdbc.query(LINK_SELECT + """
+                 WHERE organization_id = CAST(:organizationId AS uuid)
+                   AND draft_id = CAST(:draftId AS uuid)
                  ORDER BY created_at, id
                 """, new MapSqlParameterSource()
                         .addValue("organizationId", organizationId)
                         .addValue("draftId", draftId), LINK_MAPPER)
+                .stream()
+                .map(link -> compose(organizationId, link).orElse(null))
+                .filter(Objects::nonNull)
+                .toList());
+    }
+    /**
+     * List every attachment published with one message.
+     *
+     * @param organizationId active organization
+     * @param messageId      published message identifier
+     * @return immutable snapshot in this tenant
+     */
+    @Override
+    public List<StaffAttachment> attachmentsForMessage(String organizationId, String messageId) {
+        return transactions.execute(status -> jdbc.query(LINK_SELECT + """
+                 WHERE organization_id = CAST(:organizationId AS uuid)
+                   AND message_id = CAST(:messageId AS uuid)
+                 ORDER BY created_at, id
+                """, new MapSqlParameterSource()
+                        .addValue("organizationId", organizationId)
+                        .addValue("messageId", messageId), LINK_MAPPER)
                 .stream()
                 .map(link -> compose(organizationId, link).orElse(null))
                 .filter(Objects::nonNull)
@@ -139,11 +163,12 @@ public class JdbcStaffAttachmentStore implements StaffAttachmentStore {
         transactions.executeWithoutResult(status -> {
             List<String> rows = jdbc.query("""
                     INSERT INTO public.staff_attachment_link
-                        (organization_id, id, message_id, document_id, checksum, scan_state)
+                        (organization_id, id, message_id, draft_id, document_id, checksum, scan_state)
                     VALUES (CAST(:organizationId AS uuid), CAST(:id AS uuid), CAST(:messageId AS uuid),
-                            CAST(:documentId AS uuid), :checksum, :scanState)
+                            CAST(:draftId AS uuid), CAST(:documentId AS uuid), :checksum, :scanState)
                     ON CONFLICT (organization_id, id) DO UPDATE SET
                         message_id = EXCLUDED.message_id,
+                        draft_id = EXCLUDED.draft_id,
                         scan_state = EXCLUDED.scan_state,
                         checksum = EXCLUDED.checksum
                     RETURNING id::text
@@ -151,7 +176,8 @@ public class JdbcStaffAttachmentStore implements StaffAttachmentStore {
                             .addValue("organizationId", attachment.organizationId())
                             .addValue("id", attachment.id())
                             .addValue("messageId", attachment.sent()
-                                    ? attachment.messageId() : attachment.draftId())
+                                    ? attachment.messageId() : null)
+                            .addValue("draftId", attachment.draftId())
                             .addValue("documentId", attachment.documentId())
                             .addValue("checksum", attachment.checksum())
                             .addValue("scanState", attachment.scanState().wire()),
@@ -177,16 +203,17 @@ public class JdbcStaffAttachmentStore implements StaffAttachmentStore {
     @Override
     public boolean bindToMessage(StaffAttachment attachment) {
         return transactions.execute(status -> {
-            // A pending link still carries the draft identifier. Conditional update
-            // on that value makes the pending-to-sent transition a compare-and-set:
-            // a same-key replay cannot bind the row twice.
+            // A pending link has no message_id yet and still carries its draft
+            // binding. Conditioning on both makes the pending-to-sent
+            // transition a compare-and-set: a same-key replay cannot bind twice.
             int changed = jdbc.update("""
                     UPDATE public.staff_attachment_link
                        SET message_id = CAST(:messageId AS uuid), scan_state = :scanState,
                            checksum = :checksum
                      WHERE organization_id = CAST(:organizationId AS uuid)
                        AND id = CAST(:id AS uuid)
-                       AND message_id = CAST(:draftId AS uuid)
+                       AND message_id IS NULL
+                       AND draft_id = CAST(:draftId AS uuid)
                     """, new MapSqlParameterSource()
                             .addValue("organizationId", attachment.organizationId())
                             .addValue("id", attachment.id())
@@ -222,9 +249,12 @@ public class JdbcStaffAttachmentStore implements StaffAttachmentStore {
      */
     @Override
     public int countForDraft(String organizationId, String draftId) {
+        // Pending files only: publishing sets message_id, which frees the
+        // draft's upload-limit slot exactly as the in-memory tier counts.
         return transactions.execute(status -> jdbc.queryForObject("""
                 SELECT count(*) FROM public.staff_attachment_link
-                 WHERE organization_id = CAST(:organizationId AS uuid) AND message_id = :draftId
+                 WHERE organization_id = CAST(:organizationId AS uuid)
+                   AND draft_id = CAST(:draftId AS uuid) AND message_id IS NULL
                 """, new MapSqlParameterSource()
                         .addValue("organizationId", organizationId)
                         .addValue("draftId", draftId), Integer.class));
@@ -343,8 +373,11 @@ public class JdbcStaffAttachmentStore implements StaffAttachmentStore {
         }
         Artifact file = artifact.get();
         boolean sent = file.state() == ArtifactState.COMPLETED;
+        // Rows written before V108 carry no draft binding; their artifact
+        // context still records the draft they were uploaded for.
+        String draftId = link.draftId() != null ? link.draftId() : file.contextId();
         StaffAttachment result = new StaffAttachment(organizationId, link.id(), file.uploaderSubject(),
-                file.contextId(), link.documentId(), file.fileName(), file.fileType().contentType(),
+                draftId, link.documentId(), file.fileName(), file.fileType().contentType(),
                 file.sizeBytes(), link.checksum(), file.objectKey(), file.objectVersion(),
                 link.scanState(), sent ? link.messageId() : null, sent, link.createdAt());
         return Optional.of(result);
@@ -379,13 +412,14 @@ public class JdbcStaffAttachmentStore implements StaffAttachmentStore {
 
     private static Link mapLink(ResultSet resultSet, int rowNumber) throws SQLException {
         return new Link(resultSet.getString("organization_id"), resultSet.getString("id"),
-                resultSet.getString("message_id"), resultSet.getString("document_id"),
+                resultSet.getString("message_id"), resultSet.getString("draft_id"),
+                resultSet.getString("document_id"),
                 resultSet.getString("checksum"), ScanState.from(resultSet.getString("scan_state")),
                 resultSet.getObject("created_at", OffsetDateTime.class).toInstant());
     }
 
     /** Link-row projection of the tenant attachment table. */
-    private record Link(String organizationId, String id, String messageId, String documentId,
-                        String checksum, ScanState scanState, Instant createdAt) {
+    private record Link(String organizationId, String id, String messageId, String draftId,
+                        String documentId, String checksum, ScanState scanState, Instant createdAt) {
     }
 }

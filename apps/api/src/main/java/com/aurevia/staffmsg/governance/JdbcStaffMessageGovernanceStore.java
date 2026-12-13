@@ -256,9 +256,9 @@ public class JdbcStaffMessageGovernanceStore implements StaffMessageGovernanceSt
      */
     @Override
     public List<AttachmentLink> attachmentLinks(String organizationId, String messageId) {
-        // attachmentsForDraft deliberately queries staff_attachment_link by
-        // message_id, so it is the checksum source without any duplicated SQL.
-        return attachments.attachmentsForDraft(organizationId, messageId).stream()
+        // Sent links resolve by their published message binding (V108), so
+        // this reads exactly the files bound to the message being exported.
+        return attachments.attachmentsForMessage(organizationId, messageId).stream()
                 .map(link -> new AttachmentLink(organizationId, link.id(), messageId, link.documentId(),
                         link.checksum(), link.scanState()))
                 .toList();

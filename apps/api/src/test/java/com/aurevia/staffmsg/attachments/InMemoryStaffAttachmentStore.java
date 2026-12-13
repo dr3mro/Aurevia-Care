@@ -40,6 +40,14 @@ public final class InMemoryStaffAttachmentStore implements StaffAttachmentStore 
     }
 
     @Override
+    public List<StaffAttachment> attachmentsForMessage(String organizationId, String messageId) {
+        return attachments.values().stream()
+                .filter(attachment -> attachment.organizationId().equals(organizationId)
+                        && attachment.sent() && messageId.equals(attachment.messageId()))
+                .toList();
+    }
+
+    @Override
     public void putAttachment(StaffAttachment attachment) {
         attachments.put(key(attachment.organizationId(), attachment.id()), attachment);
     }
@@ -66,7 +74,12 @@ public final class InMemoryStaffAttachmentStore implements StaffAttachmentStore 
 
     @Override
     public int countForDraft(String organizationId, String draftId) {
-        return attachmentsForDraft(organizationId, draftId).size();
+        // Pending only, matching the durable tier: once a file is published
+        // it no longer counts against the draft's upload limit.
+        return (int) attachments.values().stream()
+                .filter(attachment -> attachment.organizationId().equals(organizationId)
+                        && attachment.draftId().equals(draftId) && !attachment.sent())
+                .count();
     }
 
     @Override
