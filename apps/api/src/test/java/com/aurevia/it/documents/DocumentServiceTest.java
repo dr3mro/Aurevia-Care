@@ -3,7 +3,6 @@ package com.aurevia.it.documents;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -424,9 +423,12 @@ class DocumentServiceTest {
         RenderedDocument rendered = new RenderedDocument(ID, 1, "chart", SUBJECT, "en", "LTR",
                 1, 4L, "digest", "provenance", "2026-11-19T10:00:00Z", ACTOR);
         when(repository.renderedVersions("chart", SUBJECT, "en")).thenReturn(List.of(rendered));
-        assertEquals(1, service.renderedVersions("chart", SUBJECT, "en").size());
+        List<RenderedDocument> versions = service.renderedVersions("chart", SUBJECT, "en");
+        assertEquals(1, versions.size());
+        assertEquals(ID, versions.get(0).id());
+        assertEquals("chart", versions.get(0).subjectType());
+        assertEquals("en", versions.get(0).locale());
         verify(audit).append(any(), eq("DOCUMENT_READ"), eq("DOCUMENT_LIST"), anyString(), anyString(),
                 eq("LIST"), eq("SUCCESS"));
-        assertTrue(true);
     }
 }
