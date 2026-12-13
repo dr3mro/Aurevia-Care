@@ -302,6 +302,7 @@ describe('ConfigPage commands', () => {
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: adminText('en', 'approve') }));
+    await screen.findByRole('dialog');
     fireEvent.change(screen.getByLabelText(adminText('en', 'approvalNote')), {
       target: { value: 'Synthetic approval note' },
     });
