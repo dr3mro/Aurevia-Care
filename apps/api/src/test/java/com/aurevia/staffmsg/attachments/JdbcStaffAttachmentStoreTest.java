@@ -90,11 +90,11 @@ class JdbcStaffAttachmentStoreTest {
                 ScanVerdict.PENDING, state, AT);
     }
 
+    @SuppressWarnings("unchecked")
     private void stubLinkRows(List<String> states) {
         stubLinkRows(states, "draft-from-link");
     }
 
-    @SuppressWarnings("unchecked")
     private void stubLinkRows(List<String> states, String draftId) {
         when(jdbc.query(anyString(), any(SqlParameterSource.class), any(RowMapper.class)))
                 .thenAnswer(invocation -> {

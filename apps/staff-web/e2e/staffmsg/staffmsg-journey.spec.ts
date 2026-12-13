@@ -305,18 +305,28 @@ async function backToListIfCompact(
   }
 }
 
-/** Open one mail message at compact width so its reading pane mounts. */
-async function openMailIfCompact(
-  mail: ReturnType<Page['getByRole']>,
-  subject: string,
-): Promise<void> {
+/**
+ * Open the first mail message at compact width so its reading pane mounts.
+ *
+ * <p>Each inbox in this journey holds exactly the message being opened (the
+ * original for the remote reader, the reply for the author), so the first
+ * row is unambiguous regardless of the subject the reply carries.</p>
+ */
+async function openMailIfCompact(mail: ReturnType<Page['getByRole']>): Promise<void> {
   if ((await mail.getAttribute('data-breakpoint')) === 'compact') {
-    await mail.getByRole('button', { name: new RegExp(subject) }).first().click();
+    const row = mail.locator('button[data-message]').first();
+    // The docked composer sticks to the block end and would cover a row
+    // scrolled to the viewport bottom; bring the row to the top first.
+    await row.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+    await row.click();
   }
 }
 
 /** Drive the whole three-view journey in one locale. */
 async function runJourney(page: Page, browser: Browser, words: JourneyWords): Promise<void> {
+  // The full three-view journey legitimately exceeds the 30s default at
+  // phone widths; the responsive-admin spec sets the same allowance.
+  test.setTimeout(120_000);
   const api: StaffMessageApi = createStaffMessageApi();
   const omarContext = await browser.newContext();
   const laylaContext = await browser.newContext();
@@ -405,7 +415,7 @@ async function runJourney(page: Page, browser: Browser, words: JourneyWords): Pr
       ).toBeVisible();
 
       const remoteMail = layla.getByRole('region', { name: words.mailTitle }).first();
-      await openMailIfCompact(remoteMail, words.mailSubject);
+      await openMailIfCompact(remoteMail);
       await remoteMail.getByRole('button', { name: words.reply, exact: true }).click();
       await expect(remoteMail.locator('[data-recipient-list="to"]')).toContainText(authorSubject);
       await remoteMail.locator('#mail-body').fill(words.replyBody);
@@ -425,10 +435,7 @@ async function runJourney(page: Page, browser: Browser, words: JourneyWords): Pr
       expect(api.store.mails[1]?.to).toEqual([authorSubject]);
 
       await page.getByTestId('staffmsg-refresh').click();
-      await openMailIfCompact(
-        page.getByRole('region', { name: words.mailTitle }).first(),
-        words.mailSubject,
-      );
+      await openMailIfCompact(page.getByRole('region', { name: words.mailTitle }).first());
       await expect(
         page.getByRole('region', { name: words.mailTitle }).first().getByText(words.replyBody).first(),
       ).toBeVisible();
