@@ -14,6 +14,7 @@ import com.aurevia.api.authorization.CommandCatalog;
 import com.aurevia.api.authorization.CommandDefinition;
 import com.aurevia.authz.ActionPolicy;
 import com.aurevia.authz.specialty.SpecialtyActions;
+import com.aurevia.clinical.notes.ClinicalNoteService;
 import com.aurevia.exchange.critical.CriticalActions;
 import com.aurevia.exchange.release.ReleaseActionPolicy;
 import com.aurevia.exchange.response.ExchangeResponseActionPolicy;
@@ -21,6 +22,7 @@ import com.aurevia.finance.FinanceActions;
 import com.aurevia.lab.accession.LabActionPolicy;
 import com.aurevia.messaging.acknowledgment.InstructionFactActions;
 import com.aurevia.pharmacyflow.substitution.SubstitutionRules;
+import com.aurevia.prescription.PrescriptionActions;
 import com.aurevia.scheduling.checkin.WorklistPolicy;
 import com.aurevia.tenant.TenantContext;
 
@@ -137,6 +139,10 @@ final class DurableReplayAuthorization implements ReplayAuthorization {
         owners.put(CommandCatalog.CRITICAL_POLICY, new CriticalActions()::allows);
         owners.put(CommandCatalog.FINANCE_POLICY, new FinanceActions()::allows);
         owners.put(CommandCatalog.INSTRUCTION_POLICY, new InstructionFactActions()::allows);
+        // Mapping-only clinical-note and prescription-draft creations consult
+        // their owning domain services, exactly as their handlers do (#1937, #1911).
+        owners.put(CommandCatalog.CLINICAL_NOTE_POLICY, ClinicalNoteService::allows);
+        owners.put(CommandCatalog.PRESCRIPTION_POLICY, new PrescriptionActions()::allows);
         // The substitution service re-derives its domain role rule on every write;
         // a replay must consult that exact rule rather than a broader catalog action.
         // This policy owns only the registered propose and decide actions; a third

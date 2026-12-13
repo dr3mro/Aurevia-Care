@@ -12,11 +12,13 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import com.aurevia.authz.specialty.SpecialtyActions;
+import com.aurevia.clinical.notes.ClinicalNoteService;
 import com.aurevia.exchange.critical.CriticalActions;
 import com.aurevia.exchange.release.ReleaseActionPolicy;
 import com.aurevia.exchange.response.ExchangeResponseActionPolicy;
 import com.aurevia.finance.FinanceActions;
 import com.aurevia.messaging.acknowledgment.InstructionFactActions;
+import com.aurevia.prescription.PrescriptionActions;
 import com.aurevia.scheduling.checkin.WorklistPolicy;
 
 /**
@@ -53,6 +55,12 @@ class CommandCatalogRealRouteTest {
                 FinanceActions.CREATE, CommandCatalog.FINANCE_POLICY);
         assertMapping("/api/v1/instructions/acknowledge", "acknowledgePublishedInstruction",
                 InstructionFactActions.ACKNOWLEDGE, CommandCatalog.INSTRUCTION_POLICY);
+        assertMapping("/api/v1/clinical-notes", "createClinicalNote",
+                ClinicalNoteService.CREATE, CommandCatalog.CLINICAL_NOTE_POLICY);
+        assertMapping("/api/v1/prescription-drafts", "createPrescriptionDraft",
+                PrescriptionActions.CREATE_DRAFT, CommandCatalog.PRESCRIPTION_POLICY);
+        assertMapping("/api/v1/prescription-drafts/{id}/select-medication", "selectDraftMedication",
+                PrescriptionActions.SELECT_MEDICATION, CommandCatalog.PRESCRIPTION_POLICY);
     }
 
     @Test
@@ -107,7 +115,10 @@ class CommandCatalogRealRouteTest {
         assertTrue(index.containsKey("POST /api/v1/orders/{id}/accept"));
         assertTrue(index.containsKey("POST /api/v1/xch03/orders/{id}/accept"));
         assertTrue(index.containsKey("POST /api/v1/finance/invoices"));
-        assertEquals(37, index.size(), "24 baseline, 10 mappings and 3 substitution routes");
+        assertTrue(index.containsKey("POST /api/v1/clinical-notes"));
+        assertTrue(index.containsKey("POST /api/v1/prescription-drafts"));
+        assertTrue(index.containsKey("POST /api/v1/prescription-drafts/{id}/select-medication"));
+        assertEquals(40, index.size(), "24 baseline, 13 mappings and 3 substitution routes");
     }
 
     @Test
@@ -124,13 +135,14 @@ class CommandCatalogRealRouteTest {
 
     @Test
     void catalogKeepsTheSyntheticBaselineAndAddsEveryDeliveredMapping() {
-        assertEquals(34, CATALOG.commands().size());
+        assertEquals(37, CATALOG.commands().size());
         for (String route : List.of("/api/v1/clinic/verifications",
                 "/api/v1/clinic/appointments/{id}/check-in", "/api/v1/clinic/worklist/{id}/assign",
                 "/api/v1/therapy/episodes", "/api/v1/xch03/orders/{id}/accept",
                 "/api/v1/xch03/orders/{id}/reject", "/api/v1/releases",
                 "/api/v1/critical-results/{id}/acknowledge", "/api/v1/finance/invoices",
-                "/api/v1/instructions/acknowledge")) {
+                "/api/v1/instructions/acknowledge", "/api/v1/clinical-notes",
+                "/api/v1/prescription-drafts", "/api/v1/prescription-drafts/{id}/select-medication")) {
             assertEquals(1, CATALOG.commands().stream()
                     .filter(definition -> route.equals(definition.path())).count(), route);
         }

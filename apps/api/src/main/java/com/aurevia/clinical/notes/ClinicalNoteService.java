@@ -529,7 +529,17 @@ public class ClinicalNoteService {
         return null;
     }
 
-    private static boolean allows(String action, String role) {
+    /**
+     * Decide whether a role may perform a clinical-note action.
+     *
+     * <p>Shared with durable replay authorization so a keyed retry is
+     * re-checked against this exact rule instead of a restated copy.</p>
+     *
+     * @param action note action key, for example {@code NOTE_CREATE}
+     * @param role   role key active in the caller's organization
+     * @return {@code true} when the role may perform the action
+     */
+    public static boolean allows(String action, String role) {
         if ("clinician".equals(role)) {
             return CLINICIAN_ACTIONS.contains(action);
         }

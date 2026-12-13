@@ -40,8 +40,9 @@ import tools.jackson.databind.ObjectMapper;
  * PostgreSQL database, and asserts the properties the status-only tests cannot:
  * the machine-readable body code, concealment of another tenant's draft fields,
  * the committed DENIED audit row, and the persisted state after a refused write.
- * The keyed-create case characterises today's fail-closed replay rather than a
- * working idempotency replay; no production behavior is changed here.</p>
+ * The keyed cases prove durable replay: an identical retry returns the frozen
+ * response through replay authorization, a changed body is refused, and a
+ * caller whose role was revoked cannot replay at all (#1911).</p>
  *
  * <p>Every organization, subject, patient, catalog entry and clinical string in
  * this class is synthetic. No real patient data, credential or token is used.</p>
@@ -507,7 +508,7 @@ class PrescriptionNegativePathsTest {
     }
 
     @Test
-    void repeatedKeyFailsClosedWithoutReplayingTheDraft() {
+    void identicalRetryReplaysTheFrozenCreatedDraft() {
         String firstDestination = "start59-idem-once";
         String changedDestination = "start59-idem-changed";
         Map<String, String> key = Map.of("Idempotency-Key", "start59-key-1");
@@ -517,13 +518,14 @@ class PrescriptionNegativePathsTest {
         assertEquals(201, created.getStatusCode().value(), created.getBody());
         String draftId = json(created).at("/id").asText();
 
+        // The catalog now registers the create command (mapping-only), so a
+        // same-key retry re-authorizes and replays the frozen 201 instead of
+        // creating a second draft or failing closed (#1911).
         ResponseEntity<String> repeated = send(HttpMethod.POST, "/api/v1/prescription-drafts",
                 body, ORG_A, CLINICIAN, "start59-idem-replay", key);
-        // The prescription POST is not registered in the replay authorization
-        // catalog, so today a keyed retry fails closed instead of returning the
-        // frozen 201. This characterizes that debt; it is not an ARC-03 sign-off.
-        assertProblem(repeated, 404, "NOT_FOUND");
-        assertFalse(repeated.getBody().contains(draftId), "a hidden replay disclosed the draft id");
+        assertEquals(201, repeated.getStatusCode().value(), repeated.getBody());
+        assertEquals(json(created), json(repeated), "replayed body must equal the frozen body");
+        assertEquals(draftId, json(repeated).at("/id").asText());
 
         ResponseEntity<String> reused = send(HttpMethod.POST, "/api/v1/prescription-drafts",
                 createBody(patientId(ORG_A), null, changedDestination),
@@ -531,5 +533,91 @@ class PrescriptionNegativePathsTest {
         assertProblem(reused, 422, "IDEMPOTENCY_KEY_REUSED");
         assertEquals(1, draftCount(ORG_A, firstDestination));
         assertEquals(0, draftCount(ORG_A, changedDestination));
+    }
+
+    @Test
+    void identicalSelectRetryReplaysTheFrozenSelection() {
+        String draftId = createDraft(ORG_A, createBody(patientId(ORG_A), null, null),
+                CLINICIAN, "start59-select-idem-create");
+        String body = selectBody(Map.of("refills", 2));
+        Map<String, String> keyed = Map.of("If-Match", "1", "Idempotency-Key", "start59-select-key-1");
+        String uri = "/api/v1/prescription-drafts/" + draftId + "/select-medication";
+
+        ResponseEntity<String> first = send(HttpMethod.POST, uri, body, ORG_A, CLINICIAN,
+                "start59-select-first", keyed);
+        assertEquals(200, first.getStatusCode().value(), first.getBody());
+        assertEquals(2, json(first).at("/version").asInt());
+
+        // An identical keyed retry replays the frozen 200 rather than
+        // re-running the handler and failing the stale If-Match precondition.
+        ResponseEntity<String> retry = send(HttpMethod.POST, uri, body, ORG_A, CLINICIAN,
+                "start59-select-retry", keyed);
+        assertEquals(200, retry.getStatusCode().value(), retry.getBody());
+        assertEquals(json(first), json(retry), "replayed selection must equal the frozen body");
+
+        ResponseEntity<String> reused = send(HttpMethod.POST, uri, selectBody(Map.of("refills", 3)),
+                ORG_A, CLINICIAN, "start59-select-changed", keyed);
+        assertProblem(reused, 422, "IDEMPOTENCY_KEY_REUSED");
+        assertEquals(2, draft(ORG_A, draftId).at("/version").asInt());
+    }
+
+    @Test
+    void revokedCallerReplayIsConcealed() {
+        String subject = "clinician-revoked-59";
+        seedDisposableClinician(ORG_A, subject);
+        String destination = "start59-revoked-dest";
+        Map<String, String> key = Map.of("Idempotency-Key", "start59-revoked-key");
+        String body = createBody(patientId(ORG_A), null, destination);
+        ResponseEntity<String> created = send(HttpMethod.POST, "/api/v1/prescription-drafts",
+                body, ORG_A, subject, "start59-revoked-first", key);
+        assertEquals(201, created.getStatusCode().value(), created.getBody());
+        String draftId = json(created).at("/id").asText();
+
+        revokeMembership(ORG_A, subject);
+        ResponseEntity<String> replay = send(HttpMethod.POST, "/api/v1/prescription-drafts",
+                body, ORG_A, subject, "start59-revoked-replay", key);
+        assertProblem(replay, 404, "NOT_FOUND");
+        assertFalse(replay.getBody().contains(draftId),
+                "a revoked caller's replay disclosed the draft id");
+        assertEquals(1, draftCount(ORG_A, destination));
+    }
+
+    /** Seed one disposable clinician identity, membership and role for a replay case. */
+    private static void seedDisposableClinician(String org, String subject) {
+        try (Connection connection = DriverManager.getConnection(URL, "aurevia_migrate", "");
+             Statement statement = connection.createStatement()) {
+            bind(statement, org);
+            statement.execute("INSERT INTO public.user_identity (organization_id, subject, display_name) "
+                    + "VALUES ('" + org + "', '" + subject + "', 'Revoked Clinician')");
+            statement.execute("INSERT INTO public.membership (organization_id, user_id, status) "
+                    + "SELECT '" + org + "', id, 'active' FROM public.user_identity "
+                    + "WHERE subject = '" + subject + "'");
+            statement.execute("INSERT INTO public.role_assignment "
+                    + "(organization_id, membership_id, role_key, granted_by) "
+                    + "SELECT '" + org + "', m.id, 'clinician', u.id "
+                    + "FROM public.membership m JOIN public.user_identity u "
+                    + "ON u.organization_id = m.organization_id AND u.id = m.user_id "
+                    + "WHERE u.subject = '" + subject + "'");
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    /**
+     * Revoke one subject's membership, as staff deactivation would.
+     * Membership rows are append-only, so revocation appends a newer revoked
+     * row that {@code current_membership()} then selects over the active one.
+     */
+    private static void revokeMembership(String org, String subject) {
+        try (Connection connection = DriverManager.getConnection(URL, "aurevia_migrate", "");
+             Statement statement = connection.createStatement()) {
+            bind(statement, org);
+            statement.execute("INSERT INTO public.membership "
+                    + "(organization_id, user_id, status, valid_from) "
+                    + "SELECT '" + org + "', id, 'revoked', now() FROM public.user_identity "
+                    + "WHERE organization_id = '" + org + "' AND subject = '" + subject + "'");
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 }
