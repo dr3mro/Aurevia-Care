@@ -2,7 +2,9 @@ package com.aurevia.therapy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -10,9 +12,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import org.flywaydb.core.Flyway;
@@ -150,6 +158,79 @@ class JdbcTherapyStoreIntegrationTest {
         referralBody = new ObjectMapper().writeValueAsString(
                 new ReferralRequest("referral-shared", PATIENT, "referring-org", "referrer-a",
                         "2026-11-20T09:00:00Z", "knee pain"));
+    }
+
+    /**
+     * Two concurrent accepts of one referral race on independent pooled
+     * transactions: the uniqueness-backed atomic insert admits exactly one
+     * episode, and the loser surfaces the established 409 CONFLICT (never a
+     * duplicate-key 500) with its CONFLICT audit fact committed (#1913).
+     */
+    @Test
+    void concurrentAcceptSameReferralCreatesOneEpisodeAndOneConflict() throws Exception {
+        ReferralRequest request = new ReferralRequest("referral-race", PATIENT, "referring-org",
+                "referrer-a", "2026-11-20T09:00:00Z", "knee pain");
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch start = new CountDownLatch(1);
+            Future<Object> first = executor.submit(() -> acceptOutcome(request, ready, start));
+            Future<Object> second = executor.submit(() -> acceptOutcome(request, ready, start));
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+
+            Object firstResult = first.get(10, TimeUnit.SECONDS);
+            Object secondResult = second.get(10, TimeUnit.SECONDS);
+            Episode winner = firstResult instanceof Episode episode ? episode : null;
+            ApiException loser = firstResult instanceof ApiException failure ? failure : null;
+            if (secondResult instanceof Episode episode) {
+                winner = episode;
+            }
+            if (secondResult instanceof ApiException failure) {
+                loser = failure;
+            }
+            assertNotNull(winner, "one concurrent accept must succeed");
+            assertNotNull(loser, "the other concurrent accept must conflict");
+            assertEquals(409, loser.status());
+            assertEquals("CONFLICT", loser.code());
+            String winnerEpisodeId = winner.id();
+            assertEquals(1, episodeCountForReferral("referral-race"));
+            List<TherapyAuditEvent> events = as(ORG_A, () -> store.audit(ORG_A)).stream()
+                    .filter(event -> "EPISODE_ACCEPT".equals(event.action()))
+                    .filter(event -> "referral-race".equals(event.resourceId())
+                            || winnerEpisodeId.equals(event.resourceId()))
+                    .toList();
+            assertEquals(1, events.stream().filter(event -> "SUCCESS".equals(event.outcome())).count());
+            assertEquals(1, events.stream().filter(event -> "CONFLICT".equals(event.outcome())).count());
+        } finally {
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
+    /** Accept one referral on this thread's tenant context, returning a refusal as a value. */
+    private Object acceptOutcome(ReferralRequest request, CountDownLatch ready, CountDownLatch start)
+            throws Exception {
+        ready.countDown();
+        start.await(5, TimeUnit.SECONDS);
+        try {
+            return as(ORG_A, () -> service.acceptReferral(clinician(ORG_A), request));
+        } catch (ApiException failure) {
+            return failure;
+        }
+    }
+
+    /** Count episode rows for one referral in ORG_A through a migrate connection. */
+    private static int episodeCountForReferral(String referralId) throws Exception {
+        try (Connection connection = DriverManager.getConnection(URL, "aurevia_migrate", "");
+             Statement statement = connection.createStatement()) {
+            statement.execute("SET app.current_org = '" + ORG_A + "'");
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT count(*) FROM public.therapy_episode WHERE referral_id = '" + referralId + "'")) {
+                assertTrue(result.next());
+                return result.getInt(1);
+            }
+        }
     }
 
     @AfterEach

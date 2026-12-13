@@ -369,14 +369,14 @@ class TherapyServiceEdgeCasesTest {
     /**
      * Covers the requested concurrent same-idempotency-key case deterministically.
      *
-     * <p>Current behavior: {@link TherapyService#acceptReferral} performs a non-atomic
-     * hasReferral-then-save sequence. With a coordinating store that forces both calls
-     * to observe no existing referral before either save, both accepts currently
-     * succeed and two episodes are persisted. This test asserts that observed behavior
-     * to keep the PR green; it is a known race, not an endorsement.</p>
+     * <p>{@link TherapyService#acceptReferral} now decides the winner with one
+     * atomic store operation ({@code trySaveNewEpisode}). A coordinating store
+     * forces both calls to arrive together, and exactly one accept succeeds:
+     * the loser is refused with the established 409 CONFLICT contract and only
+     * one episode is persisted (#1913).</p>
      */
     @Test
-    void acceptReferral_sameIdempotencyKeyAtSameTime_exposesCurrentRaceBehavior() throws Exception {
+    void acceptReferral_sameIdempotencyKeyAtSameTime_onlyOneAcceptSucceeds() throws Exception {
         CoordinatingReferralStore store = new CoordinatingReferralStore();
         TherapyService concurrentService = new TherapyService(store,
                 Clock.fixed(Instant.parse("2026-11-20T10:00:00Z"), ZoneOffset.UTC));
@@ -387,27 +387,43 @@ class TherapyServiceEdgeCasesTest {
         try {
             CountDownLatch ready = new CountDownLatch(2);
             CountDownLatch start = new CountDownLatch(1);
-            Future<Object> first = executor.submit(() -> {
-                ready.countDown();
-                start.await(5, TimeUnit.SECONDS);
-                return concurrentService.acceptReferral(CLINICIAN_A, request);
-            });
-            Future<Object> second = executor.submit(() -> {
-                ready.countDown();
-                start.await(5, TimeUnit.SECONDS);
-                return concurrentService.acceptReferral(CLINICIAN_A, request);
-            });
+            Future<Object> first = executor.submit(() -> acceptOrFailure(concurrentService, request,
+                    ready, start));
+            Future<Object> second = executor.submit(() -> acceptOrFailure(concurrentService, request,
+                    ready, start));
             assertTrue(ready.await(5, TimeUnit.SECONDS));
             start.countDown();
 
             Object firstResult = first.get(5, TimeUnit.SECONDS);
             Object secondResult = second.get(5, TimeUnit.SECONDS);
-            assertNotNull(firstResult);
-            assertNotNull(secondResult);
-            assertEquals(2, store.episodeCount());
+            Episode winner = firstResult instanceof Episode episode ? episode : null;
+            ApiException loser = firstResult instanceof ApiException failure ? failure : null;
+            if (secondResult instanceof Episode episode) {
+                winner = episode;
+            }
+            if (secondResult instanceof ApiException failure) {
+                loser = failure;
+            }
+            assertNotNull(winner, "one concurrent accept must succeed");
+            assertNotNull(loser, "the other concurrent accept must conflict");
+            assertEquals(409, loser.status());
+            assertEquals("CONFLICT", loser.code());
+            assertEquals(1, store.episodeCount());
         } finally {
             executor.shutdownNow();
             assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
+    /** Accept a referral after the start gate, returning the refusal as a value. */
+    private static Object acceptOrFailure(TherapyService service, ReferralRequest request,
+                                          CountDownLatch ready, CountDownLatch start) throws Exception {
+        ready.countDown();
+        start.await(5, TimeUnit.SECONDS);
+        try {
+            return service.acceptReferral(CLINICIAN_A, request);
+        } catch (ApiException failure) {
+            return failure;
         }
     }
 
@@ -528,33 +544,40 @@ class TherapyServiceEdgeCasesTest {
     }
 
     /**
-     * Test-local store that deterministically forces two concurrent referral checks to
-     * observe no existing referral before either save, exposing the current non-atomic
-     * acceptReferral behavior.
+     * Test-local store that deterministically forces two concurrent accepts to
+     * arrive at the atomic insert together. The delegate's atomic claim still
+     * decides the single winner.
      */
     private static final class CoordinatingReferralStore implements TherapyStore {
         private final InMemoryTherapyStore delegate = new InMemoryTherapyStore();
-        private final CountDownLatch bothChecked = new CountDownLatch(2);
+        private final CountDownLatch bothArrived = new CountDownLatch(2);
         private final AtomicInteger savedEpisodes = new AtomicInteger();
 
         @Override
         public boolean hasReferral(String organizationId, String referralId) {
-            if ("ref-concurrent".equals(referralId)) {
-                bothChecked.countDown();
-                try {
-                    assertTrue(bothChecked.await(5, TimeUnit.SECONDS));
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException(interrupted);
-                }
-                return false;
-            }
             return delegate.hasReferral(organizationId, referralId);
         }
 
         @Override
+        public boolean trySaveNewEpisode(TherapyContract.TherapyAggregate aggregate) {
+            if ("ref-concurrent".equals(aggregate.episode().referralId())) {
+                bothArrived.countDown();
+                try {
+                    assertTrue(bothArrived.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+            }
+            boolean saved = delegate.trySaveNewEpisode(aggregate);
+            if (saved) {
+                savedEpisodes.incrementAndGet();
+            }
+            return saved;
+        }
+
+        @Override
         public void save(TherapyContract.TherapyAggregate aggregate) {
-            savedEpisodes.incrementAndGet();
             delegate.save(aggregate);
         }
 

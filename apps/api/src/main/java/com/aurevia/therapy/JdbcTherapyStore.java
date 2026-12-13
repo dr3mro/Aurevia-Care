@@ -176,148 +176,201 @@ public class JdbcTherapyStore implements TherapyStore {
                             .addValue("receivedAt", episode.receivedAt())
                             .addValue("clinicalQuestion", episode.clinicalQuestion()));
 
-            Evaluation evaluation = aggregate.evaluation();
-            if (evaluation != null) {
+            persistChildren(aggregate);
+        });
+    }
+
+    /**
+     * Persist every child fact of an aggregate whose episode row is stored.
+     *
+     * <p>Shared by {@link #save} and {@link #trySaveNewEpisode} so a new
+     * episode's evaluation, readings, notes, summary and acknowledgment are
+     * written identically on both paths. Every insert is append-only
+     * ({@code ON CONFLICT DO NOTHING}) apart from the signed-note update,
+     * which stays restricted to unsigned rows.</p>
+     *
+     * @param aggregate aggregate whose episode row already exists
+     */
+    private void persistChildren(TherapyAggregate aggregate) {
+        Episode episode = aggregate.episode();
+        Evaluation evaluation = aggregate.evaluation();
+        if (evaluation != null) {
+            jdbc.update("""
+                    INSERT INTO public.therapy_evaluation
+                        (organization_id, episode_id, version, author, recorded_at,
+                         frequency_per_week, duration_weeks)
+                    VALUES (CAST(:organizationId AS uuid), CAST(:episodeId AS uuid), :version,
+                            :author, CAST(:recordedAt AS timestamptz), :frequency, :duration)
+                    ON CONFLICT (organization_id, episode_id) DO NOTHING
+                    """, episodeParams(episode.organizationId(), episode.id())
+                            .addValue("version", evaluation.version())
+                            .addValue("author", evaluation.author())
+                            .addValue("recordedAt", dateTime(evaluation.recordedAt()))
+                            .addValue("frequency", evaluation.frequencyPerWeek())
+                            .addValue("duration", evaluation.durationWeeks()));
+            int ordinal = 0;
+            for (String problem : evaluation.problems()) {
                 jdbc.update("""
-                        INSERT INTO public.therapy_evaluation
-                            (organization_id, episode_id, version, author, recorded_at,
-                             frequency_per_week, duration_weeks)
-                        VALUES (CAST(:organizationId AS uuid), CAST(:episodeId AS uuid), :version,
-                                :author, CAST(:recordedAt AS timestamptz), :frequency, :duration)
-                        ON CONFLICT (organization_id, episode_id) DO NOTHING
+                        INSERT INTO public.therapy_evaluation_problem
+                            (organization_id, episode_id, ordinal, problem)
+                        VALUES (CAST(:organizationId AS uuid), CAST(:episodeId AS uuid), :ordinal, :problem)
+                        ON CONFLICT (organization_id, episode_id, ordinal) DO NOTHING
                         """, episodeParams(episode.organizationId(), episode.id())
-                                .addValue("version", evaluation.version())
-                                .addValue("author", evaluation.author())
-                                .addValue("recordedAt", dateTime(evaluation.recordedAt()))
-                                .addValue("frequency", evaluation.frequencyPerWeek())
-                                .addValue("duration", evaluation.durationWeeks()));
-                int ordinal = 0;
-                for (String problem : evaluation.problems()) {
-                    jdbc.update("""
-                            INSERT INTO public.therapy_evaluation_problem
-                                (organization_id, episode_id, ordinal, problem)
-                            VALUES (CAST(:organizationId AS uuid), CAST(:episodeId AS uuid), :ordinal, :problem)
-                            ON CONFLICT (organization_id, episode_id, ordinal) DO NOTHING
-                            """, episodeParams(episode.organizationId(), episode.id())
-                                    .addValue("ordinal", ++ordinal).addValue("problem", problem));
-                }
-                for (Measurement baseline : evaluation.baselines()) {
-                    jdbc.update("""
-                            INSERT INTO public.therapy_baseline_measurement
-                                (organization_id, episode_id, code, value, unit, observed_at)
-                            VALUES (CAST(:organizationId AS uuid), CAST(:episodeId AS uuid), :code,
-                                    :value, :unit, :observedAt)
-                            ON CONFLICT (organization_id, episode_id, code) DO NOTHING
-                            """, episodeParams(episode.organizationId(), episode.id())
-                                    .addValue("code", baseline.code()).addValue("value", baseline.value())
-                                    .addValue("unit", baseline.unit()).addValue("observedAt", baseline.observedAt()));
-                }
-                int goalOrdinal = 0;
-                for (Goal goal : evaluation.goals()) {
-                    jdbc.update("""
-                            INSERT INTO public.therapy_goal
-                                (organization_id, episode_id, ordinal, description, target, target_date)
-                            VALUES (CAST(:organizationId AS uuid), CAST(:episodeId AS uuid), :ordinal,
-                                    :description, :target, :targetDate)
-                            ON CONFLICT (organization_id, episode_id, ordinal) DO NOTHING
-                            """, episodeParams(episode.organizationId(), episode.id())
-                                    .addValue("ordinal", ++goalOrdinal)
-                                    .addValue("description", goal.description()).addValue("target", goal.target())
-                                    .addValue("targetDate", goal.targetDate()));
-                }
+                                .addValue("ordinal", ++ordinal).addValue("problem", problem));
             }
-            for (OutcomeReading reading : aggregate.readings()) {
+            for (Measurement baseline : evaluation.baselines()) {
                 jdbc.update("""
-                        INSERT INTO public.therapy_outcome_reading
-                            (organization_id, id, episode_id, scale_key, scale_version, value, unit, observed_at)
-                        VALUES (CAST(:organizationId AS uuid), CAST(:id AS uuid), CAST(:episodeId AS uuid),
-                                :scaleKey, :scaleVersion, :value, :unit, :observedAt)
-                        ON CONFLICT (organization_id, id) DO NOTHING
+                        INSERT INTO public.therapy_baseline_measurement
+                            (organization_id, episode_id, code, value, unit, observed_at)
+                        VALUES (CAST(:organizationId AS uuid), CAST(:episodeId AS uuid), :code,
+                                :value, :unit, :observedAt)
+                        ON CONFLICT (organization_id, episode_id, code) DO NOTHING
                         """, episodeParams(episode.organizationId(), episode.id())
-                                .addValue("id", deterministicId(episode.id(), "reading", reading.scaleKey(),
-                                        reading.scaleVersion(), reading.value(), reading.observedAt()))
-                                .addValue("scaleKey", reading.scaleKey())
-                                .addValue("scaleVersion", reading.scaleVersion()).addValue("value", reading.value())
-                                .addValue("unit", reading.unit()).addValue("observedAt", reading.observedAt()));
+                                .addValue("code", baseline.code()).addValue("value", baseline.value())
+                                .addValue("unit", baseline.unit()).addValue("observedAt", baseline.observedAt()));
             }
-            for (Intervention intervention : aggregate.interventions()) {
+            int goalOrdinal = 0;
+            for (Goal goal : evaluation.goals()) {
                 jdbc.update("""
-                        INSERT INTO public.therapy_intervention
-                            (organization_id, id, episode_id, description, performed_at, author)
-                        VALUES (CAST(:organizationId AS uuid), CAST(:id AS uuid), CAST(:episodeId AS uuid),
-                                :description, :performedAt, :author)
-                        ON CONFLICT (organization_id, id) DO NOTHING
+                        INSERT INTO public.therapy_goal
+                            (organization_id, episode_id, ordinal, description, target, target_date)
+                        VALUES (CAST(:organizationId AS uuid), CAST(:episodeId AS uuid), :ordinal,
+                                :description, :target, :targetDate)
+                        ON CONFLICT (organization_id, episode_id, ordinal) DO NOTHING
                         """, episodeParams(episode.organizationId(), episode.id())
-                                .addValue("id", deterministicId(episode.id(), "intervention",
-                                        intervention.description(), intervention.performedAt(), intervention.author()))
-                                .addValue("description", intervention.description())
-                                .addValue("performedAt", intervention.performedAt())
-                                .addValue("author", intervention.author()));
+                                .addValue("ordinal", ++goalOrdinal)
+                                .addValue("description", goal.description()).addValue("target", goal.target())
+                                .addValue("targetDate", goal.targetDate()));
             }
-            for (ClinicalNote note : aggregate.notes()) {
+        }
+        for (OutcomeReading reading : aggregate.readings()) {
+            jdbc.update("""
+                    INSERT INTO public.therapy_outcome_reading
+                        (organization_id, id, episode_id, scale_key, scale_version, value, unit, observed_at)
+                    VALUES (CAST(:organizationId AS uuid), CAST(:id AS uuid), CAST(:episodeId AS uuid),
+                            :scaleKey, :scaleVersion, :value, :unit, :observedAt)
+                    ON CONFLICT (organization_id, id) DO NOTHING
+                    """, episodeParams(episode.organizationId(), episode.id())
+                            .addValue("id", deterministicId(episode.id(), "reading", reading.scaleKey(),
+                                    reading.scaleVersion(), reading.value(), reading.observedAt()))
+                            .addValue("scaleKey", reading.scaleKey())
+                            .addValue("scaleVersion", reading.scaleVersion()).addValue("value", reading.value())
+                            .addValue("unit", reading.unit()).addValue("observedAt", reading.observedAt()));
+        }
+        for (Intervention intervention : aggregate.interventions()) {
+            jdbc.update("""
+                    INSERT INTO public.therapy_intervention
+                        (organization_id, id, episode_id, description, performed_at, author)
+                    VALUES (CAST(:organizationId AS uuid), CAST(:id AS uuid), CAST(:episodeId AS uuid),
+                            :description, :performedAt, :author)
+                    ON CONFLICT (organization_id, id) DO NOTHING
+                    """, episodeParams(episode.organizationId(), episode.id())
+                            .addValue("id", deterministicId(episode.id(), "intervention",
+                                    intervention.description(), intervention.performedAt(), intervention.author()))
+                            .addValue("description", intervention.description())
+                            .addValue("performedAt", intervention.performedAt())
+                            .addValue("author", intervention.author()));
+        }
+        for (ClinicalNote note : aggregate.notes()) {
+            jdbc.update("""
+                    INSERT INTO public.therapy_clinical_note
+                        (organization_id, episode_id, kind, version, patient_id, content, author,
+                         effective_at, template_version)
+                    VALUES (CAST(:organizationId AS uuid), CAST(:episodeId AS uuid), :kind, :version,
+                            CAST(:patientId AS uuid), :content, :author, :effectiveAt, :templateVersion)
+                    ON CONFLICT (organization_id, episode_id, kind, version) DO NOTHING
+                    """, episodeParams(episode.organizationId(), episode.id())
+                            .addValue("kind", note.kind().name().toLowerCase(Locale.ROOT))
+                            .addValue("version", note.version()).addValue("patientId", note.patientId())
+                            .addValue("content", note.content()).addValue("author", note.author())
+                            .addValue("effectiveAt", note.effectiveAt())
+                            .addValue("templateVersion", note.templateVersion()));
+        }
+        for (ClinicalNote note : aggregate.notes()) {
+            if (note.signed()) {
                 jdbc.update("""
-                        INSERT INTO public.therapy_clinical_note
-                            (organization_id, episode_id, kind, version, patient_id, content, author,
-                             effective_at, template_version)
-                        VALUES (CAST(:organizationId AS uuid), CAST(:episodeId AS uuid), :kind, :version,
-                                CAST(:patientId AS uuid), :content, :author, :effectiveAt, :templateVersion)
-                        ON CONFLICT (organization_id, episode_id, kind, version) DO NOTHING
+                        UPDATE public.therapy_clinical_note SET signed = true, signed_by = :signedBy,
+                               signed_at = CAST(:signedAt AS timestamptz), attestation = :attestation,
+                               content_checksum = :checksum
+                         WHERE organization_id = CAST(:organizationId AS uuid)
+                           AND episode_id = CAST(:episodeId AS uuid) AND kind = :kind
+                           AND version = :version AND signed = false
                         """, episodeParams(episode.organizationId(), episode.id())
                                 .addValue("kind", note.kind().name().toLowerCase(Locale.ROOT))
-                                .addValue("version", note.version()).addValue("patientId", note.patientId())
-                                .addValue("content", note.content()).addValue("author", note.author())
-                                .addValue("effectiveAt", note.effectiveAt())
-                                .addValue("templateVersion", note.templateVersion()));
+                                .addValue("version", note.version()).addValue("signedBy", note.signedBy())
+                                .addValue("signedAt", dateTime(note.signedAt()))
+                                .addValue("attestation", note.attestation())
+                                .addValue("checksum", note.contentChecksum()));
             }
-            for (ClinicalNote note : aggregate.notes()) {
-                if (note.signed()) {
-                    jdbc.update("""
-                            UPDATE public.therapy_clinical_note SET signed = true, signed_by = :signedBy,
-                                   signed_at = CAST(:signedAt AS timestamptz), attestation = :attestation,
-                                   content_checksum = :checksum
-                             WHERE organization_id = CAST(:organizationId AS uuid)
-                               AND episode_id = CAST(:episodeId AS uuid) AND kind = :kind
-                               AND version = :version AND signed = false
-                            """, episodeParams(episode.organizationId(), episode.id())
-                                    .addValue("kind", note.kind().name().toLowerCase(Locale.ROOT))
-                                    .addValue("version", note.version()).addValue("signedBy", note.signedBy())
-                                    .addValue("signedAt", dateTime(note.signedAt()))
-                                    .addValue("attestation", note.attestation())
-                                    .addValue("checksum", note.contentChecksum()));
-                }
+        }
+        Summary summary = aggregate.summary();
+        if (summary != null) {
+            jdbc.update("""
+                    INSERT INTO public.therapy_summary
+                        (organization_id, episode_id, version, content, referrer_org, referrer_subject,
+                         approved, approved_by, sent_at)
+                    VALUES (CAST(:organizationId AS uuid), CAST(:episodeId AS uuid), :version, :content,
+                            :referrerOrg, :referrerSubject, :approved, :approvedBy,
+                            CAST(:sentAt AS timestamptz))
+                    ON CONFLICT (organization_id, episode_id, version) DO NOTHING
+                    """, episodeParams(episode.organizationId(), episode.id())
+                            .addValue("version", summary.version()).addValue("content", summary.content())
+                            .addValue("referrerOrg", summary.referrerOrg())
+                            .addValue("referrerSubject", summary.referrerSubject())
+                            .addValue("approved", summary.approved()).addValue("approvedBy", summary.approvedBy())
+                            .addValue("sentAt", dateTime(summary.sentAt())));
+        }
+        ReturnAcknowledgment acknowledgment = aggregate.acknowledgment();
+        if (acknowledgment != null) {
+            jdbc.update("""
+                    INSERT INTO public.therapy_return_acknowledgment
+                        (organization_id, episode_id, summary_version, received_at, received_by, note)
+                    VALUES (CAST(:organizationId AS uuid), CAST(:episodeId AS uuid), :summaryVersion,
+                            :receivedAt, :receivedBy, :note)
+                    ON CONFLICT (organization_id, episode_id, summary_version) DO NOTHING
+                    """, episodeParams(episode.organizationId(), episode.id())
+                            .addValue("summaryVersion", acknowledgment.summaryVersion())
+                            .addValue("receivedAt", acknowledgment.receivedAt())
+                            .addValue("receivedBy", acknowledgment.receivedBy())
+                            .addValue("note", acknowledgment.note()));
+        }
+    }
+
+    @Override
+    public boolean trySaveNewEpisode(TherapyAggregate aggregate) {
+        Episode episode = aggregate.episode();
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            // The referral uniqueness guard is the atomic decision: under
+            // concurrency PostgreSQL holds the speculative insertion until
+            // the winner commits, then reports no row here, so exactly one
+            // accept of a referral can persist an episode (#1913).
+            List<String> inserted = jdbc.query("""
+                    INSERT INTO public.therapy_episode
+                        (organization_id, id, version, patient_id, referral_id, referrer_org,
+                         referrer_subject, state, created_at, received_at, clinical_question)
+                    VALUES (CAST(:organizationId AS uuid), CAST(:id AS uuid), :version,
+                            CAST(:patientId AS uuid), :referralId, :referrerOrg, :referrerSubject,
+                            :state, CAST(:createdAt AS timestamptz), :receivedAt, :clinicalQuestion)
+                    ON CONFLICT (organization_id, referral_id) DO NOTHING
+                    RETURNING id::text
+                    """, episodeParams(episode.organizationId(), episode.id())
+                            .addValue("id", episode.id())
+                            .addValue("version", episode.version())
+                            .addValue("patientId", episode.patientId())
+                            .addValue("referralId", episode.referralId())
+                            .addValue("referrerOrg", episode.referrerOrg())
+                            .addValue("referrerSubject", episode.referrerSubject())
+                            .addValue("state", episode.state().name().toLowerCase(Locale.ROOT))
+                            .addValue("createdAt", dateTime(episode.createdAt()))
+                            .addValue("receivedAt", episode.receivedAt())
+                            .addValue("clinicalQuestion", episode.clinicalQuestion()),
+                    (resultSet, row) -> resultSet.getString(1));
+            if (inserted.isEmpty()) {
+                return false;
             }
-            Summary summary = aggregate.summary();
-            if (summary != null) {
-                jdbc.update("""
-                        INSERT INTO public.therapy_summary
-                            (organization_id, episode_id, version, content, referrer_org, referrer_subject,
-                             approved, approved_by, sent_at)
-                        VALUES (CAST(:organizationId AS uuid), CAST(:episodeId AS uuid), :version, :content,
-                                :referrerOrg, :referrerSubject, :approved, :approvedBy,
-                                CAST(:sentAt AS timestamptz))
-                        ON CONFLICT (organization_id, episode_id, version) DO NOTHING
-                        """, episodeParams(episode.organizationId(), episode.id())
-                                .addValue("version", summary.version()).addValue("content", summary.content())
-                                .addValue("referrerOrg", summary.referrerOrg())
-                                .addValue("referrerSubject", summary.referrerSubject())
-                                .addValue("approved", summary.approved()).addValue("approvedBy", summary.approvedBy())
-                                .addValue("sentAt", dateTime(summary.sentAt())));
-            }
-            ReturnAcknowledgment acknowledgment = aggregate.acknowledgment();
-            if (acknowledgment != null) {
-                jdbc.update("""
-                        INSERT INTO public.therapy_return_acknowledgment
-                            (organization_id, episode_id, summary_version, received_at, received_by, note)
-                        VALUES (CAST(:organizationId AS uuid), CAST(:episodeId AS uuid), :summaryVersion,
-                                :receivedAt, :receivedBy, :note)
-                        ON CONFLICT (organization_id, episode_id, summary_version) DO NOTHING
-                        """, episodeParams(episode.organizationId(), episode.id())
-                                .addValue("summaryVersion", acknowledgment.summaryVersion())
-                                .addValue("receivedAt", acknowledgment.receivedAt())
-                                .addValue("receivedBy", acknowledgment.receivedBy())
-                                .addValue("note", acknowledgment.note()));
-            }
-        });
+            persistChildren(aggregate);
+            return true;
+        }));
     }
 
     @Override

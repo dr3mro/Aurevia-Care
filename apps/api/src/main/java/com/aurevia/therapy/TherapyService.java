@@ -129,14 +129,17 @@ public class TherapyService {
         String referrerSubject = text(request.referrerSubject(), "referrerSubject", 128);
         String receivedAt = text(request.receivedAt(), "receivedAt", 64);
         String question = text(request.clinicalQuestion(), "clinicalQuestion", 500);
-        if (store.hasReferral(actor.organizationId(), referralId)) {
-            audit(actor, ACTION_ACCEPT, referralId, OUTCOME_CONFLICT);
-            throw conflict("referral already accepted");
-        }
         Episode episode = new Episode(newId(), actor.organizationId(), patientId, referralId,
                 referrerOrg, referrerSubject, EpisodeState.ACTIVE, 1, clock.instant(),
                 receivedAt, question);
-        store.save(new TherapyAggregate(episode, null, List.of(), List.of(), List.of(), null, null));
+        // One atomic store operation decides the winner: two concurrent
+        // accepts of the same referral cannot both pass a read-then-write
+        // check, so the loser conflicts here instead of duplicating (#1913).
+        TherapyAggregate aggregate = new TherapyAggregate(episode, null, List.of(), List.of(), List.of(), null, null);
+        if (!store.trySaveNewEpisode(aggregate)) {
+            audit(actor, ACTION_ACCEPT, referralId, OUTCOME_CONFLICT);
+            throw conflict("referral already accepted");
+        }
         audit(actor, ACTION_ACCEPT, episode.id(), OUTCOME_SUCCESS);
         return episode;
     }
