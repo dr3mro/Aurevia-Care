@@ -130,7 +130,7 @@ export interface Chart {
   vitals: readonly Vital[];
   revisions: readonly NoteRevision[];
   documents: readonly DocumentAssociation[];
-  /** Synthetic-only demographics; absent on API-backed charts. */
+  /** Banner demographics built from the wire patient and chart entries. */
   patientSummary?: PatientSummary | undefined;
   /** Synthetic-only recent results; absent on API-backed charts. */
   recentResults?: readonly RecentResult[] | undefined;
@@ -139,34 +139,35 @@ export interface Chart {
 }
 
 /**
- * Synthetic banner demographics for the chart preview. These values are never
- * present on `PatientViewResponse`; nothing here is inferred from the wire.
+ * Banner demographics for the chart. Fields the wire does not carry (age,
+ * sex, allergy reaction/verification, results count) stay absent and the
+ * banner simply omits those segments — nothing is inferred or fabricated.
  */
 export interface PatientSummary {
   /** Patient name in Latin and optional local script. */
   name: PersonName;
-  /** Display-ready age with its unit, for example `63 y`. */
-  age: string;
-  /** Display-ready administrative sex. */
-  sex: string;
+  /** Display-ready age with its unit, for example `63 y`; absent on the wire. */
+  age?: string | undefined;
+  /** Display-ready administrative sex; absent on the wire. */
+  sex?: string | undefined;
   /** Civil date of birth, formatted only at the point of display. */
-  dateOfBirth: string;
+  dateOfBirth?: string | undefined;
   /** Issuer-scoped medical record number. */
   mrn: string;
   /** Organization that issued the MRN. */
   mrnIssuer: string;
-  /** Locale used by the language chip. */
-  language: DocumentLanguage;
-  /** Active allergy with a reaction; absent means there is no chip to show. */
+  /** Locale used by the language chip; absent when the wire language is unsupported. */
+  language?: DocumentLanguage | undefined;
+  /** Active allergy chip; reaction/verification absent on the wire. */
   allergy?:
     | {
         display: string;
-        reaction: string;
-        verification: ChartVerification;
+        reaction?: string | undefined;
+        verification?: ChartVerification | undefined;
       }
     | undefined;
-  /** Count of outstanding results shown in the review chip. */
-  resultsToReview: number;
+  /** Count of outstanding results shown in the review chip; no wire source yet. */
+  resultsToReview?: number | undefined;
 }
 
 /** A synthetic laboratory observation with its source units and flag. */

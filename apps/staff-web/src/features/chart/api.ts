@@ -4,8 +4,10 @@ import { buildRequestDescriptor } from '../../api/client';
 import { send } from '../../api/transport';
 import type {
   CodedEntry,
+  DocumentLanguage,
   NoteRevision,
   NoteState,
+  PatientSummary,
   SoapContent,
   Vital,
   Chart,
@@ -86,9 +88,21 @@ export interface ChartViewResponse {
   nextCursor?: string | null;
 }
 
-/** The patient summary needed to show identity alongside the opaque id. */
+/**
+ * The patient projection the chart banner needs. The wire carries more than
+ * the routed page previously kept (MRN, date of birth, language); fields it
+ * does not carry stay absent from {@link PatientSummary} instead of inferred.
+ */
 export interface PatientViewResponse {
-  patient: { id: string; displayName: string };
+  patient: {
+    id: string;
+    displayName: string;
+    mrn: string;
+    mrnIssuer: string;
+    dob: string | null;
+    dobUnknownReason: string | null;
+    language: string;
+  };
   duplicates: readonly unknown[];
 }
 
@@ -385,6 +399,50 @@ export function toChart(
     revisions: [],
     documents: [],
   };
+}
+
+/**
+ * Build the banner summary from the wire patient and the mapped chart.
+ *
+ * <p>Only fields the wire actually carries are populated: date of birth when
+ * known, the language chip only for supported locales, and an allergy chip
+ * joining every allergy display (never silently picking the first). Age,
+ * sex, reaction, verification and results-to-review have no wire source and
+ * stay absent rather than inferred.</p>
+ */
+export function toPatientSummary(
+  patient: PatientViewResponse['patient'] | undefined,
+  chart: Chart,
+): PatientSummary {
+  const dob = patient?.dob ?? null;
+  const language = supportedLanguage(patient?.language);
+  const allergy = allergySummary(chart.allergies);
+  return {
+    name: chart.patientName,
+    ...(dob === null ? {} : { dateOfBirth: dob }),
+    mrn: patient?.mrn ?? '',
+    mrnIssuer: patient?.mrnIssuer ?? '',
+    ...(language === undefined ? {} : { language }),
+    ...(allergy === undefined ? {} : { allergy }),
+  };
+}
+
+/** Map a wire language to a supported chip locale, or omit the chip. */
+function supportedLanguage(value: string | undefined): DocumentLanguage | undefined {
+  if (value === 'en' || value === 'ar') {
+    return value;
+  }
+  return undefined;
+}
+
+/** Join every allergy display for the chip; never silently pick the first. */
+function allergySummary(
+  allergies: Chart['allergies'],
+): PatientSummary['allergy'] {
+  if (allergies.length === 0) {
+    return undefined;
+  }
+  return { display: allergies.map((entry) => entry.display).join(', ') };
 }
 
 /** Map each wire note state into the domain's draft or signed state. */
