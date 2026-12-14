@@ -1,0 +1,8 @@
+- [ ] APP-IMAGE-LOCAL-RUN-AUTH · Decide how the local all-in-one image run supplies authentication
+  - attempts: 0
+  - scope: scripts/aurevia/aurevia.sh, Dockerfile.app, README.md
+  - depends: 01415000
+  - details:
+    Follow-up recorded by task 01415000 (plan review, Required). `scripts/aurevia/aurevia.sh` `cmd_run` (lines 205-233) starts the published `Dockerfile.app` image with only `AUREVIA_PERSIST`, and the header example in `Dockerfile.app:4` (`docker run -p 3000:3000 -p 8080:8080 aurevia-app`) and `README.md` (`aurevia run`) show the same env-free start. Since FU-1777-01 removed the image's baked `synthetic-auth` profile, those starts hit the same fail-closed startup (`StaffWebLoginConfiguration.java:102`, blank `AUREVIA_OIDC_*`) that failed release run 49207980964: the API exits and the entrypoint stops the container. Task 01415000 fixes only the ephemeral loopback smoke in `release-app-image.yml`; it deliberately does not add the synthetic-auth opt-in to the local helper or docs.
+    A person must choose: (a) have `aurevia run` require/pass operator OIDC env (`AUREVIA_PROFILE` mapping in `infra/app/start.sh` means `SPRING_PROFILES_ACTIVE` alone is overwritten) and document it, (b) pass the test-only synthetic-auth opt-in only for the helper's loopback-bound disposable container, or (c) document that the image does not start without operator authentication configuration. Never bake the opt-in into the image: the same artifact is published as `:latest` (IAM-01).
+    Evidence source: source reads plus release run 49207980964 logs (tool); no simulated-user or human-participant feedback.
