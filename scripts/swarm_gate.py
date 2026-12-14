@@ -169,6 +169,7 @@ class GateContext:
     note_sha: str = ""
     revision_evidence: Mapping = None
     cross_repo_head: bool = False
+    task_scope_missing: tuple = ()
 
 
 def _check(name, ok, reason, when=True, na_reason="not applicable to this PR kind"):
@@ -346,6 +347,24 @@ def _field(task_text, name):
     return match.group(1).strip() if match else ""
 
 
+def _scope_paths(task_text):
+    """Return the scoped paths declared by the first task entry."""
+    raw = _field(task_text, "scope")
+    return [p for p in re.split(r"\s*,\s*", raw) if p and p != "-"]
+
+
+def _missing_scope_paths(task_text, root):
+    """Scoped paths of a done task that are absent from *root*.
+
+    Only done tasks are checked: an open or taken task is still being
+    delivered, so its files may legitimately be missing from the base tree.
+    """
+    mark = TASK_MARK.search(task_text) if task_text else None
+    if not (mark and mark.group(1) == "x"):
+        return ()
+    return tuple(p for p in _scope_paths(task_text) if not (Path(root) / p).exists())
+
+
 def validate_task_metadata(task_text, task_id, pr_number, evidence_text=""):
     """Check task existence, identifier, eligibility, evidence and PR reference.
 
@@ -389,6 +408,29 @@ def validate_task_metadata(task_text, task_id, pr_number, evidence_text=""):
         _check("task_evidence", base_ok or notes_ok, reason),
         _check("task_pr_reference", pr_ok, "task record names this PR or no PR"),
     ]
+
+
+def validate_task_scope_exists(task_text, missing_paths=()):
+    """Reject a done task whose scoped deliverables are absent from the tree.
+
+    A task marked done but missing a scoped file overstates completion; the
+    gate fails so the missing deliverable is noticed before the state is trusted.
+    Open and taken tasks are not checked because their files may still be in flight.
+    """
+    mark = TASK_MARK.search(task_text) if task_text else None
+    done = bool(mark and mark.group(1) == "x")
+    if not done:
+        return [_check("task_scope_exists", True,
+                       "task is not done; scoped deliverables not required yet", when=False)]
+    missing = tuple(missing_paths)
+    ok = not missing
+    reason = "every scoped path exists in the tree"
+    if missing:
+        shown = ", ".join(missing[:5])
+        reason = f"missing scoped paths: {shown}"
+        if len(missing) > 5:
+            reason += f" (+{len(missing) - 5} more)"
+    return [_check("task_scope_exists", ok, reason)]
 
 
 def validate_protected_files(files, kind):
@@ -495,10 +537,11 @@ def evaluate(ctx):
     if kind == WORKER:
         checks.extend(validate_task_metadata(ctx.task_text, task_id, ctx.pr_number,
                                              ctx.evidence_text))
+        checks.extend(validate_task_scope_exists(ctx.task_text, ctx.task_scope_missing))
     else:
         checks.extend(_check(n, True, "not a worker PR", when=False) for n in
                       ("task_exists", "task_identifier", "task_eligible", "task_evidence",
-                       "task_pr_reference"))
+                       "task_pr_reference", "task_scope_exists"))
     checks.extend(validate_protected_files(ctx.files, kind))
     checks.extend(validate_verification_evidence(
         ctx.evidence_text, kind, ctx.note_sha, ctx.revision_evidence, ctx.cross_repo_head))
@@ -658,9 +701,11 @@ def _collect_task_and_evidence(ctx, root, head_root=None):
     if not notes:
         notes = list((notes_root / "docs" / "pr" / "notes").glob(f"{task_id}-*.md"))
     newest = max(notes, key=_note_key) if notes else None
+    task_text = task_path.read_text() if task_path.is_file() else ""
     return GateContext(**{**ctx.__dict__,
-                          "task_text": task_path.read_text() if task_path.is_file() else "",
-                          "evidence_text": newest.read_text() if newest else ""})
+                          "task_text": task_text,
+                          "evidence_text": newest.read_text() if newest else "",
+                          "task_scope_missing": _missing_scope_paths(task_text, root)})
 
 
 def _collect_manifest(ctx, root):

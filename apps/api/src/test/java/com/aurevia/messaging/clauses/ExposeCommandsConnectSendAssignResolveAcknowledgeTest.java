@@ -196,8 +196,8 @@ class ExposeCommandsConnectSendAssignResolveAcknowledgeTest {
     void connectSendAssignResolveAcknowledgeAndWithdrawOrReplaceInstructionsAreExposedOverHttp() {
         // Connect: POST /api/v1/patient-unit-connections returns 201 and an active connection.
         String connection = connect();
-        JsonNode connectionView = tree(get("/api/v1/patient-unit-connections?patientId=" + PATIENT,
-                PATIENT_SUBJECT, ORG, null));
+        JsonNode connectionView = tree(post("/api/v1/patient-unit-connections/search",
+                "{\"patientId\":\"" + PATIENT + "\"}", PATIENT_SUBJECT, ORG, null));
         assertTrue(containsConnection(connectionView, connection),
                 "the created connection must be listed as active for the verified chart");
 

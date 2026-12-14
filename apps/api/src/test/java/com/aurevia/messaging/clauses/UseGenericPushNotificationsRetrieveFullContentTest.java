@@ -158,9 +158,10 @@ class UseGenericPushNotificationsRetrieveFullContentTest {
      */
     @Test
     void unauthenticatedContentRetrievalIsRejectedBeforeAnyRead() throws Exception {
-        mvc.perform(get("/api/v1/patient/appointments")
-                        .param("patientId", PATIENT)
-                        .header("X-Active-Organization", ORG))
+        mvc.perform(post("/api/v1/patient/appointments/search")
+                        .header("X-Active-Organization", ORG)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"" + PATIENT + "\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
         assertNull(TenantContext.current());
@@ -181,10 +182,11 @@ class UseGenericPushNotificationsRetrieveFullContentTest {
      */
     @Test
     void unlinkedSubjectIsDeniedFullContent() throws Exception {
-        mvc.perform(get("/api/v1/patient/appointments")
-                        .param("patientId", PATIENT)
+        mvc.perform(post("/api/v1/patient/appointments/search")
                         .header("X-Synthetic-Subject", "unlinked")
-                        .header("X-Active-Organization", ORG))
+                        .header("X-Active-Organization", ORG)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"" + PATIENT + "\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
 

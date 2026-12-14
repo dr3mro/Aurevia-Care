@@ -42,6 +42,7 @@
     "scripts/check-secrets.py": "project",
     "scripts/check-verdicts.py": "project",
     "scripts/check-wiring.py": "project",
+    "scripts/check-url-phi.py": "project",
     "scripts/check.sh": "project",
     "scripts/coverage-check.sh": "project",
     "scripts/docs.sh": "project",

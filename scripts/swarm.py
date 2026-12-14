@@ -41,6 +41,13 @@ MAX_PR_FILES = 50
 MAX_PR_LINES = int(os.environ.get("SWARM_MAX_PR_LINES") or 5000)
 # A task a swarm worker has taken this many times without finishing waits for a person.
 MAX_ATTEMPTS = 5
+# An interactive claim without evidence or a pull request is held this long
+# before reclaim returns it to the open pool. A missing or malformed stamp is
+# never treated as stale: a just-made manual claim must not be double-assigned.
+CLAIM_STALE_HOURS = float(os.environ.get("SWARM_CLAIM_STALE_HOURS") or 24)
+# Tasks with more unmet dependencies than this are reported to the owner lane
+# instead of being planned as workers (they cannot be dispatched meaningfully).
+MAX_UNMET_DEPENDS = 5
 BODY_LIMIT = 8000
 # Default monthly runner-minute cap for all swarm-related workflows. The guard
 # estimates usage from finished run durations and refuses a wave near the cap.
@@ -136,7 +143,7 @@ READ_ONLY_GIT_COMMANDS = frozenset(
     }
 )
 ENTRY = re.compile(r"^- \[([ x!-])\] (\S+) · (.*)$")
-FIELD = re.compile(r"^  - ([a-z]+):[ \t]*(.*)$")
+FIELD = re.compile(r"^  - ([a-z_]+):[ \t]*(.*)$")
 
 
 def details_state(line, in_details):
@@ -2431,6 +2438,9 @@ def parse_tasks(text):
             current["scope"] = [
                 d for d in re.split(r"\s*,\s*", current["scope"]) if d and d != "-"
             ]
+            current["held"] = [
+                d for d in re.split(r"\s*,\s*", current["held"]) if d and d != "-"
+            ]
             tasks.append(current)
 
     for line in text.splitlines():
@@ -2451,6 +2461,8 @@ def parse_tasks(text):
                 "evidence": "",
                 "attempts": "",
                 "priority": "",
+                "claimed_at": "",
+                "held": "",
             }
             body, in_details = [], False
         elif current is not None and line and not line.startswith(" "):
@@ -3050,12 +3062,15 @@ def attempts_of(task):
     return int(value) if str(value).isdigit() else 0
 
 
-def set_task_status(text, task_id, status, pr="", agent="", evidence=""):
-    """Change one entry's mark and its agent, pr and evidence fields. Other entries are untouched.
+def set_task_status(text, task_id, status, pr="", agent="", evidence="", changed_paths=(), now=None):
+    """Change one entry's mark and its agent, pr, evidence and hold fields.
 
     Incomplete, reopened and newly claimed work keeps its details and attempt
     history but drops stale completion evidence; that freshness signal is what
-    lets a later reclaim tell finished work from a still-held claim.
+    lets a later reclaim tell finished work from a still-held claim. A claim
+    records its UTC instant; an incomplete task records only the paths actually
+    changed by the attempt (falling back to its full scope when none are known),
+    so an unpushed file outside that set no longer blocks unrelated scope.
     """
     task = task_lookup(text).get(task_id)
     if task is None:
@@ -3079,7 +3094,7 @@ def set_task_status(text, task_id, status, pr="", agent="", evidence=""):
     while end > start + 1 and not lines[end - 1]:
         end -= 1
     drop = (
-        {"agent", "pr"}
+        {"agent", "pr", "claimed_at", "held"}
         # Claiming, reopening or pausing a task clears old completion evidence:
         # a later evidence write is the only freshness signal that the work was
         # actually finished while this claim was held. Without it, reclaim could
@@ -3101,6 +3116,8 @@ def set_task_status(text, task_id, status, pr="", agent="", evidence=""):
             # Indented continuations and blank lines belong to the removed field.
             continue
         kept.append(line)
+    instant = now or datetime.datetime.now(datetime.timezone.utc)
+    held = ", ".join(changed_paths or task["scope"]) if status == "incomplete" else ""
     fresh = [
         f"  - {k}: {v}"
         for k, v in (
@@ -3108,6 +3125,8 @@ def set_task_status(text, task_id, status, pr="", agent="", evidence=""):
             ("pr", pr if status == "done" else ""),
             ("evidence", evidence if status != "incomplete" else ""),
             ("attempts", tries + 1 if status == "taken" else 0),
+            ("claimed_at", instant.strftime("%Y-%m-%dT%H:%M:%SZ") if status == "taken" else ""),
+            ("held", held),
         )
         if v
     ]
@@ -3130,37 +3149,74 @@ def worker_task_id(name):
     return (match.group("id") or "") if match else ""
 
 
-def reclaim(text, prs, live=()):
+def claim_is_stale(task, now, stale_after):
+    """True only for a parseable claim instant at least stale_after old.
+
+    Missing, malformed and future stamps stay held. A person who just claimed a
+    task manually must never have it released by the next planner pass.
+    """
+    stamp = task.get("claimed_at") or ""
+    if not stamp:
+        return False
+    try:
+        claimed = datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if claimed.tzinfo is None:
+        claimed = claimed.replace(tzinfo=datetime.timezone.utc)
+    return now - claimed >= stale_after
+
+
+def reclaim(text, prs, live=(), now=None, stale_after=None, reclaimed=None):
     """Release swarm claims that no pull request backs.
 
-    A claim with only a merged pull request was merged by a person, so it is done;
-    one with no pull request, or only closed ones, goes back to open. A claim whose
-    worker is still running (`live`: task ids) has no pull request yet and must
-    stay: waves overlap, and releasing it started a second worker on the same task.
-    Incomplete entries are held work, not stale claims, and remain untouched.
-    An interactive ``orca`` claim is released only on fresh evidence written
-    after the claim or a matched merged pull request; claiming clears old
-    evidence so an active task cannot be released by a stale artifact."""
+    Any tracked task (including closed milestone issues) keeps its claim only
+    while an open, non-needs-human pull request exists for it. A merged PR
+    marks the task done. After a stale reclaim an in-flight worker can still
+    claim the task and publish a PR: that PR is the durable record, and the
+    next planner pass will mark the task done instead of releasing it again.
+    The live worker set (running GitHub Actions jobs) is an extra guard: a
+    running job that has not opened its PR yet is not released either.
+
+    Claimed tasks must be reclaimed before planning so one run does not open
+    duplicate pull requests for the same task. A swarm agent's claim is released
+    when it has no completed evidence and no open PR. An interactive `orca`
+    claim is also released when a merged PR already proves the work landed, but
+    an active orca claim with no PR and no completion evidence is preserved.
+    Completion evidence is the `evidence:` field, not `details:` alone: the
+    hand-off path may append notes to details after claiming, so details are not
+    evidence so an active task cannot be released by a stale artifact. An
+    interactive claim older than SWARM_CLAIM_STALE_HOURS (24 by default) with no
+    evidence and no pull request is released too, so abandoned claims cannot
+    reserve a scope forever; a missing claim timestamp is never stale. Released
+    stale orca ids are appended to *reclaimed* when provided."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    stale_after = (
+        datetime.timedelta(hours=CLAIM_STALE_HOURS) if stale_after is None else stale_after
+    )
     lookup = task_lookup(text)
 
     def canonical_id(task_id):
         task = lookup.get(task_id)
         return task["id"] if task else task_id
 
-    live_ids = {canonical_id(task_id) for task_id in live}
+    live_ids = {canonical_id(item) for item in (live or []) if canonical_id(item)}
     for task in parse_tasks(text):
         if task["status"] != "taken":
             continue
-        # `opencode-` claims come from the older dispatch system. Interactive
-        # `orca` claims have no live-worker marker, so they are released only on
-        # positive proof of completion: fresh evidence written after the claim
-        # or a matched merged pull request. Unknown agent prefixes stay held.
-        agent = task["agent"]
-        if not (agent.startswith(("swarm", "opencode")) or agent == "orca"):
+        agent = (task["agent"] or "").strip()
+        agent_l = agent.lower()
+        if not (agent_l.startswith(("swarm", "opencode")) or agent_l == "orca"):
             continue
         mine = [p for p in prs if canonical_id(pr_task_id(p)) == task["id"]]
         merged = next((p for p in mine if p["state"] == "MERGED"), None)
-        if agent == "orca" and not (task["evidence"] or merged):
+        stale = (
+            agent_l == "orca"
+            and not task["evidence"]
+            and not merged
+            and claim_is_stale(task, now, stale_after)
+        )
+        if agent_l == "orca" and not (task["evidence"] or merged or stale):
             continue
         if task["id"] in live_ids:
             continue
@@ -3170,12 +3226,34 @@ def reclaim(text, prs, live=()):
             p["state"] == "OPEN" and "needs-human" not in label_names(p) for p in mine
         ):
             continue
-        text = (
-            set_task_status(text, task["id"], "done", pr=f"#{merged['number']}")
-            if merged
-            else set_task_status(text, task["id"], "todo")
-        )
+        if merged:
+            text = set_task_status(text, task["id"], "done", pr=f"#{merged['number']}")
+        else:
+            text = set_task_status(text, task["id"], "todo")
+            if reclaimed is not None and stale:
+                reclaimed.append(task["id"])
     return text
+
+
+def owner_lane_tasks(text):
+    """Open, scoped tasks with more unmet dependencies than the fan-out cap.
+
+    Returned as ``{"id", "unmet"}`` in file order, ids and counts only: the
+    planner emits them as a step output so a person can sequence the
+    prerequisites, while workers are never dispatched onto them. Done tasks
+    are the marked ones plus archived ids, mirroring the planner's own set.
+    """
+    by_id = task_lookup(text)
+    done = {name for name, task in by_id.items() if task["status"] == "done"}
+    done |= archived_done_ids() - set(by_id)
+    lane = []
+    for task in parse_tasks(text):
+        if task["status"] != "todo" or not task["scope"]:
+            continue
+        unmet = set(task["depends"]) - done
+        if len(unmet) > MAX_UNMET_DEPENDS:
+            lane.append({"id": task["id"], "unmet": len(unmet)})
+    return lane
 
 
 def release_claim(task_id, reason):
@@ -3504,8 +3582,10 @@ def plan_workers(
     }
     if repair and by_id.get(repair["id"], {}).get("status") == "incomplete":
         repair = None
+    # An incomplete task blocks only the paths its attempt actually changed
+    # when they are recorded; a legacy entry without them keeps its full scope.
     incomplete_busy = [
-        t["scope"]
+        t["held"] or t["scope"]
         for t in tasks
         if t["status"] == "incomplete"
     ]
@@ -3553,7 +3633,7 @@ def plan_workers(
                     "scope": archived_scope,
                     "details": "",
                     "requirements": "",
-                    "reserved": "",
+                    "held": "",
                 }
         if task is None and tid.startswith(REPAIR_PREFIXES):
             task = {
@@ -3562,7 +3642,7 @@ def plan_workers(
                 "scope": [],
                 "details": "",
                 "requirements": "",
-                "reserved": "",
+                "held": "",
             }
         if red and not main_repair_id(
             tid if task is None else task["id"], pr.get("title", "")
@@ -3618,7 +3698,14 @@ def plan_workers(
             or (not force and attempts_of(task) >= MAX_ATTEMPTS and not wanted)
         ):
             continue
-        if not force and not set(task["depends"]) <= done:
+        unmet = set(task["depends"]) - done
+        # A task with more unmet dependencies than the fan-out cap cannot be
+        # dispatched meaningfully, even under force or focus: it is reported to
+        # the owner lane by owner_lane_tasks instead of starting a worker that
+        # would stall on a prerequisite it cannot satisfy.
+        if len(unmet) > MAX_UNMET_DEPENDS:
+            continue
+        if not force and unmet:
             continue
         blocked = incomplete_busy if force else busy
         if red and main_repair_id(task["id"], task["task"]):
@@ -7687,7 +7774,11 @@ def main(argv=None):
             emit("count", 0)
             emit("reason", "wave_waiting")
             return 0
-        text = reclaim(todo_read(a.file), everything, live)
+        reclaimed = []
+        text = reclaim(todo_read(a.file), everything, live, None, None, reclaimed)
+        if reclaimed:
+            print("planner: reclaimed stale claims: " + ",".join(reclaimed))
+        emit("reclaimed", json.dumps(reclaimed, separators=(",", ":")))
         busy = len(live)
         override = a.ignore_red_main or scheduling_override()
         room = scheduler_room(a.capacity, busy, override, waves)
@@ -7828,6 +7919,16 @@ def main(argv=None):
         emit("count", len(include))
         if skip_reason:
             emit("reason", skip_reason)
+        # Tasks the planner cannot dispatch because too many prerequisites are
+        # still open: ids and counts only, for a person to sequence them.
+        lane = owner_lane_tasks(text)
+        emit("owner_lane", json.dumps(lane, separators=(",", ":")))
+        print(
+            "planner: owner lane ("
+            + str(len(lane))
+            + "): "
+            + (",".join(item["id"] for item in lane) or "none")
+        )
     elif a.cmd == "pr-flow":
         try:
             for pr, what in pr_flow(dispatch_wave=not a.no_wave):

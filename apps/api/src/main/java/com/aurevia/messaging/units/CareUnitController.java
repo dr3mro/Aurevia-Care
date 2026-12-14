@@ -8,7 +8,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.aurevia.messaging.units.MessagingContract.ConnectRequest;
@@ -64,12 +63,19 @@ public class CareUnitController {
     /**
      * List the connections of one verified chart.
      *
-     * @param patientId verified patient chart identifier
+     * <p>The patient identifier travels in the POST body, never the URL:
+     * query strings are retained by proxies and browser history (WEB-02).</p>
+     *
+     * @param request search command carrying the verified patient identifier
      * @return the chart's connections
      */
-    @GetMapping("/patient-unit-connections")
-    public ConnectionList connections(@RequestParam String patientId) {
-        return service.listConnections(patientId);
+    @PostMapping("/patient-unit-connections/search")
+    public ConnectionList searchConnections(@RequestBody PatientConnectionsRequest request) {
+        return service.listConnections(request.patientId());
+    }
+
+    /** Search command whose patient identifier stays out of the request URL. */
+    public record PatientConnectionsRequest(String patientId) {
     }
 
     /**

@@ -19,6 +19,7 @@ python3 -I scripts/check-docs.py
 python3 -I scripts/check-secrets.py
 python3 -I scripts/check-names.py
 python3 -I scripts/check-wiring.py
+python3 -I scripts/check-url-phi.py
 python3 -I scripts/check-constraints.py
 python3 -I scripts/check-migrations.py --require-baseline
 # The fast merge gate needs the same tracker preflight as check.sh: a single

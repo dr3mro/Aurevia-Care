@@ -69,10 +69,10 @@ const inboxPayload = {
 };
 
 /** Build a transport whose GET is controlled by the test and whose writes are inert. */
-function fakeTransport(get: () => Promise<unknown>): Transport {
+function fakeTransport(reply: () => Promise<unknown>): Transport {
   return {
-    get: jest.fn(get) as Transport['get'],
-    post: jest.fn(async () => undefined) as Transport['post'],
+    get: jest.fn(reply) as Transport['get'],
+    post: jest.fn(reply) as Transport['post'],
     put: jest.fn(async () => undefined) as Transport['put'],
   };
 }
@@ -415,9 +415,10 @@ describe('patient endpoint selection', () => {
     await render(
       <AppointmentListPage {...baseProps} transport={transport} onSessionExpired={() => undefined} />,
     );
-    expect(transport.get).toBeDefined();
-    expect(transport.get).toHaveBeenCalledWith(
-      '/api/v1/patient/appointments?patientId=synthetic-patient',
+    expect(transport.post).toBeDefined();
+    expect(transport.post).toHaveBeenCalledWith(
+      '/api/v1/patient/appointments/search',
+      { patientId: 'synthetic-patient' },
     );
   });
 

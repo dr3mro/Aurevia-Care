@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -16,6 +16,7 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -63,7 +64,9 @@ class InvoiceListControllerTest {
 
     @Test
     void withoutLoginReturns401() throws Exception {
-        mvc.perform(get("/api/v1/finance/invoices").header("X-Active-Organization", ORG))
+        mvc.perform(post("/api/v1/finance/invoices/search")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}")
+                        .header("X-Active-Organization", ORG))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
     }
@@ -72,7 +75,8 @@ class InvoiceListControllerTest {
     void forbiddenRoleReturns403() throws Exception {
         when(service.list(isNull(), isNull(), isNull(), isNull()))
                 .thenThrow(new ApiException(403, "FORBIDDEN", "missing finance permission"));
-        mvc.perform(get("/api/v1/finance/invoices")
+        mvc.perform(post("/api/v1/finance/invoices/search")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}")
                         .header("X-Synthetic-Subject", "reception-a")
                         .header("X-Active-Organization", ORG))
                 .andExpect(status().isForbidden())
@@ -83,7 +87,8 @@ class InvoiceListControllerTest {
     void badLimitReturns422() throws Exception {
         when(service.list(isNull(), eq("999"), isNull(), isNull()))
                 .thenThrow(new ApiException(422, "INVALID_LIMIT", "limit must be 1-200"));
-        mvc.perform(get("/api/v1/finance/invoices").param("limit", "999")
+        mvc.perform(post("/api/v1/finance/invoices/search")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"limit\":\"999\"}")
                         .header("X-Synthetic-Subject", "finance-a")
                         .header("X-Active-Organization", ORG))
                 .andExpect(status().isUnprocessableEntity())
@@ -94,7 +99,8 @@ class InvoiceListControllerTest {
     void validRequestReturnsPage() throws Exception {
         when(service.list(isNull(), isNull(), isNull(), isNull())).thenReturn(
                 new InvoicePage(List.of(view()), CREATED_A + ":" + ID_A));
-        mvc.perform(get("/api/v1/finance/invoices")
+        mvc.perform(post("/api/v1/finance/invoices/search")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}")
                         .header("X-Synthetic-Subject", "finance-a")
                         .header("X-Active-Organization", ORG))
                 .andExpect(status().isOk())
@@ -106,11 +112,11 @@ class InvoiceListControllerTest {
     @Test
     void cursorLimitStatusAndPatientIdArePassedThrough() throws Exception {
         when(service.list(any(), any(), any(), any())).thenReturn(new InvoicePage(List.of(), null));
-        mvc.perform(get("/api/v1/finance/invoices")
-                        .param("cursor", CREATED_A + ":" + ID_A)
-                        .param("limit", "25")
-                        .param("status", "issued")
-                        .param("patientId", PATIENT)
+        mvc.perform(post("/api/v1/finance/invoices/search")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cursor\":\"" + CREATED_A + ":" + ID_A + "\","
+                                + "\"limit\":\"25\",\"status\":\"issued\","
+                                + "\"patientId\":\"" + PATIENT + "\"}")
                         .header("X-Synthetic-Subject", "finance-a")
                         .header("X-Active-Organization", ORG))
                 .andExpect(status().isOk());

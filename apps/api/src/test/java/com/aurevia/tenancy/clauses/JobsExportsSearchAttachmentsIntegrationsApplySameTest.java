@@ -457,8 +457,8 @@ class JobsExportsSearchAttachmentsIntegrationsApplySameTest {
                 StandardCharsets.UTF_8).contains("MANIFEST-B"));
 
         // SEARCH: each tenant finds its own patient with the shared MRN label.
-        ResponseEntity<String> searchA = get("/api/v1/patients?name=shared", "reception-a", ORG_A);
-        ResponseEntity<String> searchB = get("/api/v1/patients?name=shared", "reception-b", ORG_B);
+        ResponseEntity<String> searchA = post("/api/v1/patients/search", "{\"name\":\"shared\"}", "reception-a", ORG_A);
+        ResponseEntity<String> searchB = post("/api/v1/patients/search", "{\"name\":\"shared\"}", "reception-b", ORG_B);
         assertEquals(HttpStatus.OK, searchA.getStatusCode());
         assertEquals(HttpStatus.OK, searchB.getStatusCode());
         assertTrue(searchA.getBody().contains(PATIENT_A));
@@ -515,7 +515,7 @@ class JobsExportsSearchAttachmentsIntegrationsApplySameTest {
                 new ObjectKey(ORG_A, "peer-export-object", 1), checksumB).isEmpty());
 
         // SEARCH: the peer's patient is absent from the list and a direct read is 404.
-        ResponseEntity<String> searchB = get("/api/v1/patients?name=shared", "reception-b", ORG_B);
+        ResponseEntity<String> searchB = post("/api/v1/patients/search", "{\"name\":\"shared\"}", "reception-b", ORG_B);
         assertFalse(searchB.getBody().contains(PATIENT_A));
         assertFalse(searchB.getBody().contains("Shared Alpha"));
         assertEquals(HttpStatus.NOT_FOUND,
@@ -538,7 +538,7 @@ class JobsExportsSearchAttachmentsIntegrationsApplySameTest {
 
         // A valid subject asserting the other tenant's organization has no membership.
         assertEquals(HttpStatus.FORBIDDEN,
-                get("/api/v1/patients?name=shared", "reception-a", ORG_B).getStatusCode());
+                post("/api/v1/patients/search", "{\"name\":\"shared\"}", "reception-a", ORG_B).getStatusCode());
         assertEquals(HttpStatus.FORBIDDEN, get("/api/v1/orders", "clinician-a", ORG_B).getStatusCode());
         assertEquals(HttpStatus.FORBIDDEN,
                 get("/api/v1/documents/associations/" + fileA, "clinician-a", ORG_B).getStatusCode());
@@ -556,7 +556,7 @@ class JobsExportsSearchAttachmentsIntegrationsApplySameTest {
         assertEquals(HttpStatus.UNAUTHORIZED,
                 post("/api/v1/tenant/exports", "{}", null, ORG_A).getStatusCode());
         assertEquals(HttpStatus.UNAUTHORIZED,
-                get("/api/v1/patients?name=shared", null, ORG_A).getStatusCode());
+                post("/api/v1/patients/search", "{\"name\":\"shared\"}", null, ORG_A).getStatusCode());
         assertEquals(HttpStatus.UNAUTHORIZED,
                 get("/api/v1/documents/associations/" + UNKNOWN, null, ORG_A).getStatusCode());
         assertEquals(HttpStatus.UNAUTHORIZED,
@@ -569,7 +569,7 @@ class JobsExportsSearchAttachmentsIntegrationsApplySameTest {
                 get("/api/v1/tenant/exports/" + UNKNOWN, "admin-a", null).getStatusCode().value());
         assertEquals(422, post("/api/v1/tenant/exports", "{}", "admin-a", null).getStatusCode().value());
         assertEquals(422,
-                get("/api/v1/patients?name=shared", "reception-a", null).getStatusCode().value());
+                post("/api/v1/patients/search", "{\"name\":\"shared\"}", "reception-a", null).getStatusCode().value());
         assertEquals(422,
                 get("/api/v1/documents/associations/" + UNKNOWN, "clinician-a", null).getStatusCode().value());
         assertEquals(422, get("/api/v1/patient/files/" + UNKNOWN + "/download",

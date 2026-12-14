@@ -157,6 +157,36 @@ class CheckTests(unittest.TestCase):
         without_base_evidence = run(task_text="- [!] TASK-01 · incomplete work\n", evidence_text=EVIDENCE)
         self.assertEqual(without_base_evidence.check("task_evidence").state, gate.FAILED)
 
+    def test_done_task_with_missing_scope_fails(self):
+        result = run(task_text="- [x] TASK-01 · work it\n  - scope: no/such/file.py\n  - evidence: tool evidence\n  - pr: #42\n",
+                     task_scope_missing=("no/such/file.py",))
+        self.assertEqual(result.check("task_scope_exists").state, gate.FAILED)
+        self.assertIn("missing scoped paths", result.check("task_scope_exists").reason)
+
+    def test_done_task_with_existing_scope_passes(self):
+        result = run(task_text="- [x] TASK-01 · work it\n  - scope: src/main.py\n  - evidence: tool evidence\n  - pr: #42\n",
+                     task_scope_missing=())
+        self.assertEqual(result.check("task_scope_exists").state, gate.PASSED)
+
+    def test_open_task_scope_existence_not_applicable(self):
+        result = run()
+        self.assertEqual(result.check("task_scope_exists").state, gate.NOT_APPLICABLE)
+
+    def test_missing_scope_paths_helper_only_checks_done_tasks(self):
+        self.assertEqual(gate._missing_scope_paths("- [-] TASK-01 · work\n  - scope: a.py\n", "."), ())
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "a.py").write_text("x")
+            self.assertEqual(gate._missing_scope_paths("- [x] TASK-01 · work\n  - scope: a.py, b.py\n", root), ("b.py",))
+
+    def test_scope_exists_reports_more_than_five_missing_paths(self):
+        missing = tuple(f"f{i}.py" for i in range(6))
+        result = run(task_text="- [x] TASK-01 · work it\n  - scope: " + ", ".join(missing) + "\n  - evidence: tool evidence\n  - pr: #42\n",
+                     task_scope_missing=missing)
+        check = result.check("task_scope_exists")
+        self.assertEqual(check.state, gate.FAILED)
+        self.assertIn("(+1 more)", check.reason)
+
     def test_done_task_and_missing_evidence_field_fail(self):
         # Behavior changed on purpose: a taken task may now use valid head notes.
         # A done task and an invalid base evidence value still fail closed.

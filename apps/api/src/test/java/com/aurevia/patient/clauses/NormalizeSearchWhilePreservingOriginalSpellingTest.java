@@ -136,12 +136,9 @@ class NormalizeSearchWhilePreservingOriginalSpellingTest {
     }
 
     private ResponseEntity<String> search(String name, String subject, String organization) {
-        RestClient.RequestHeadersSpec<?> spec = rest.method(HttpMethod.GET)
-                .uri(uriBuilder -> uriBuilder.path("/api/v1/patients").queryParam("name", name).build())
-                .headers(httpHeaders -> httpHeaders.addAll(headers(subject, organization)));
-        return spec.retrieve()
-                .onStatus(status -> true, (req, response) -> { })
-                .toEntity(String.class);
+        // The name travels in the POST body, never the URL (WEB-02, ARC-06).
+        return request(HttpMethod.POST, "/api/v1/patients/search",
+                "{\"name\":\"" + name + "\"}", subject, organization);
     }
 
     private ResponseEntity<String> register(String displayName, String mrn, String subject,

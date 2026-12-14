@@ -160,19 +160,6 @@ class InvoiceListIntegrationTest {
 
     private ResponseEntity<String> list(String cursor, String limit, String status, String patientId,
                                         String subject, String organization) {
-        List<String> query = new ArrayList<>();
-        if (cursor != null) {
-            query.add("cursor=" + cursor);
-        }
-        if (limit != null) {
-            query.add("limit=" + limit);
-        }
-        if (status != null) {
-            query.add("status=" + status);
-        }
-        if (patientId != null) {
-            query.add("patientId=" + patientId);
-        }
         HttpHeaders headers = new HttpHeaders();
         if (subject != null) {
             headers.set("X-Synthetic-Subject", subject);
@@ -181,9 +168,37 @@ class InvoiceListIntegrationTest {
             headers.set("X-Active-Organization", organization);
         }
         headers.setContentType(MediaType.APPLICATION_JSON);
-        return rest.method(HttpMethod.GET)
-                .uri("/api/v1/finance/invoices" + (query.isEmpty() ? "" : "?" + String.join("&", query)))
+        StringBuilder body = new StringBuilder("{");
+        boolean first = true;
+        if (cursor != null) {
+            body.append("\"cursor\":\"").append(cursor).append("\"");
+            first = false;
+        }
+        if (limit != null) {
+            if (!first) {
+                body.append(',');
+            }
+            body.append("\"limit\":").append(limit);
+            first = false;
+        }
+        if (status != null) {
+            if (!first) {
+                body.append(',');
+            }
+            body.append("\"status\":\"").append(status).append("\"");
+            first = false;
+        }
+        if (patientId != null) {
+            if (!first) {
+                body.append(',');
+            }
+            body.append("\"patientId\":\"").append(patientId).append("\"");
+        }
+        body.append('}');
+        return rest.method(HttpMethod.POST)
+                .uri("/api/v1/finance/invoices/search")
                 .headers(httpHeaders -> httpHeaders.addAll(headers))
+                .body(body.toString())
                 .retrieve()
                 .onStatus(statusCode -> true, (req, response) -> { })
                 .toEntity(String.class);

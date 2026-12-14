@@ -117,7 +117,7 @@ export async function installSyntheticReceptionApi(
     },
   ]);
 
-  await page.route('**/api/v1/patients*', async (route) => {
+  await page.route(/\/api\/v1\/patients(?:\/.*)?$/, async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const method = request.method();
@@ -125,6 +125,21 @@ export async function installSyntheticReceptionApi(
 
     if (method === 'GET' && path === '/api/v1/patients') {
       await json(route, api.patients);
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/v1/patients/search') {
+      const body = request.postDataJSON() as Record<string, unknown>;
+      const wanted = text(body, 'name', '').trim().toLowerCase();
+      await json(
+        route,
+        api.patients.filter(
+          (patient) =>
+            wanted === '' ||
+            patient.normalizedName.includes(wanted) ||
+            patient.displayName.toLowerCase().includes(wanted),
+        ),
+      );
       return;
     }
 

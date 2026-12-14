@@ -101,7 +101,21 @@ jest.mock('./providers', () => {
           confirmedAt: null,
         }];
       }),
-      post: jest.fn(async () => undefined),
+      post: jest.fn(async (path: string) =>
+        path.endsWith('/patient/appointments/search')
+          ? [{
+              id: 'apt-1',
+              version: 1,
+              patientId: 'synthetic-patient',
+              facilityCode: 'synthetic-facility',
+              facilityTimeZone: 'Asia/Riyadh',
+              startsAt: '2026-11-21T10:00:00Z',
+              status: 'booked',
+              confirmationEnabled: true,
+              confirmedAt: null,
+            }]
+          : undefined,
+      ),
       put: jest.fn(async () => undefined),
     })),
   };
@@ -261,10 +275,10 @@ describe('session expiry', () => {
   it('clears the stored token and navigates to the signed-out screen on 401', async () => {
     jest.mocked(clearToken).mockClear();
     const expiredTransport: Transport = {
-      get: jest.fn(async () => {
+      get: jest.fn(async () => []) as Transport['get'],
+      post: jest.fn(async () => {
         throw new TransportError('unauthenticated', {});
-      }) as Transport['get'],
-      post: jest.fn(async () => undefined) as Transport['post'],
+      }) as Transport['post'],
       put: jest.fn(async () => undefined) as Transport['put'],
     };
     const view = await render(<RootNavigator locale="en" transport={expiredTransport} />);
@@ -277,10 +291,10 @@ describe('session expiry', () => {
   it('still signs out when clearing the stored credential fails', async () => {
     jest.mocked(clearToken).mockRejectedValueOnce(new Error('keychain unavailable'));
     const expiredTransport: Transport = {
-      get: jest.fn(async () => {
+      get: jest.fn(async () => []) as Transport['get'],
+      post: jest.fn(async () => {
         throw new TransportError('unauthenticated', {});
-      }) as Transport['get'],
-      post: jest.fn(async () => undefined) as Transport['post'],
+      }) as Transport['post'],
       put: jest.fn(async () => undefined) as Transport['put'],
     };
     const view = await render(<RootNavigator locale="en" transport={expiredTransport} />);
@@ -292,10 +306,10 @@ describe('session expiry', () => {
     jest.mocked(clearToken).mockClear();
     const onSessionExpired = jest.fn();
     const expiredTransport: Transport = {
-      get: jest.fn(async () => {
+      get: jest.fn(async () => []) as Transport['get'],
+      post: jest.fn(async () => {
         throw new TransportError('unauthenticated', {});
-      }) as Transport['get'],
-      post: jest.fn(async () => undefined) as Transport['post'],
+      }) as Transport['post'],
       put: jest.fn(async () => undefined) as Transport['put'],
     };
     await render(
@@ -306,25 +320,26 @@ describe('session expiry', () => {
 
   it('returns to the tabs when the patient chooses to sign in again', async () => {
     let calls = 0;
+    const appointmentRow = {
+      id: 'apt-1',
+      version: 1,
+      patientId: 'synthetic-patient',
+      facilityCode: 'synthetic-facility',
+      facilityTimeZone: 'Asia/Riyadh',
+      startsAt: '2026-11-21T10:00:00Z',
+      status: 'booked',
+      confirmationEnabled: true,
+      confirmedAt: null,
+    };
     const recoveringTransport: Transport = {
-      get: jest.fn(async () => {
+      get: jest.fn(async () => []) as Transport['get'],
+      post: jest.fn(async () => {
         calls += 1;
         if (calls === 1) {
           throw new TransportError('unauthenticated', {});
         }
-        return [{
-          id: 'apt-1',
-          version: 1,
-          patientId: 'synthetic-patient',
-          facilityCode: 'synthetic-facility',
-          facilityTimeZone: 'Asia/Riyadh',
-          startsAt: '2026-11-21T10:00:00Z',
-          status: 'booked',
-          confirmationEnabled: true,
-          confirmedAt: null,
-        }];
-      }) as Transport['get'],
-      post: jest.fn(async () => undefined) as Transport['post'],
+        return [appointmentRow];
+      }) as Transport['post'],
       put: jest.fn(async () => undefined) as Transport['put'],
     };
     const view = await render(<RootNavigator locale="en" transport={recoveringTransport} />);
@@ -354,7 +369,7 @@ describe('installed device revocation', () => {
     const remove = jest.fn(async () => undefined) as unknown as jest.Mock;
     return {
       remove,
-      client: { delete: remove as unknown as DeviceWriteClient['delete'] } satisfies DeviceWriteClient,
+      client: { post: remove as unknown as DeviceWriteClient['post'] } satisfies DeviceWriteClient,
     };
   }
 
@@ -402,7 +417,8 @@ describe('installed device revocation', () => {
 
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
     expect(remove).toHaveBeenCalledWith(
-      '/api/v1/patient/appointments/devices/dev-1?patientId=synthetic-patient',
+      '/api/v1/patient/appointments/devices/dev-1/revoke',
+      { patientId: 'synthetic-patient' },
     );
     await waitFor(() => expect(view.queryByTestId('revoke-dev-1')).toBeNull());
   });

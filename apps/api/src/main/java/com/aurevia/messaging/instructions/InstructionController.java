@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.aurevia.api.IfMatch;
@@ -112,11 +111,18 @@ public class InstructionController {
     /**
      * List current instructions visible to a patient.
      *
-     * @param patientId verified patient identifier
+     * <p>The patient identifier travels in the POST body, never the URL:
+     * query strings are retained by proxies and browser history (WEB-02).</p>
+     *
+     * @param request search command carrying the verified patient identifier
      * @return current revisions
      */
-    @GetMapping
-    public List<Revision> listForPatient(@RequestParam String patientId) {
-        return service.listForPatient(patientId);
+    @PostMapping("/search")
+    public List<Revision> searchForPatient(@RequestBody PatientInstructionSearchRequest request) {
+        return service.listForPatient(request.patientId());
+    }
+
+    /** Search command whose patient identifier stays out of the request URL. */
+    public record PatientInstructionSearchRequest(String patientId) {
     }
 }

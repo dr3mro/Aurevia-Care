@@ -6,13 +6,10 @@ import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.aurevia.api.ApiException;
@@ -66,9 +63,9 @@ public class PatientAppointmentController {
      * @return appointment projections with facility time zone and status
      * @throws com.aurevia.api.ApiException when the delegated command is refused
      */
-    @GetMapping
-    public List<PatientAppointment> list(@RequestParam String patientId) {
-        return service.listAppointments(subject(), patientId, now());
+    @PostMapping("/search")
+    public List<PatientAppointment> search(@RequestBody AppointmentSearchRequest request) {
+        return service.listAppointments(subject(), request.patientId(), now());
     }
 
     /**
@@ -124,10 +121,10 @@ public class PatientAppointmentController {
      * @return HTTP 204 when the command completes
      * @throws com.aurevia.api.ApiException when the delegated command is refused
      */
-    @DeleteMapping("/devices/{tokenId}")
+    @PostMapping("/devices/{tokenId}/revoke")
     public ResponseEntity<Void> revoke(@PathVariable String tokenId,
-                                       @RequestParam String patientId) {
-        service.revokeDevice(subject(), patientId, tokenId, now());
+                                       @RequestBody RevokeDeviceRequest request) {
+        service.revokeDevice(subject(), request.patientId(), tokenId, now());
         return ResponseEntity.noContent().build();
     }
 
@@ -142,9 +139,8 @@ public class PatientAppointmentController {
      */
     @PostMapping("/devices/{tokenId}/invalid")
     public ResponseEntity<Void> invalidToken(@PathVariable String tokenId,
-                                             @RequestParam String patientId,
-                                             @RequestParam String reason) {
-        service.recordInvalidToken(subject(), patientId, tokenId, reason, now());
+                                             @RequestBody InvalidTokenRequest request) {
+        service.recordInvalidToken(subject(), request.patientId(), tokenId, request.reason(), now());
         return ResponseEntity.noContent().build();
     }
 
@@ -199,5 +195,17 @@ public class PatientAppointmentController {
      * @return the device registration request
      */
     public record DeviceRequest(String patientId, String tokenId, String token) {
+    }
+
+    /** Search command whose patient identifier stays out of the request URL. */
+    public record AppointmentSearchRequest(String patientId) {
+    }
+
+    /** Revoke command whose patient identifier stays out of the request URL. */
+    public record RevokeDeviceRequest(String patientId) {
+    }
+
+    /** Invalid-token disposition whose fields stay out of the request URL. */
+    public record InvalidTokenRequest(String patientId, String reason) {
     }
 }

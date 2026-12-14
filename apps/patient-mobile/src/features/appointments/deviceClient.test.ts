@@ -1,7 +1,7 @@
 /**
  * Device revocation command tests (PAT-01, PRD-03).
  *
- * Every branch of the scoped write client and of the authenticated DELETE
+ * Every branch of the scoped write client and of the authenticated POST
  * adapter is exercised with synthetic data. No token, response body or patient
  * detail is used as an assertion value beyond the opaque identifiers that the
  * contract itself carries.
@@ -43,16 +43,16 @@ function reply(status: number, body: unknown = {}): HttpResponse {
   };
 }
 
-/** Build a write client whose single DELETE is fully controlled by the test. */
-function writeClient(remove: () => Promise<unknown>): DeviceWriteClient {
-  return { delete: jest.fn(remove) as DeviceWriteClient['delete'] };
+/** Build a write client whose single POST is fully controlled by the test. */
+function writeClient(send: () => Promise<unknown>): DeviceWriteClient {
+  return { post: jest.fn(send) as DeviceWriteClient['post'] };
 }
 
-/** Read the single path passed to a fake write client. */
-function deletedPath(client: DeviceWriteClient): string {
-  const remove = client.delete as jest.Mock<(path: string) => Promise<unknown>>;
-  expect(remove).toHaveBeenCalledTimes(1);
-  return remove.mock.calls[0]![0]!;
+/** Read the single path and body passed to a fake write client. */
+function posted(client: DeviceWriteClient): { path: string; body: Record<string, string> } {
+  const send = client.post as jest.Mock<(path: string, body: Record<string, string>) => Promise<unknown>>;
+  expect(send).toHaveBeenCalledTimes(1);
+  return { path: send.mock.calls[0]![0]!, body: send.mock.calls[0]![1]! };
 }
 
 describe('revokeDevice command mapping', () => {
@@ -60,7 +60,7 @@ describe('revokeDevice command mapping', () => {
     await clearToken();
   });
 
-  it('sends exactly one DELETE with both identifiers encoded into the patient-scoped path', async () => {
+  it('sends one POST with the patient id in the body, never the URL', async () => {
     const client = writeClient(async () => undefined);
 
     const result = await revokeDevice(client, {
@@ -69,9 +69,9 @@ describe('revokeDevice command mapping', () => {
     });
 
     expect(result.kind).toBe('revoked');
-    expect(deletedPath(client)).toBe(
-      '/api/v1/patient/appointments/devices/dev%2Fone?patientId=patient%201',
-    );
+    const sent = posted(client);
+    expect(sent.path).toBe('/api/v1/patient/appointments/devices/dev%2Fone/revoke');
+    expect(sent.body).toEqual({ patientId: 'patient 1' });
   });
 
   it('maps a 401 failure to unauthenticated without any response text', async () => {
@@ -168,7 +168,7 @@ describe('createDeviceWriteClient adapter', () => {
     }
   });
 
-  it('issues one authenticated DELETE for a body-less 204 without reading a body', async () => {
+  it('issues one authenticated POST for a body-less 204 without reading a body', async () => {
     const ok = reply(204);
     const fetchImpl = jest.fn<FetchImpl>(async () => ok);
     const client = createDeviceWriteClient({
@@ -177,17 +177,18 @@ describe('createDeviceWriteClient adapter', () => {
       language: 'ar',
     });
 
-    await expect(client.delete<void>('/api/v1/patient/appointments/devices/dev-1')).resolves.toBeUndefined();
+    await expect(client.post<void>('/api/v1/patient/appointments/devices/dev-1/revoke', { patientId: 'patient-1' })).resolves.toBeUndefined();
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [url, init] = fetchImpl.mock.calls[0]!;
-    expect(url).toBe('https://api.synthetic.example/api/v1/patient/appointments/devices/dev-1');
-    expect(init.method).toBe('DELETE');
+    expect(url).toBe('https://api.synthetic.example/api/v1/patient/appointments/devices/dev-1/revoke');
+    expect(init.method).toBe('POST');
     const headers = init.headers as Record<string, string>;
     expect(headers.Authorization).toBe('Bearer synthetic-session-token');
     expect(headers['Accept-Language']).toBe('ar');
     expect(headers['X-Correlation-Id']).toMatch(/^[A-Za-z0-9._:-]{1,64}$/);
     expect(ok.json).not.toHaveBeenCalled();
+    expect(JSON.parse(String(init.body))).toEqual({ patientId: 'patient-1' });
   });
 
   it('defaults Accept-Language to English when the host omits it', async () => {
@@ -197,7 +198,7 @@ describe('createDeviceWriteClient adapter', () => {
       fetchImpl,
     });
 
-    await client.delete('/path');
+    await client.post('/path', { patientId: 'patient-1' });
 
     const [, init] = fetchImpl.mock.calls[0]!;
     expect((init.headers as Record<string, string>)['Accept-Language']).toBe('en');
@@ -211,7 +212,7 @@ describe('createDeviceWriteClient adapter', () => {
       fetchImpl,
     });
 
-    await expect(client.delete('/path')).rejects.toMatchObject({ kind: 'unauthenticated' });
+    await expect(client.post('/path', { patientId: 'patient-1' })).rejects.toMatchObject({ kind: 'unauthenticated' });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -223,7 +224,7 @@ describe('createDeviceWriteClient adapter', () => {
       fetchImpl,
     });
 
-    await expect(client.delete('/path')).rejects.toMatchObject({ kind: 'unauthenticated' });
+    await expect(client.post('/path', { patientId: 'patient-1' })).rejects.toMatchObject({ kind: 'unauthenticated' });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -237,7 +238,7 @@ describe('createDeviceWriteClient adapter', () => {
       fetchImpl,
     });
 
-    await expect(client.delete('/path')).rejects.toMatchObject({ kind: 'network' });
+    await expect(client.post('/path', { patientId: 'patient-1' })).rejects.toMatchObject({ kind: 'network' });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -248,7 +249,7 @@ describe('createDeviceWriteClient adapter', () => {
       fetchImpl,
     });
 
-    await expect(client.delete('/path')).rejects.toMatchObject({ kind: 'unauthenticated' });
+    await expect(client.post('/path', { patientId: 'patient-1' })).rejects.toMatchObject({ kind: 'unauthenticated' });
   });
 
   it('throws a typed NOT_FOUND failure for a concealed device 404', async () => {
@@ -258,7 +259,7 @@ describe('createDeviceWriteClient adapter', () => {
       fetchImpl,
     });
 
-    await expect(client.delete('/path')).rejects.toMatchObject({
+    await expect(client.post('/path', { patientId: 'patient-1' })).rejects.toMatchObject({
       kind: 'server',
       code: 'NOT_FOUND',
     });
@@ -272,7 +273,7 @@ describe('createDeviceWriteClient adapter', () => {
         fetchImpl,
       });
 
-      await expect(client.delete('/path')).rejects.toMatchObject({ kind: 'conflict' });
+      await expect(client.post('/path', { patientId: 'patient-1' })).rejects.toMatchObject({ kind: 'conflict' });
     }
   });
 
@@ -283,7 +284,7 @@ describe('createDeviceWriteClient adapter', () => {
       fetchImpl,
     });
 
-    await expect(client.delete('/path')).rejects.toMatchObject({ kind: 'server' });
+    await expect(client.post('/path', { patientId: 'patient-1' })).rejects.toMatchObject({ kind: 'server' });
   });
 
   it('wraps a rejected fetch as a typed network failure', async () => {
@@ -295,7 +296,7 @@ describe('createDeviceWriteClient adapter', () => {
       fetchImpl,
     });
 
-    await expect(client.delete('/path')).rejects.toMatchObject({ kind: 'network' });
+    await expect(client.post('/path', { patientId: 'patient-1' })).rejects.toMatchObject({ kind: 'network' });
   });
 
   it('maps an aborted deadline to a timeout failure', async () => {
@@ -313,7 +314,7 @@ describe('createDeviceWriteClient adapter', () => {
 
       // Attach the rejection assertion before advancing the clock so the
       // deadline cannot reject an unobserved promise.
-      const pending = expect(client.delete('/path')).rejects.toMatchObject({ kind: 'timeout' });
+      const pending = expect(client.post('/path', { patientId: 'patient-1' })).rejects.toMatchObject({ kind: 'timeout' });
       await jest.advanceTimersByTimeAsync(20_000);
       await pending;
     } finally {

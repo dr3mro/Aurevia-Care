@@ -67,11 +67,11 @@ class InstructionControllerTest {
                 null, List.of(), "changed by site"), "\"1\"");
         assertEquals(2, replaced.revision());
         assertEquals(2, controller.get(threadId).history().size());
-        assertEquals(1, controller.listForPatient(PATIENT).size());
+        assertEquals(1, controller.searchForPatient(new InstructionController.PatientInstructionSearchRequest(PATIENT)).size());
 
         var withdrawn = controller.withdraw(threadId, new WithdrawRequest("cancelled"), "W/\"2\"");
         assertEquals(State.WITHDRAWN, withdrawn.state());
-        assertEquals(1, controller.listForPatient(PATIENT).size());
+        assertEquals(1, controller.searchForPatient(new InstructionController.PatientInstructionSearchRequest(PATIENT)).size());
     }
 
     @Test
@@ -110,6 +110,6 @@ class InstructionControllerTest {
         TenantContext.set(new TenantContext(ORG, "patient-a", "MSG04", "corr-1"));
 
         assertEquals("Pickup instructions", controller.get(threadId).current().title());
-        assertEquals(1, controller.listForPatient(PATIENT).size());
+        assertEquals(1, controller.searchForPatient(new InstructionController.PatientInstructionSearchRequest(PATIENT)).size());
     }
 }

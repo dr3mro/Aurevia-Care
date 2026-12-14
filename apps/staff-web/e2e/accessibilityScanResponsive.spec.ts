@@ -191,7 +191,7 @@ function syntheticBody(pathname: string): unknown {
   if (pathname.endsWith('/api/v1/appointments') || pathname.endsWith('/api/v1/pharmacy/inbox')) {
     return { items: [], nextCursor: null };
   }
-  if (pathname.endsWith('/api/v1/patients')) {
+  if (pathname.endsWith('/api/v1/patients') || pathname.endsWith('/api/v1/patients/search')) {
     return [];
   }
   if (pathname.startsWith('/api/v1/pharmacy/inbox/')) {

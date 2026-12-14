@@ -2,13 +2,13 @@
  * Scoped device-revocation command for the patient appointments tab
  * (PAT-01, PRD-03, ARC-03).
  *
- * The installed {@link Transport} exposes only GET, POST and PUT and parses a
- * JSON body on every success, so a body-less 204 DELETE cannot be expressed
- * through it. This module keeps that gap at one boundary: a small authenticated
- * write port that sends a real DELETE, and a command that reduces every outcome
- * to a closed set of kinds. Response text, provider tokens and credentials are
- * never copied into a result, a message or a log; only an opaque correlation id
- * survives a failure.
+ * The installed {@link Transport} parses a JSON body on every success, so a
+ * body-less 204 command cannot be expressed through it. This module keeps that
+ * gap at one boundary: a small authenticated write port that sends a POST with
+ * the patient id in its body, never its URL (WEB-02, ARC-06), and a command
+ * that reduces every outcome to a closed set of kinds. Response text, provider
+ * tokens and credentials are never copied into a result, a message or a log;
+ * only an opaque correlation id survives a failure.
  */
 import { loadToken } from '../../api/tokenStore';
 import { asTransportError, newCorrelationId, TransportError } from '../../api/transport';
@@ -23,13 +23,14 @@ const COMMAND_TIMEOUT_MS = 15_000;
 /** The minimal authenticated write capability needed to revoke one device. */
 export interface DeviceWriteClient {
   /**
-   * Issue one authenticated DELETE to a patient-scoped path.
+   * Issue one authenticated POST with a JSON command body.
    *
-   * @param path relative API path with both identifiers encoded by the caller
+   * @param path relative API path with the device identifier encoded by the caller
+   * @param body command whose patient identifier stays out of the URL
    * @returns a resolved promise on HTTP 204; no body is read or parsed
    * @throws TransportError on every failure, with a safe correlation id
    */
-  delete<T = unknown>(path: string): Promise<T>;
+  post<T = unknown>(path: string, body: Record<string, string>): Promise<T>;
 }
 
 /** One revocation command; both identifiers are tenant-local and opaque. */
@@ -66,10 +67,11 @@ export async function revokeDevice(
   command: DeviceRevocationCommand,
 ): Promise<DeviceRevocationResult> {
   try {
-    // Both identifiers are encoded: the device id is a path segment and the
-    // patient id a query parameter, so a guessed id cannot widen the scope.
-    await client.delete<void>(
-      `/api/v1/patient/appointments/devices/${encodeURIComponent(command.deviceId)}?patientId=${encodeURIComponent(command.patientId)}`,
+    // The device id is an opaque path segment; the patient id travels in the
+    // body so neither proxy logs nor browser history retain it (WEB-02).
+    await client.post<void>(
+      `/api/v1/patient/appointments/devices/${encodeURIComponent(command.deviceId)}/revoke`,
+      { patientId: command.patientId },
     );
     return { kind: 'revoked' };
   } catch (error) {
@@ -112,15 +114,16 @@ function assertSecureOrigin(baseUrl: string): void {
 }
 
 /**
- * Build the real authenticated DELETE adapter for one signed-in API origin.
+ * Build the real authenticated POST adapter for one signed-in API origin.
  *
  * The credential is read immediately before the request so a revocation takes
  * effect on the next action. The request carries an opaque correlation id and a
  * bounded abort deadline. A 204 is accepted without calling the body reader;
  * errors are reduced to typed transport kinds and never expose response text.
+ * The command body is JSON; the URL never carries a patient identifier.
  *
  * @param config HTTPS origin, fetch seam and optional display language
- * @returns the single DELETE port used by {@link revokeDevice}
+ * @returns the single POST port used by {@link revokeDevice}
  */
 export function createDeviceWriteClient(config: DeviceClientConfig): DeviceWriteClient {
   assertSecureOrigin(config.baseUrl);
@@ -128,7 +131,7 @@ export function createDeviceWriteClient(config: DeviceClientConfig): DeviceWrite
   const origin = config.baseUrl.replace(/\/+$/, '');
 
   return {
-    async delete<T>(path: string): Promise<T> {
+    async post<T>(path: string, body: Record<string, string>): Promise<T> {
       const correlationId = newCorrelationId();
       let controller: AbortController | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -144,13 +147,15 @@ export function createDeviceWriteClient(config: DeviceClientConfig): DeviceWrite
         // nullable binding: the timer is armed only after one exists.
         timer = setTimeout(() => abortController.abort(), COMMAND_TIMEOUT_MS);
         const response = await config.fetchImpl(`${origin}/${path.replace(/^\/+/, '')}`, {
-          method: 'DELETE',
+          method: 'POST',
           headers: {
             Authorization: `Bearer ${token}`,
             'Accept-Language': language,
             Accept: 'application/json',
+            'Content-Type': 'application/json',
             'X-Correlation-Id': correlationId,
           },
+          body: JSON.stringify(body),
           signal: abortController.signal,
         });
 

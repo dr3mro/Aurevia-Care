@@ -65,10 +65,10 @@ class CareUnitControllerTest {
     }
 
     @Test
-    void listRoutePassesThePatientIdentifierUnchanged() {
+    void searchRoutePassesThePatientIdentifierUnchanged() {
         ConnectionList list = new ConnectionList(List.of(connection()));
         when(service.listConnections(PATIENT)).thenReturn(list);
-        assertEquals(list, controller.connections(PATIENT));
+        assertEquals(list, controller.searchConnections(new CareUnitController.PatientConnectionsRequest(PATIENT)));
         verify(service).listConnections(PATIENT);
     }
 

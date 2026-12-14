@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.aurevia.api.IfMatch;
@@ -59,18 +58,20 @@ public class FinanceController {
     /**
      * List one cursor-paginated page of the active tenant's invoices.
      *
-     * @param cursor    opaque {@code <createdAt>:<id>} of the previous page's last row
-     * @param limit     page size, or {@code null} for the default of 50
-     * @param status    optional exact invoice state filter
-     * @param patientId optional exact owning patient identifier filter
+     * <p>Every filter travels in the POST body, never the URL: the patient
+     * identifier in a query string would be retained by proxies and browser
+     * history (WEB-02).</p>
+     *
+     * @param request search command carrying cursor, limit, status and patient filters
      * @return HTTP 200 with one page of invoices
      */
-    @GetMapping("/invoices")
-    public InvoicePage list(@RequestParam(required = false) String cursor,
-                            @RequestParam(required = false) String limit,
-                            @RequestParam(required = false) String status,
-                            @RequestParam(required = false) String patientId) {
-        return service.list(cursor, limit, status, patientId);
+    @PostMapping("/invoices/search")
+    public InvoicePage search(@RequestBody InvoiceSearchRequest request) {
+        return service.list(request.cursor(), request.limit(), request.status(), request.patientId());
+    }
+
+    /** Invoice search command; every field is optional and stays out of the URL. */
+    public record InvoiceSearchRequest(String cursor, String limit, String status, String patientId) {
     }
 
     /**
