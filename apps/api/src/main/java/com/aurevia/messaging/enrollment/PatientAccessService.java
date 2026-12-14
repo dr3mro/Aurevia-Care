@@ -246,7 +246,12 @@ public final class PatientAccessService {
             }
             throw unauthorized("VERIFICATION_FAILED", "identity facts did not match");
         }
-        store.consumeToken(actor.organizationId(), code);
+        // The atomic consume is the single-use guard: a concurrent request may
+        // have consumed the code after requireToken read it unused, and that
+        // loser must not restore the account with an already-spent credential.
+        if (!store.consumeToken(actor.organizationId(), code)) {
+            throw unauthorized("STALE_REAUTH", "the single-use credential is no longer valid");
+        }
         PatientAccount restored = new PatientAccount(account.id(), account.organizationId(), account.subject(),
                 account.linkedChartIds(), account.factDigest(), AccountState.ACTIVE, 0,
                 account.contactDigest(), account.createdAt());
@@ -309,7 +314,12 @@ public final class PatientAccessService {
         AccessToken token = store.token(actor.organizationId(), tokenValue)
                 .orElseThrow(() -> unauthorized("STALE_REAUTH", "renewed authentication is required"));
         requireToken(token, actor, request.action().wire());
-        store.consumeToken(actor.organizationId(), tokenValue);
+        // As in recover(): losing the atomic consume means a concurrent
+        // request already spent this token, so refuse before any mutation
+        // or success audit is written.
+        if (!store.consumeToken(actor.organizationId(), tokenValue)) {
+            throw unauthorized("STALE_REAUTH", "the single-use credential is no longer valid");
+        }
         PatientAccount updated;
         if (request.action() == SensitiveAction.UNLINK_CHART) {
             String chartId = uuid(request.value(), "chartId");

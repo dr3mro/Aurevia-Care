@@ -8,6 +8,8 @@ import { formatInstant } from '../../../i18n/format';
 import type { Locale } from '../../../i18n/messages';
 import { useTheme } from '../../../theme/ThemeProvider';
 import type { TransportError } from '../../../api/transport';
+import { StaffMessageLayout } from '../layout/StaffMessageLayout';
+import { layoutText } from '../layout/labels';
 import { hasComposableText, groupMessagesByDay, deliveryWordKey } from './domain';
 import { messengerText, messengerTextWithValue } from './labels';
 import { createMessengerRealtime } from './realtime';
@@ -354,6 +356,9 @@ export function MessengerPanel(props: MessengerPanelProps) {
     status: 'reconnecting',
   }));
   const connection = connectionState.key === tenantKey ? connectionState.status : 'reconnecting';
+  // Compact screens open the thread over the list; the page keeps owning the
+  // selection itself, this panel only tracks whether the detail was opened.
+  const [detailOpen, setDetailOpen] = useState(false);
   const callbacks = useRef({
     openStream: props.openStream,
     poll: props.poll,
@@ -427,19 +432,18 @@ export function MessengerPanel(props: MessengerPanelProps) {
   }
 
   const selected = props.view.conversations.find((entry) => entry.id === props.view.selectedConversationId);
-  const layout: CSSProperties = {
-    display: 'grid',
-    gap: tokens.spacing.lg,
-    gridTemplateColumns: '220px minmax(0, 1fr)',
-    maxInlineSize: 'none',
-  };
   return (
-    <section className="page" data-breakpoint="expanded" aria-label={messengerText(locale, 'title')}>
-      <h2>{messengerText(locale, 'title')}</h2>
-      <EmergencyBanner locale={locale} />
-      <p>{messengerText(locale, 'syntheticNotice')}</p>
-      <ConnectionNotice status={connection} locale={locale} />
-      <div className="grid-2" style={layout}>
+    <StaffMessageLayout
+      label={messengerText(locale, 'title')}
+      notices={
+        <>
+          <h2>{messengerText(locale, 'title')}</h2>
+          <EmergencyBanner locale={locale} />
+          <p>{messengerText(locale, 'syntheticNotice')}</p>
+          <ConnectionNotice status={connection} locale={locale} />
+        </>
+      }
+      list={
         <section aria-label={messengerText(locale, 'conversationsLabel')}>
           <ul style={{ listStyle: 'none', paddingInlineStart: 0, display: 'grid', gap: tokens.spacing.sm }}>
             {props.view.conversations.map((entry) => (
@@ -448,27 +452,37 @@ export function MessengerPanel(props: MessengerPanelProps) {
                 conversation={entry}
                 active={entry.id === selected?.id}
                 locale={locale}
-                onSelect={props.onSelectConversation}
+                onSelect={(id) => {
+                  props.onSelectConversation(id);
+                  setDetailOpen(true);
+                }}
               />
             ))}
           </ul>
         </section>
+      }
+      detail={
         <section aria-label={messengerText(locale, 'threadLabel')}>
           <h3>{selected === undefined ? messengerText(locale, 'noConversation') : selected.topic}</h3>
           <Thread messages={props.view.messages} locale={locale} />
         </section>
-      </div>
-      <Composer
-        draft={props.draft}
-        stagedFiles={props.stagedFiles}
-        sendFailure={props.sendFailure}
-        locale={locale}
-        onDraftChange={props.onDraftChange}
-        onStageFile={props.onStageFile}
-        onRemoveFile={props.onRemoveFile}
-        onSend={props.onSend}
-        onRetry={props.onRetry}
-      />
-    </section>
+      }
+      composer={
+        <Composer
+          draft={props.draft}
+          stagedFiles={props.stagedFiles}
+          sendFailure={props.sendFailure}
+          locale={locale}
+          onDraftChange={props.onDraftChange}
+          onStageFile={props.onStageFile}
+          onRemoveFile={props.onRemoveFile}
+          onSend={props.onSend}
+          onRetry={props.onRetry}
+        />
+      }
+      detailOpen={detailOpen}
+      backLabel={layoutText(locale, 'back')}
+      onBack={() => setDetailOpen(false)}
+    />
   );
 }

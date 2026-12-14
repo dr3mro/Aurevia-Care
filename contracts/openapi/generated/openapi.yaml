@@ -791,6 +791,75 @@ paths:
         '422': { $ref: '#/components/responses/InvalidInput' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
         '500': { $ref: '#/components/responses/DecisionNotRecorded' }
+  /api/v1/clinical-notes:
+    post:
+      operationId: createClinicalNote
+      summary: createClinicalNote command
+      description: >-
+        Authorized by action NOTE_CREATE in the active organization.
+        Client-supplied authority is never consulted.
+      x-aurevia-action: NOTE_CREATE
+      x-aurevia-policy: ClinicalNoteService
+      parameters:
+        - $ref: '#/components/parameters/ActiveOrganization'
+        - $ref: '#/components/parameters/SyntheticSubject'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/ApiVersion'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '201': { description: Command committed with its audit event }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '500': { $ref: '#/components/responses/DecisionNotRecorded' }
+  /api/v1/prescription-drafts:
+    post:
+      operationId: createPrescriptionDraft
+      summary: createPrescriptionDraft command
+      description: >-
+        Authorized by action RX_CREATE_DRAFT in the active organization.
+        Client-supplied authority is never consulted.
+      x-aurevia-action: RX_CREATE_DRAFT
+      x-aurevia-policy: PrescriptionActions
+      parameters:
+        - $ref: '#/components/parameters/ActiveOrganization'
+        - $ref: '#/components/parameters/SyntheticSubject'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/ApiVersion'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '201': { description: Command committed with its audit event }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '500': { $ref: '#/components/responses/DecisionNotRecorded' }
+  /api/v1/prescription-drafts/{id}/select-medication:
+    post:
+      operationId: selectDraftMedication
+      summary: selectDraftMedication command
+      description: >-
+        Authorized by action RX_SELECT_MEDICATION in the active organization.
+        Client-supplied authority is never consulted.
+      x-aurevia-action: RX_SELECT_MEDICATION
+      x-aurevia-policy: PrescriptionActions
+      parameters:
+        - $ref: '#/components/parameters/ActiveOrganization'
+        - $ref: '#/components/parameters/SyntheticSubject'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/ApiVersion'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '201': { description: Command committed with its audit event }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '500': { $ref: '#/components/responses/DecisionNotRecorded' }
 components:
   parameters:
     ActiveOrganization:

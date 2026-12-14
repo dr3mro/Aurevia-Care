@@ -104,7 +104,7 @@ class CommandAuthorizationTest {
     @Test
     void catalogIsImmutableUniqueAndUnknownCommandsFailClosed() {
         CommandCatalog catalog = CommandCatalog.synthetic();
-        assertEquals(34, catalog.commands().size());
+        assertEquals(37, catalog.commands().size());
         assertEquals(24, catalog.paths().size());
         assertTrue(catalog.find("acceptOrder").isPresent());
         assertTrue(catalog.find("notACommand").isEmpty());
@@ -132,7 +132,7 @@ class CommandAuthorizationTest {
         assertFalse(catalog.paths().contains(delivered.path()));
         assertEquals(24, catalog.paths().size());
         assertEquals(24, catalog.commands().stream().filter(CommandDefinition::gated).count());
-        assertEquals(10, catalog.commands().stream().filter(definition -> !definition.gated()).count());
+        assertEquals(13, catalog.commands().stream().filter(definition -> !definition.gated()).count());
     }
 
     @Test

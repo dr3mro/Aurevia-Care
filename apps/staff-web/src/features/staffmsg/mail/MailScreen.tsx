@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import type { CSSProperties } from 'react';
 import { Button } from '../../../components/Button';
 import { Dialog } from '../../../components/Dialog';
 import { FormField } from '../../../components/FormField';
@@ -8,7 +7,8 @@ import { formatInstant } from '../../../i18n/format';
 import type { Locale } from '../../../i18n/messages';
 import { useI18n } from '../../../i18n/I18nProvider';
 import { useTheme } from '../../../theme/ThemeProvider';
-import { useBreakpoint } from '../../../theme/useBreakpoint';
+import { StaffMessageLayout } from '../layout/StaffMessageLayout';
+import { layoutText } from '../layout/labels';
 import { folderCount, folderWordKey, isSelectableRecipient, recipientKindWordKey } from './domain';
 import { mailText } from './labels';
 import type {
@@ -439,71 +439,88 @@ export function MailScreen({
 }: MailScreenProps) {
   const { locale } = useI18n();
   const { tokens } = useTheme();
-  const breakpoint = useBreakpoint();
   const [activeFolder, setActiveFolder] = useState<MailFolder>('inbox');
   const [selectedId, setSelectedId] = useState('');
   const folderMessages = view.messages.filter((message) => message.folder === activeFolder);
   const selected = folderMessages.find((message) => message.id === selectedId) ?? folderMessages[0];
-  const layout: CSSProperties = {
-    display: 'grid',
-    gap: tokens.spacing.lg,
-    gridTemplateColumns: breakpoint === 'compact' ? 'minmax(0, 1fr)' : '220px minmax(0, 1fr)',
-    maxInlineSize: 'none',
+  const selectFolder = (folder: MailFolder): void => {
+    setActiveFolder(folder);
+    // A compact detail opened in the old folder must not leak into the new
+    // one: changing folder returns to the list at every width.
+    setSelectedId('');
   };
   return (
-    <section className="page" data-breakpoint={breakpoint} aria-label={mailText(locale, 'title')}>
-      <h2>{mailText(locale, 'title')}</h2>
-      <p>{mailText(locale, 'syntheticNotice')}</p>
-      <div className="grid-2" style={layout}>
-        <section aria-label={mailText(locale, 'foldersLabel')}>
-          <ul style={{ listStyle: 'none', paddingInlineStart: 0, display: 'grid', gap: tokens.spacing.sm }}>
-            {MAIL_FOLDERS.map((folder) => (
-              <FolderRow
-                key={folder}
-                folder={folder}
-                count={folderCount(view.counts, folder)}
-                active={folder === activeFolder}
-                locale={locale}
-                onSelect={setActiveFolder}
-              />
-            ))}
-          </ul>
-          <Button variant="secondary" onClick={() => onStartCompose('new')}>
-            {mailText(locale, 'newMail')}
-          </Button>
-        </section>
-        <section style={{ display: 'grid', gap: tokens.spacing.md }}>
-          <h3>{mailText(locale, 'messagesLabel')}</h3>
-          {folderMessages.length === 0 ? (
-            <p role="status">{mailText(locale, 'emptyFolder')}</p>
-          ) : null}
-          <ul style={{ listStyle: 'none', paddingInlineStart: 0, display: 'grid', gap: tokens.spacing.sm }}>
-            {folderMessages.map((message) => (
-              <MessageRow
-                key={message.id}
-                message={message}
-                active={message.id === selected?.id}
-                locale={locale}
-                onSelect={setSelectedId}
-              />
-            ))}
-          </ul>
-          <ReadingPane message={selected} locale={locale} onStartCompose={onStartCompose} />
-        </section>
-      </div>
-      <Composer
-        draft={draft}
-        directory={directory}
-        actor={actor}
-        crossFacilityEnabled={crossFacilityEnabled}
-        selfValue={selfValue}
-        stagedFiles={stagedFiles}
-        locale={locale}
-        onDraftChange={onDraftChange}
-        onAddRecipient={onAddRecipient}
-        onRemoveRecipient={onRemoveRecipient}
-        onAttach={onAttach}
-        onSend={onSend}
+    <>
+      <StaffMessageLayout
+        label={mailText(locale, 'title')}
+        notices={
+          <>
+            <h2>{mailText(locale, 'title')}</h2>
+            <p>{mailText(locale, 'syntheticNotice')}</p>
+          </>
+        }
+        list={
+          <>
+            <section aria-label={mailText(locale, 'foldersLabel')}>
+              <ul
+                style={{ listStyle: 'none', paddingInlineStart: 0, display: 'grid', gap: tokens.spacing.sm }}
+              >
+                {MAIL_FOLDERS.map((folder) => (
+                  <FolderRow
+                    key={folder}
+                    folder={folder}
+                    count={folderCount(view.counts, folder)}
+                    active={folder === activeFolder}
+                    locale={locale}
+                    onSelect={selectFolder}
+                  />
+                ))}
+              </ul>
+              <Button variant="secondary" onClick={() => onStartCompose('new')}>
+                {mailText(locale, 'newMail')}
+              </Button>
+            </section>
+            <section style={{ display: 'grid', gap: tokens.spacing.md }}>
+              <h3>{mailText(locale, 'messagesLabel')}</h3>
+              {folderMessages.length === 0 ? (
+                <p role="status">{mailText(locale, 'emptyFolder')}</p>
+              ) : null}
+              <ul
+                style={{ listStyle: 'none', paddingInlineStart: 0, display: 'grid', gap: tokens.spacing.sm }}
+              >
+                {folderMessages.map((message) => (
+                  <MessageRow
+                    key={message.id}
+                    message={message}
+                    active={message.id === selected?.id}
+                    locale={locale}
+                    onSelect={setSelectedId}
+                  />
+                ))}
+              </ul>
+            </section>
+          </>
+        }
+        detail={<ReadingPane message={selected} locale={locale} onStartCompose={onStartCompose} />}
+        composer={
+          <Composer
+            draft={draft}
+            directory={directory}
+            actor={actor}
+            crossFacilityEnabled={crossFacilityEnabled}
+            selfValue={selfValue}
+            stagedFiles={stagedFiles}
+            locale={locale}
+            onDraftChange={onDraftChange}
+            onAddRecipient={onAddRecipient}
+            onRemoveRecipient={onRemoveRecipient}
+            onAttach={onAttach}
+            onSend={onSend}
+          />
+        }
+        detailOpen={selectedId !== ''}
+        backLabel={layoutText(locale, 'back')}
+        onBack={() => setSelectedId('')}
       />
       <ConfirmationDialog
         confirmation={confirmation}
@@ -511,6 +528,6 @@ export function MailScreen({
         onConfirm={onConfirm}
         onCancel={onCancelConfirm}
       />
-    </section>
+    </>
   );
 }

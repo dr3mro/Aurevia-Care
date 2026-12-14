@@ -184,4 +184,68 @@ class DurableReplayAuthorizationTest {
         assertFalse(authorization.stillAuthorized(TenantContext.current(),
                 "POST /api/v1/pharmacy/substitutions/{proposalId}/approve"));
     }
+
+    @Test
+    void aClinicianMayReplayAClinicalNoteCreation() {
+        activeWithRoles(List.of("clinician"));
+
+        assertTrue(authorization.stillAuthorized(TenantContext.current(),
+                "POST /api/v1/clinical-notes"));
+    }
+
+    @Test
+    void aClinicalAssistantMayReplayAClinicalNoteCreation() {
+        activeWithRoles(List.of("clinical_assistant"));
+
+        assertTrue(authorization.stillAuthorized(TenantContext.current(),
+                "POST /api/v1/clinical-notes"));
+    }
+
+    @Test
+    void aReceptionistMayNotReplayAClinicalNoteCreation() {
+        activeWithRoles(List.of("reception"));
+
+        assertFalse(authorization.stillAuthorized(TenantContext.current(),
+                "POST /api/v1/clinical-notes"));
+    }
+
+    @Test
+    void aClinicianMayReplayAPrescriptionDraftCreation() {
+        activeWithRoles(List.of("clinician"));
+
+        assertTrue(authorization.stillAuthorized(TenantContext.current(),
+                "POST /api/v1/prescription-drafts"));
+    }
+
+    @Test
+    void aTenantAdminMayNotReplayAPrescriptionDraftCreation() {
+        activeWithRoles(List.of("tenant_admin"));
+
+        assertFalse(authorization.stillAuthorized(TenantContext.current(),
+                "POST /api/v1/prescription-drafts"));
+    }
+
+    @Test
+    void aClinicianMayReplayAMedicationSelection() {
+        activeWithRoles(List.of("clinician"));
+
+        assertTrue(authorization.stillAuthorized(TenantContext.current(),
+                "POST /api/v1/prescription-drafts/{id}/select-medication"));
+    }
+
+    @Test
+    void aTenantAdminMayNotReplayAMedicationSelection() {
+        activeWithRoles(List.of("tenant_admin"));
+
+        assertFalse(authorization.stillAuthorized(TenantContext.current(),
+                "POST /api/v1/prescription-drafts/{id}/select-medication"));
+    }
+
+    /** Stub an active membership carrying exactly the given roles. */
+    private void activeWithRoles(List<String> roles) {
+        when(jdbc.queryForObject(eq(MEMBERSHIP_SQL), eq(Map.of("subject", SUBJECT)), eq(Boolean.class)))
+                .thenReturn(true);
+        when(jdbc.queryForList(eq(ROLES_SQL), eq(Map.of("subject", SUBJECT)), eq(String.class)))
+                .thenReturn(roles);
+    }
 }

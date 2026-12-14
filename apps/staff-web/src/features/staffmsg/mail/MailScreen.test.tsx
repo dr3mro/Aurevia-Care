@@ -108,6 +108,39 @@ describe('MailScreen folders and messages', () => {
     expect(defined(container.querySelector('section[data-breakpoint]'), 'mail root').getAttribute('data-breakpoint')).toBe('compact');
   });
 
+  it('opens the reading pane over the list at compact width and returns with Back', () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    wrap();
+    expect(screen.getByTestId('staff-message-pane-list')).toBeTruthy();
+    expect(screen.queryByTestId('staff-message-pane-detail')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Synthetic appointment change/ }));
+    expect(screen.queryByTestId('staff-message-pane-list')).toBeNull();
+    const pane = screen.getByRole('region', { name: mailText('en', 'readingPaneLabel') });
+    expect(within(pane).getByText('Synthetic appointment change')).toBeTruthy();
+    expect(screen.getByTestId('staff-message-pane-composer')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
+    expect(screen.getByTestId('staff-message-pane-list')).toBeTruthy();
+    expect(screen.queryByTestId('staff-message-pane-detail')).toBeNull();
+  });
+
+  it('clears the selection when the folder changes', () => {
+    const second = { ...alphaMessage, id: 'synthetic-message-002', subject: 'Second synthetic subject' };
+    const { container } = wrap({ view: { ...alphaOverview, messages: [alphaMessage, second] } });
+    fireEvent.click(screen.getByRole('button', { name: /Second synthetic subject/ }));
+    const pane = screen.getByRole('region', { name: mailText('en', 'readingPaneLabel') });
+    expect(within(pane).getByText('Second synthetic subject')).toBeTruthy();
+
+    fireEvent.click(defined(container.querySelector('button[data-folder="sent"]'), 'sent folder row'));
+    expect(screen.queryByText('Second synthetic subject')).toBeNull();
+    expect(screen.getByText(mailText('en', 'noSelection'))).toBeTruthy();
+  });
+
   it('starts compose actions for reply, reply all, forward and new mail', () => {
     const { props } = wrap();
     fireEvent.click(screen.getByRole('button', { name: mailText('en', 'reply') }));

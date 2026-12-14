@@ -250,8 +250,8 @@ async function switchToArabic(page: Page): Promise<void> {
   }
   await page.getByRole('button', { name: 'Language' }).click();
   if (compact) {
-    // The RTL skip-link defect makes a pointer click land on that overlay, so
-    // close the menu through focus and Enter, which stays on the real control.
+    // Close the menu through focus and Enter, which stays on the real
+    // control regardless of what paints above it.
     await menuButton.focus();
     await page.keyboard.press('Enter');
   }
@@ -331,17 +331,6 @@ function pointerModes(): readonly InputMode[] {
   return modesForProject().filter((mode) => mode !== 'keyboard');
 }
 
-/**
- * Whether the RTL skip-link band can cover the recovery action at this
- * viewport. Measured in this suite: it blocks pointer activation at compact
- * widths and at short viewports such as 844x390, while wide, tall layouts keep
- * the action below the band and accept real taps and clicks.
- */
-function skipLinkCoversAction(page: Page): boolean {
-  const viewport = page.viewportSize();
-  return viewport === null || viewport.width < 768 || viewport.height < 600;
-}
-
 /** Activate a routed screen's one recovery action and assert it returned home. */
 async function runRoutedAction(page: Page, screen: ScreenWords, mode: InputMode): Promise<void> {
   await openScreen(page, screen);
@@ -403,15 +392,11 @@ test.describe('routed system screens', () => {
     }
   });
 
-  // Real product defect found by running this spec (tool evidence): at dir=rtl
-  // the skip link rendered by AppShell boots with a physical `left: -9999px`
-  // in index.html while responsive.css uses `inset-inline-start: -9999px`.
-  // Both offsets apply, stretching the link to ~20k px and giving the document
-  // a scrollWidth of 11279px at a 1280px viewport. The fix belongs to
-  // index.html, outside this single-file scope. Keep the strict assertion so
-  // the fixing story can re-enable it without rewriting it.
-  test.fixme(
-    'routed system screens have no horizontal scroll in Arabic — index.html skip-link uses a physical left',
+  // Regression test for #1944: at dir=rtl the skip link previously combined
+  // a physical boot-CSS offset with a logical app-CSS offset, stretching to
+  // ~20k px. Both stylesheets now use one visually-hidden pattern.
+  test(
+    'routed system screens have no horizontal scroll in Arabic',
     async ({ page }) => {
       for (const screen of screens.filter(
         (candidate) => candidate.path !== null && candidate.locale === 'ar',
@@ -442,14 +427,10 @@ test.describe('routed system screens', () => {
     }
   });
 
-  test('the recovery action works by tap or click in Arabic at tall tablet and desktop widths', async ({
-    page,
-  }) => {
-    // Compact and short viewports are owned by the fixme below; every other
-    // project keeps its real Arabic pointer assertion active.
-    if (skipLinkCoversAction(page)) {
-      return;
-    }
+  // Regression test for #1944: at compact and short viewports the stretched
+  // skip link used to intercept pointer events over the notice, so a tap or
+  // click on the only recovery action never reached the control.
+  test('the recovery action works by tap or click in Arabic', async ({ page }) => {
     for (const screen of screens.filter(
       (candidate) => candidate.path !== null && candidate.locale === 'ar',
     )) {
@@ -460,30 +441,6 @@ test.describe('routed system screens', () => {
       }
     }
   });
-
-  // Real product defect found by running this spec (tool evidence): once the
-  // document turns RTL, the skip link from index.html and responsive.css both
-  // offset off-screen, stretching it into a transparent band that intercepts
-  // pointer events over the notice at compact and short viewports. A tap or
-  // click on the only recovery action then never reaches the control, while
-  // keyboard activation still works. rightToLeftResponsive records the same
-  // overlay for the compact drawer. The fix belongs to index.html, outside
-  // this single-file scope; keep the strict assertion for the fixing story.
-  test.fixme(
-    'the recovery action works by tap or click in Arabic at compact or short viewports — RTL skip-link intercepts pointer events',
-    async ({ page }) => {
-      if (!skipLinkCoversAction(page)) {
-        return;
-      }
-      for (const screen of screens.filter(
-        (candidate) => candidate.path !== null && candidate.locale === 'ar',
-      )) {
-        for (const mode of pointerModes()) {
-          await runRoutedAction(page, screen, mode);
-        }
-      }
-    },
-  );
 });
 
 test.describe('standalone unsupported-browser notice', () => {
@@ -555,14 +512,9 @@ test('the recovery action works by tap at a touch-enabled copy of every project 
     });
     try {
       const page = await context.newPage();
-      // Arabic routed taps are blocked by the documented RTL skip-link
-      // overlay; that case is a fixme in the routed describe. The standalone
-      // notice has no skip link, so both locales are tapped here.
-      const candidates = screens.filter(
-        (screen) =>
-          (screen.path === null) === standalone &&
-          (screen.path === null || screen.locale === 'en'),
-      );
+      // Both locales are tapped for routed and standalone screens alike: the
+      // skip link no longer overlays Arabic controls at compact widths.
+      const candidates = screens.filter((screen) => (screen.path === null) === standalone);
       for (const screen of candidates) {
         await test.step(`${screen.id} in ${screen.locale} by tap`, async () => {
           if (standalone) {

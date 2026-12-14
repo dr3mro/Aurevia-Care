@@ -1,7 +1,7 @@
 {
   "generator": "com.aurevia.api.authorization.CommandClientGenerator",
-  "contractSha256": "9a897df9faf960febe2835d3c5d6eeba2d74797bdadaea8b7d14697e2862c2c0",
-  "clientSha256": "e36c0dc387f13ce7a3ad4c475d13be0ba282b9d004c9c54a07250a3d5737c6f1",
+  "contractSha256": "c96137a0d3349f52abdf837f2b2121258048a1d3eeeb8c1fbca7b90dea0e6794",
+  "clientSha256": "165158ee40e0c6de803e00d469e9ecffe10984fe37c7ef5a8e3c25bbe4f0ab9c",
   "commands": [
     {"id": "createFacility", "action": "FACILITY_WRITE", "method": "POST", "path": "/api/v1/facilities", "policy": "ActionPolicy"},
     {"id": "inviteStaff", "action": "STAFF_INVITE", "method": "POST", "path": "/api/v1/staff", "policy": "ActionPolicy"},
@@ -36,6 +36,9 @@
     {"id": "authorizePatientRelease", "action": "RELEASE_AUTHORIZE", "method": "POST", "path": "/api/v1/releases", "policy": "ReleaseActionPolicy"},
     {"id": "acknowledgeReportedCriticalResult", "action": "CRITICAL_ACKNOWLEDGE", "method": "POST", "path": "/api/v1/critical-results/{id}/acknowledge", "policy": "CriticalActions"},
     {"id": "createFinanceInvoice", "action": "FINANCE_INVOICE_CREATE", "method": "POST", "path": "/api/v1/finance/invoices", "policy": "FinanceActions"},
-    {"id": "acknowledgePublishedInstruction", "action": "ACKNOWLEDGE", "method": "POST", "path": "/api/v1/instructions/acknowledge", "policy": "InstructionFactActions"}
+    {"id": "acknowledgePublishedInstruction", "action": "ACKNOWLEDGE", "method": "POST", "path": "/api/v1/instructions/acknowledge", "policy": "InstructionFactActions"},
+    {"id": "createClinicalNote", "action": "NOTE_CREATE", "method": "POST", "path": "/api/v1/clinical-notes", "policy": "ClinicalNoteService"},
+    {"id": "createPrescriptionDraft", "action": "RX_CREATE_DRAFT", "method": "POST", "path": "/api/v1/prescription-drafts", "policy": "PrescriptionActions"},
+    {"id": "selectDraftMedication", "action": "RX_SELECT_MEDICATION", "method": "POST", "path": "/api/v1/prescription-drafts/{id}/select-medication", "policy": "PrescriptionActions"}
   ]
 }

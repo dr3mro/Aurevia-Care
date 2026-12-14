@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aurevia.api.ApiException;
@@ -86,7 +87,7 @@ public class TenantExportService {
      *                      a source cannot be verified, or the job is not durable
      */
     public ExportResult start() {
-        return transactions.execute(status -> {
+        return audited(status -> {
             TenantContext context = authorize("start");
             List<ExportSource> sources = store.authorizedSources(POLICY_VERSION);
             if (sources.isEmpty()) {
@@ -145,7 +146,7 @@ public class TenantExportService {
      * @throws ApiException when denied, unknown, expired, or the object is gone
      */
     public byte[] download(String jobId) {
-        return transactions.execute(status -> {
+        return audited(status -> {
             TenantContext context = authorize("download");
             ExportJob job = findJob(jobId);
             if (job.expired(clock.instant())) {
@@ -172,7 +173,7 @@ public class TenantExportService {
      * @throws ApiException when denied, unknown, or the job is in neither lifecycle state
      */
     public void expire(String jobId) {
-        transactions.executeWithoutResult(status -> {
+        audited(status -> {
             TenantContext context = authorize("expire");
             ExportJob job = findJob(jobId);
             // A false result means the row is no longer COMPLETE. With only two lifecycle
@@ -188,7 +189,36 @@ public class TenantExportService {
             // is not a conflict; the durable transition is the single source of truth.
             objects.expire(key);
             audit.append(context, PURPOSE, "EXPORT_EXPIRE", RESOURCE_TYPE, SCOPE, jobId, "SUCCESS");
+            return null;
         });
+    }
+
+    /**
+     * Run one guarded command, committing its denial audit after a refusal.
+     *
+     * <p>{@code authorize} signals a denial without writing the audit row:
+     * appending inside the command transaction would be rolled back when the
+     * 403 propagates, leaving a refused export with no durable evidence
+     * (#1948). This wrapper catches the signal outside that transaction,
+     * appends {@code EXPORT_DENIED} in its own committed transaction, then
+     * rethrows the public 403 unchanged.</p>
+     *
+     * @param callback the guarded command
+     * @param <T>      command result type
+     * @return the command result
+     * @throws ApiException on any command failure
+     */
+    private <T> T audited(TransactionCallback<T> callback) {
+        try {
+            return transactions.execute(callback);
+        } catch (ExportDenied denied) {
+            transactions.execute(status -> {
+                audit.append(denied.context, PURPOSE, "EXPORT_DENIED", RESOURCE_TYPE, SCOPE,
+                        denied.action, "DENIED");
+                return null;
+            });
+            throw denied.failure;
+        }
     }
 
     private TenantContext authorize(String action) {
@@ -197,10 +227,32 @@ public class TenantExportService {
             throw new ApiException(403, "FORBIDDEN", "no tenant context");
         }
         if (!authorization.mayExport(context)) {
-            audit.append(context, PURPOSE, "EXPORT_DENIED", RESOURCE_TYPE, SCOPE, action, "DENIED");
-            throw new ApiException(403, "FORBIDDEN", "no export permission");
+            // Signal only: the audit row is written by audited() after this
+            // transaction rolls back, so the denial survives the 403 (#1948).
+            throw new ExportDenied(context, action,
+                    new ApiException(403, "FORBIDDEN", "no export permission"));
         }
         return context;
+    }
+
+    /**
+     * Internal signal for an export refusal whose audit must outlive the
+     * rolling-back command transaction.
+     */
+    private static final class ExportDenied extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        private final TenantContext context;
+        private final String action;
+        private final ApiException failure;
+
+        private ExportDenied(TenantContext context, String action, ApiException failure) {
+            super(failure);
+            this.context = context;
+            this.action = action;
+            this.failure = failure;
+        }
     }
 
     private ExportJob findJob(String jobId) {

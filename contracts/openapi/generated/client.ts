@@ -875,3 +875,76 @@ export function acknowledgePublishedInstruction(
     body,
   });
 }
+
+/** createClinicalNote: server action NOTE_CREATE. */
+export function createClinicalNote(
+  ctx: CommandClientContext,
+  idempotencyKey: string,
+  ifMatch: string,
+  body: unknown,
+  transport: CommandTransport,
+): Promise<CommandHttpResponse> {
+  return transport.send({
+    method: 'POST',
+    path: '/api/v1/clinical-notes',
+    command: 'createClinicalNote',
+    headers: {
+      'X-Active-Organization': ctx.organizationId,
+      'X-Synthetic-Subject': ctx.subject,
+      'X-Correlation-Id': ctx.correlationId,
+      'X-Api-Version': 'v1',
+      'Idempotency-Key': idempotencyKey,
+      'If-Match': ifMatch,
+    },
+    body,
+  });
+}
+
+/** createPrescriptionDraft: server action RX_CREATE_DRAFT. */
+export function createPrescriptionDraft(
+  ctx: CommandClientContext,
+  idempotencyKey: string,
+  ifMatch: string,
+  body: unknown,
+  transport: CommandTransport,
+): Promise<CommandHttpResponse> {
+  return transport.send({
+    method: 'POST',
+    path: '/api/v1/prescription-drafts',
+    command: 'createPrescriptionDraft',
+    headers: {
+      'X-Active-Organization': ctx.organizationId,
+      'X-Synthetic-Subject': ctx.subject,
+      'X-Correlation-Id': ctx.correlationId,
+      'X-Api-Version': 'v1',
+      'Idempotency-Key': idempotencyKey,
+      'If-Match': ifMatch,
+    },
+    body,
+  });
+}
+
+/** selectDraftMedication: server action RX_SELECT_MEDICATION. */
+export function selectDraftMedication(
+  ctx: CommandClientContext,
+  id: string,
+  idempotencyKey: string,
+  ifMatch: string,
+  body: unknown,
+  transport: CommandTransport,
+): Promise<CommandHttpResponse> {
+  return transport.send({
+    method: 'POST',
+    path: '/api/v1/prescription-drafts/' + encodeURIComponent(id) + '/select-medication',
+    command: 'selectDraftMedication',
+    headers: {
+      'X-Active-Organization': ctx.organizationId,
+      'X-Synthetic-Subject': ctx.subject,
+      'X-Correlation-Id': ctx.correlationId,
+      'X-Api-Version': 'v1',
+      'Idempotency-Key': idempotencyKey,
+      'If-Match': ifMatch,
+    },
+    body,
+  });
+}

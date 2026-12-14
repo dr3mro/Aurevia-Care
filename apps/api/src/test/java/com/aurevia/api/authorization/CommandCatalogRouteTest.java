@@ -67,7 +67,7 @@ class CommandCatalogRouteTest {
     void routesAreImmutableAndCoverEveryCommand() {
         CommandCatalog catalog = CommandCatalog.synthetic();
 
-        assertEquals(34, catalog.commands().size());
+        assertEquals(37, catalog.commands().size());
         assertEquals(24, catalog.paths().size());
         assertTrue(catalog.paths().contains("/api/v1/facilities"));
         assertFalse(catalog.paths().contains("/api/v1/xch03/orders/{id}/accept"));

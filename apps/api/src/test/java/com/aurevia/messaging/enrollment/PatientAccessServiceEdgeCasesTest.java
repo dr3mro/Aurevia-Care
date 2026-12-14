@@ -258,6 +258,7 @@ class PatientAccessServiceEdgeCasesTest {
         AccessToken validAfterShift = new AccessToken("tok-3", ORG_A, SUBJECT, SensitiveAction.UNLINK_CHART.wire(),
                 afterSpringForward.plusSeconds(60), false);
         when(store.token(ORG_A, "tok-3")).thenReturn(Optional.of(validAfterShift));
+        when(store.consumeToken(ORG_A, "tok-3")).thenReturn(true);
         PatientAccessService afterShift = service(store, afterSpringForward);
         PatientAccount updated = afterShift.sensitiveChange(patient,
                 new SensitiveChangeRequest(ACCOUNT, SensitiveAction.UNLINK_CHART, "tok-3", CHART));

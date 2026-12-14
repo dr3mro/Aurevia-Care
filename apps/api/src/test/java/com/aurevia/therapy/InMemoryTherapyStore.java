@@ -22,6 +22,7 @@ import com.aurevia.therapy.TherapyContract.TherapyAuditEvent;
 public final class InMemoryTherapyStore implements TherapyStore {
 
     private final Map<String, TherapyAggregate> episodes = new ConcurrentHashMap<>();
+    private final Map<String, String> referralOwners = new ConcurrentHashMap<>();
     private final Map<String, Map<Integer, OutcomeScale>> scales = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> scaleSequences = new ConcurrentHashMap<>();
     private final Map<String, CopyOnWriteArrayList<TherapyAuditEvent>> audit = new ConcurrentHashMap<>();
@@ -38,6 +39,20 @@ public final class InMemoryTherapyStore implements TherapyStore {
     @Override
     public void save(TherapyAggregate aggregate) {
         episodes.put(aggregate.episode().organizationId() + "|" + aggregate.episode().id(), aggregate);
+        referralOwners.putIfAbsent(referralKey(aggregate.episode().organizationId(),
+                aggregate.episode().referralId()), aggregate.episode().id());
+    }
+
+    @Override
+    public boolean trySaveNewEpisode(TherapyAggregate aggregate) {
+        // The atomic claim decides the single winner; the loser stores nothing.
+        String owner = referralOwners.putIfAbsent(referralKey(aggregate.episode().organizationId(),
+                aggregate.episode().referralId()), aggregate.episode().id());
+        if (owner != null) {
+            return false;
+        }
+        episodes.put(aggregate.episode().organizationId() + "|" + aggregate.episode().id(), aggregate);
+        return true;
     }
 
     @Override
@@ -84,5 +99,9 @@ public final class InMemoryTherapyStore implements TherapyStore {
 
     private static String scaleKey(String organizationId, String key) {
         return organizationId + "|" + key;
+    }
+
+    private static String referralKey(String organizationId, String referralId) {
+        return organizationId + "|" + referralId;
     }
 }

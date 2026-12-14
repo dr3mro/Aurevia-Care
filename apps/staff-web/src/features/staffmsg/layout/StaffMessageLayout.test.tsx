@@ -267,6 +267,19 @@ describe('no horizontal scroll and keyboard-reachable composer', () => {
     expect(root.getAttribute('data-breakpoint')).toBe('medium');
     expect(screen.getByText('Synthetic conversation list')).toBeTruthy();
   });
+
+  it('keeps notices visible above the panes even when the list is hidden', () => {
+    installMatchMedia('compact');
+    renderLayout(
+      propsFor({ detailOpen: true, notices: <p role="note">Synthetic safety notice</p> }),
+    );
+
+    // The list pane is unmounted behind the open detail, but the notice slot
+    // lives outside the panes, so a safety banner can never be hidden by it.
+    expect(screen.queryByTestId('staff-message-pane-list')).toBeNull();
+    expect(screen.getByText('Synthetic safety notice')).toBeTruthy();
+    expect(screen.getByText('Synthetic thread body')).toBeTruthy();
+  });
 });
 
 describe('rotation preserves work (WEB-09 R9)', () => {

@@ -11,12 +11,14 @@ import java.util.Objects;
 import com.aurevia.api.ApiException;
 import com.aurevia.authz.ActionPolicy;
 import com.aurevia.authz.specialty.SpecialtyActions;
+import com.aurevia.clinical.notes.ClinicalNoteService;
 import com.aurevia.exchange.critical.CriticalActions;
 import com.aurevia.exchange.release.ReleaseActionPolicy;
 import com.aurevia.exchange.response.ExchangeResponseActionPolicy;
 import com.aurevia.finance.FinanceActions;
 import com.aurevia.lab.accession.LabActionPolicy;
 import com.aurevia.messaging.acknowledgment.InstructionFactActions;
+import com.aurevia.prescription.PrescriptionActions;
 import com.aurevia.scheduling.checkin.WorklistPolicy;
 
 /**
@@ -376,6 +378,8 @@ public final class CommandAuthorization {
         owners.put(CommandCatalog.CRITICAL_POLICY, new CriticalActions()::allows);
         owners.put(CommandCatalog.FINANCE_POLICY, new FinanceActions()::allows);
         owners.put(CommandCatalog.INSTRUCTION_POLICY, new InstructionFactActions()::allows);
+        owners.put(CommandCatalog.CLINICAL_NOTE_POLICY, ClinicalNoteService::allows);
+        owners.put(CommandCatalog.PRESCRIPTION_POLICY, new PrescriptionActions()::allows);
         return new CommandAuthorization(catalog, owners, resolver, sink, clock);
     }
 }
