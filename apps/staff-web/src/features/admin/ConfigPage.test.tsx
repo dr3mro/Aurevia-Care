@@ -301,7 +301,9 @@ describe('ConfigPage commands', () => {
       await screen.findByText(adminText('en', 'defineVersion').replace('{key}', key)),
     ).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: adminText('en', 'approve') }));
+    // Defining reloads the history, so the pending row's approve action is
+    // only guaranteed back once the reload settles; await it like the notice.
+    fireEvent.click(await screen.findByRole('button', { name: adminText('en', 'approve') }));
     await screen.findByRole('dialog');
     fireEvent.change(screen.getByLabelText(adminText('en', 'approvalNote')), {
       target: { value: 'Synthetic approval note' },
