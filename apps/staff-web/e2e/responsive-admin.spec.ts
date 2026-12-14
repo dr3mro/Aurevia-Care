@@ -770,18 +770,6 @@ async function expectLiteralOutcomes(ctx: TaskContext): Promise<void> {
   }
 }
 
-/**
- * Whether the RTL skip-link band can cover a control at this viewport.
- * The defect is measured in `responsive-system.spec.ts`: it blocks pointer
- * activation at compact widths and at short viewports such as 844x390. An
- * unknown viewport is treated as covered so a test never taps blind through
- * the translucent overlay.
- */
-function skipLinkCoversControls(page: Page): boolean {
-  const viewport = page.viewportSize();
-  return viewport === null || viewport.width < 768 || viewport.height < 600;
-}
-
 /** Activate a native control by the input method under test. */
 async function activate(ctx: TaskContext, control: Locator): Promise<void> {
   if (ctx.mode === 'tap' || (ctx.mode === 'pointer' && hasTouchPointer())) {
@@ -842,8 +830,8 @@ interface OverflowMeasurement {
 /**
  * Measure overflow inside the screen. A labelled, keyboard-focusable scroller
  * is the intended way to keep a wide clinical table usable at 320 px, so its
- * subtree is exempt from the painted-edge scan; the document-level check for
- * Arabic stays in a dedicated fixme because of the index.html skip-link defect.
+ * subtree is exempt from the painted-edge scan; the document-level Arabic
+ * check runs in its own strict test below.
  */
 async function measureOverflow(page: Page): Promise<OverflowMeasurement> {
   await page.evaluate(() => document.fonts.ready);
@@ -876,9 +864,8 @@ async function measureOverflow(page: Page): Promise<OverflowMeasurement> {
     const regions = elements.filter(isScrollRegion);
     const offenders: string[] = [];
     const clientWidth = empty.documentClientWidth;
-    // Measure edges relative to the screen, not the current viewport scroll:
-    // the known RTL skip-link defect shifts the whole document sideways and
-    // would otherwise make every element look off-screen.
+    // Measure edges relative to the screen, not the current viewport scroll,
+    // so a scrolled main region cannot make its content look off-screen.
     const mainRect = main.getBoundingClientRect();
     for (const element of elements) {
       if (regions.includes(element) || regions.some((region) => region.contains(element))) {
@@ -1403,12 +1390,6 @@ for (const screen of screens) {
         // The Node-side guard proves the substituted role really grants this
         // route; the screen heading in openAndRun proves the screen rendered.
         expect(canAccessRoute('tenant_admin', screen.path)).toBe(true);
-        if (mode === 'pointer' && words.locale === 'ar' && skipLinkCoversControls(page)) {
-          test.fixme(
-            true,
-            'Known production defect outside this task scope: apps/staff-web/index.html gives .skip-link a physical left offset; under RTL at compact widths and short viewports it stretches into a viewport-wide overlay and intercepts every tap.',
-          );
-        }
         await openAndRun({ page, baseURL, screen, words, mode });
       });
     }
@@ -1553,17 +1534,11 @@ for (const words of locales) {
   });
 }
 
-// Real product defect found by this spec: ConfigContent renders the status as
-// `defined ?? approved`, and the approval handler never clears `defined`, so a
-// successful approval keeps showing the previous definition notice. The durable
-// approved row is asserted in the active task above; this notice assertion is
-// parked for the story that owns ConfigPage.tsx.
+// Regression test for #1945: ConfigPage now keeps at most one of the
+// defined/approved notices set, so a successful approval announces itself
+// instead of hiding behind the earlier definition notice.
 for (const words of locales) {
   test(`config status announces approval in ${words.locale}`, async ({ page, baseURL }) => {
-    test.fixme(
-      true,
-      'Known production defect outside this task scope: src/features/admin/ConfigPage.tsx renders defined ?? approved and confirmApproval does not clear defined, so the approval notice stays hidden.',
-    );
     const ctx = await openAndRun({
       page,
       baseURL,
@@ -1577,19 +1552,11 @@ for (const words of locales) {
   });
 }
 
-// Real product defect found by this and earlier specs: apps/staff-web/index.html
-// boots .skip-link with a physical `left: -9999px` while responsive.css uses
-// `inset-inline-start`. Under dir="rtl" the two offsets stretch the link into a
-// viewport-wide overlay and the document scrolls horizontally. The fix belongs
-// to index.html, outside this single-file scope. One strict test per screen is
-// kept parked so the fixing story can re-enable it without rewriting it; the
-// per-pass screen-level assertions above stay active in Arabic.
+// Regression test for #1944: the skip link uses one visually-hidden pattern
+// in both the boot CSS and the app stylesheet, so an Arabic document has no
+// horizontal scroll at any viewport.
 for (const screen of screens) {
   test(`${screen.id}: Arabic document has no horizontal scroll`, async ({ page, baseURL }) => {
-    test.fixme(
-      true,
-      'Known production defect outside this task scope: apps/staff-web/index.html uses a physical left on .skip-link; under dir=rtl it stretches the link and the document scrolls horizontally.',
-    );
     const ctx = await openAndRun({ page, baseURL, screen, words: wordsFor('ar'), mode: 'keyboard' });
     await ctx.page.evaluate(() => document.fonts.ready);
     const widths = await ctx.page.evaluate(() => ({

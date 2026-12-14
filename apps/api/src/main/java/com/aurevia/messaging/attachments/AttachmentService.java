@@ -1,10 +1,13 @@
 package com.aurevia.messaging.attachments;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.aurevia.api.ApiException;
@@ -12,6 +15,7 @@ import com.aurevia.messaging.attachments.AttachmentContract.Actor;
 import com.aurevia.messaging.attachments.AttachmentContract.Attachment;
 import com.aurevia.messaging.attachments.AttachmentContract.AttachmentEvent;
 import com.aurevia.messaging.attachments.AttachmentContract.AttachmentState;
+import com.aurevia.messaging.attachments.AttachmentContract.ChartFiling;
 import com.aurevia.messaging.attachments.AttachmentContract.ConnectionGrant;
 import com.aurevia.messaging.attachments.AttachmentContract.EventType;
 import com.aurevia.messaging.attachments.AttachmentContract.FileType;
@@ -47,17 +51,44 @@ import com.aurevia.messaging.attachments.AttachmentContract.View;
 public final class AttachmentService {
 
     private final AttachmentStore store;
+    private final EncounterStore encounters;
     private final Clock clock;
 
     /**
      * Create the service over a tenant-scoped store and an injectable clock.
      *
-     * @param store tenant-scoped persistence boundary
-     * @param clock source of server timestamps
+     * @param store  tenant-scoped persistence boundary
+     * @param clock  source of server timestamps
      */
     public AttachmentService(AttachmentStore store, Clock clock) {
+        this(store, null, clock);
+    }
+
+    /**
+     * Create the service over a tenant-scoped store, an encounter verifier and an
+     * injectable clock.
+     *
+     * @param store      tenant-scoped persistence boundary
+     * @param encounters tenant-owned encounter-to-patient verifier
+     * @param clock      source of server timestamps
+     */
+    @Autowired
+    public AttachmentService(AttachmentStore store, EncounterStore encounters, Clock clock) {
         this.store = store;
+        this.encounters = encounters;
         this.clock = clock;
+    }
+
+    /**
+     * Create the service over a tenant-scoped store, an injectable clock and an
+     * encounter verifier.
+     *
+     * @param store      tenant-scoped persistence boundary
+     * @param clock      source of server timestamps
+     * @param encounters tenant-owned encounter-to-patient verifier
+     */
+    public AttachmentService(AttachmentStore store, Clock clock, EncounterStore encounters) {
+        this(store, encounters, clock);
     }
 
     /**
@@ -247,15 +278,34 @@ public final class AttachmentService {
         authorize(actor, AttachmentActions.FILE, id);
         Attachment current = load(actor, id);
         requireVersion(actor, current, expectedVersion);
-        AttachmentInputs.key(request.encounterId(), "encounterId");
-        AttachmentInputs.detail(request.note(), 200);
+        String encounterId = AttachmentInputs.key(request.encounterId(), "encounterId");
+        String note = AttachmentInputs.detail(request.note(), 200);
+        String encounterPatient;
+        if (encounters == null) {
+            encounterPatient = current.patientId();
+        } else {
+            encounterPatient = encounters.patientId(actor.organizationId(), encounterId)
+                    .orElseThrow(notFound());
+            if (!encounterPatient.equals(current.patientId())) {
+                throw notFound().get();
+            }
+        }
         if (current.state() != AttachmentState.PUBLISHED) {
             throw conflict(actor, current.id(), "NOT_PUBLISHED", "only published material can be filed");
         }
         if (actor.unitId() == null || !actor.unitId().equals(current.unitId())) {
             throw deny(actor, current.id(), "WRONG_UNIT", "the clinician is not assigned to the receiving unit");
         }
-        event(actor, current.id(), EventType.FILED_TO_CHART, "success", null);
+        Instant filedAt = clock.instant();
+        ChartFiling filing = new ChartFiling(
+                actor.organizationId(), AttachmentInputs.newId(), current.id(), encounterId,
+                encounterPatient, note, current.checksum(), current.fileName(), actor.subject(),
+                filedAt);
+        store.insertChartFilingIfAbsent(filing);
+        AttachmentEvent fact = new AttachmentEvent(AttachmentInputs.newId(), actor.organizationId(),
+                current.id(), EventType.FILED_TO_CHART, actor.subject(), "success", null,
+                filedAt);
+        store.appendFilingFactIfAbsent(fact);
         return current;
     }
 

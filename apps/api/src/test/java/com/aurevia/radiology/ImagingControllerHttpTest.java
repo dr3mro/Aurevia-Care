@@ -268,4 +268,64 @@ class ImagingControllerHttpTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("REVIEW_NOT_FOUND"));
     }
+
+    /** Oversized free text crosses no trust boundary: intake refuses it as 422. */
+    @Test
+    void oversizedClinicalQuestionIsRejectedThroughHttp() throws Exception {
+        ImagingController.IntakeRequest oversized = new ImagingController.IntakeRequest(
+                ORDER, PATIENT, "enc-1", "CT-CHEST", Urgency.ROUTINE, "q".repeat(501),
+                "referring-clinic", "radiology", "clinician-a", "rad-work-queue", "referrer-a",
+                Modality.CT);
+        mvc.perform(post("/api/v1/imaging/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(oversized))
+                        .header("X-Synthetic-Subject", SUBJECT)
+                        .header("X-Active-Organization", ORG))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("NO_CLINICAL_QUESTION"));
+    }
+
+    /** A Study Instance UID longer than the DICOM 64-character VR maximum is refused. */
+    @Test
+    void oversizedStudyInstanceUidIsRejectedThroughHttp() throws Exception {
+        accessionedOrder();
+        when(staff.activeRoles(SUBJECT)).thenReturn(List.of("radiology_staff"));
+        mvc.perform(post("/api/v1/imaging/orders/{orderId}/studies", ORDER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ImagingController.StudyLinkRequest(
+                                3, "1".repeat(65), PATIENT, ACC, WORKSTATION)))
+                        .header("X-Synthetic-Subject", SUBJECT)
+                        .header("X-Active-Organization", ORG))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("INVALID_STUDY"));
+    }
+
+    /** An oversized accession label is refused before any label matching runs. */
+    @Test
+    void oversizedAccessionIsRejectedThroughHttp() throws Exception {
+        accessionedOrder();
+        when(staff.activeRoles(SUBJECT)).thenReturn(List.of("radiology_staff"));
+        mvc.perform(post("/api/v1/imaging/orders/{orderId}/studies", ORDER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ImagingController.StudyLinkRequest(
+                                3, UID, PATIENT, "A".repeat(129), WORKSTATION)))
+                        .header("X-Synthetic-Subject", SUBJECT)
+                        .header("X-Active-Organization", ORG))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("INVALID_ACCESSION"));
+    }
+
+    /** An oversized review resolution is refused before the review lookup runs. */
+    @Test
+    void oversizedResolutionIsRejectedThroughHttp() throws Exception {
+        when(staff.activeRoles(REVIEWER)).thenReturn(List.of("radiology_staff"));
+        mvc.perform(post("/api/v1/imaging/orders/study-link-reviews/resolve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ImagingController.StudyReviewRequest(
+                                ORDER, UID, "r".repeat(501))))
+                        .header("X-Synthetic-Subject", REVIEWER)
+                        .header("X-Active-Organization", ORG))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("RESOLUTION_REQUIRED"));
+    }
 }

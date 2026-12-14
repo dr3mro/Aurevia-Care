@@ -195,6 +195,35 @@ class JdbcTherapyStoreTest {
     }
 
     @Test
+    void trySaveNewEpisodeInsertsAndPersistsChildrenWhenTheReferralIsNew() {
+        when(jdbc.query(contains("ON CONFLICT (organization_id, referral_id) DO NOTHING"),
+                any(SqlParameterSource.class), ArgumentMatchers.<RowMapper<Object>>any()))
+                .thenReturn((List) List.of(EPISODE));
+
+        TherapyAggregate aggregate = new TherapyAggregate(episode(EpisodeState.ACTIVE), null,
+                List.of(), List.of(), List.of(), null, null);
+
+        assertTrue(store.trySaveNewEpisode(aggregate));
+        verify(jdbc).query(contains("ON CONFLICT (organization_id, referral_id) DO NOTHING"),
+                any(SqlParameterSource.class), ArgumentMatchers.<RowMapper<Object>>any());
+    }
+
+    @Test
+    void trySaveNewEpisodeReturnsFalseWhenTheReferralAlreadyOwnsAnEpisode() {
+        // The empty-result side is forced deterministically: the guarded insert
+        // reports no inserted row, so nothing may be persisted for the loser.
+        when(jdbc.query(contains("ON CONFLICT (organization_id, referral_id) DO NOTHING"),
+                any(SqlParameterSource.class), ArgumentMatchers.<RowMapper<Object>>any()))
+                .thenReturn((List) List.of());
+
+        TherapyAggregate aggregate = new TherapyAggregate(episode(EpisodeState.ACTIVE), null,
+                List.of(), List.of(), List.of(), null, null);
+
+        assertFalse(store.trySaveNewEpisode(aggregate));
+        verify(jdbc, times(0)).update(anyString(), any(SqlParameterSource.class));
+    }
+
+    @Test
     void savePersistsEveryFactAndSignsTheDraftNote() {
         store.save(fullAggregate());
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);

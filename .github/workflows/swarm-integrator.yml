@@ -357,6 +357,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             scripts
+            .opencode/config
             tasks
             .github/actions
       - uses: ./.github/actions/setup-tooling-python

@@ -484,4 +484,24 @@ public final class AttachmentContract {
      */
     public record FileRequest(String encounterId, String note) {
     }
+
+    /**
+     * Persisted provenance of one chart filing.
+     *
+     * @param organizationId owning organization
+     * @param id             filing row identifier
+     * @param attachmentId   filed attachment identifier
+     * @param encounterId    owning encounter identifier
+     * @param patientId      patient the encounter is bound to
+     * @param note           non-sensitive provenance note
+     * @param checksum       filed attachment checksum
+     * @param fileName       filed attachment file name
+     * @param actorSubject   authenticated filing actor
+     * @param filedAt        server filing instant
+     * @return the immutable provenance record
+     */
+    public record ChartFiling(String organizationId, String id, String attachmentId,
+                              String encounterId, String patientId, String note, String checksum,
+                              String fileName, String actorSubject, Instant filedAt) {
+    }
 }

@@ -161,15 +161,37 @@ describe('WEB-07 / UX-01 responsive base stylesheet', () => {
     expect(blocks.get('(min-width: 1280px)') ?? '').toMatch(/\.app-shell__nav\s*\{/);
   });
 
-  it('keeps the skip link visible on focus and the ring with an offset', () => {
+  it('keeps the skip link visually hidden until focus and the ring with an offset', () => {
     const css = withoutComments(readStylesheet());
-    expect(ruleBody(css, '.skip-link')).toMatch(/inset-inline-start:\s*-9999px/);
-    expect(ruleBody(css, '.skip-link:focus')).toMatch(/inset-inline-start:/);
+    const base = ruleBody(css, '.skip-link');
+    // A visually-hidden pattern, never an off-screen offset: -9999px paired
+    // with the boot CSS physical offset stretched the link across the RTL
+    // viewport and intercepted taps at compact widths (#1944).
+    expect(base).toMatch(/inline-size:\s*1px/);
+    expect(base).toMatch(/block-size:\s*1px/);
+    expect(base).toMatch(/overflow:\s*hidden/);
+    expect(base).toMatch(/clip-path:\s*inset\(50%\)/);
+    expect(base).not.toMatch(/-9999px/);
+    const focus = ruleBody(css, '.skip-link:focus');
+    expect(focus).toMatch(/inline-size:\s*auto/);
+    expect(focus).toMatch(/clip-path:\s*none/);
+    expect(focus).toMatch(/inset-inline-start:/);
     expect(ruleBody(css, ':focus-visible')).toMatch(/outline:\s*var\(--sc-border-width-focus/);
     expect(ruleBody(css, ':focus-visible')).toMatch(
       /outline-offset:\s*var\(--sc-border-width-focus/,
     );
     expect(css).not.toMatch(/outline:\s*(?:none|0)\b/);
+  });
+
+  it('boots the skip link without physical offsets in index.html', () => {
+    const htmlPath = resolve(moduleRoot, 'index.html');
+    const html = existsSync(htmlPath) ? readFileSync(htmlPath, 'utf8') : '';
+    const withoutHtmlComments = html.replace(/<!--[\s\S]*?-->/g, '');
+    expect(withoutHtmlComments).not.toMatch(
+      /\.skip-link[^{]*\{[^}]*\b(?:left|right|top|bottom)\s*:/,
+    );
+    expect(withoutHtmlComments).not.toMatch(/-9999px/);
+    expect(withoutHtmlComments).toMatch(/clip-path:\s*inset\(50%\)/);
   });
 
   it('maps safe-area insets, honours reduced motion and wraps long values', () => {

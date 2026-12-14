@@ -27,6 +27,15 @@ def slots_default():
     return match.group(1)
 
 
+def spec_default():
+    """Return the specification path scripts/check-docs.py opens in check()."""
+    source = (ROOT / "scripts" / "check-docs.py").read_text(encoding="utf-8")
+    match = re.search(r'^SPEC\s*=\s*"([^"]+)"', source, re.MULTILINE)
+    if not match:
+        raise AssertionError("scripts/check-docs.py must declare a SPEC path")
+    return match.group(1)
+
+
 def checkout_paths(path):
     """Collect sparse-checkout patterns from every step of every job in a workflow."""
     config = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -100,6 +109,31 @@ class SwarmSparseCheckoutTest(unittest.TestCase):
         setup = next(i for i, step in enumerate(steps)
                      if step.get("uses") == "./.github/actions/setup-tooling-python")
         self.assertLess(checkout, setup)
+
+    def test_jobs_that_run_docs_guarded_commands_check_out_the_spec(self):
+        """continue and reconcile-tasks reach check-docs.check() via current_doc_errors.
+
+        A sparse checkout without the spec's parent directory makes these
+        [skip ci] tracker writers fail closed and stops the swarm queue.
+        """
+        spec_dir = str(Path(spec_default()).parent)
+        guarded = ("swarm.py continue", "swarm.py reconcile-tasks")
+        matched = []
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            config = yaml.safe_load(path.read_text(encoding="utf-8"))
+            for name, job in config["jobs"].items():
+                checkouts = job_checkout_paths(job)
+                if not checkouts:
+                    # A full checkout already contains the specification.
+                    continue
+                steps = job.get("steps", [])
+                if not any(command in str(step.get("run", "")) for step in steps
+                           for command in guarded):
+                    continue
+                matched.append((path.name, name))
+                with self.subTest(workflow=path.name, job=name):
+                    self.assertIn(spec_dir, checkouts)
+        self.assertTrue(matched, "no guarded swarm command found in any job")
 
 
 if __name__ == "__main__":

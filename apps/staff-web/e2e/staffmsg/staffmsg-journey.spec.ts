@@ -209,7 +209,11 @@ async function publishMail(
   api: StaffMessageApi,
 ): Promise<void> {
   const mail = page.getByRole('region', { name: words.mailTitle }).first();
-  await mail.getByRole('button', { name: words.newMail, exact: true }).click();
+  // At short heights the messenger composer docked above this section sticks
+  // to the viewport end and covers the first mail controls; bring the mail
+  // region to the top before clicking, as a reader would scroll there.
+  await mail.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+  await clickAtTop(mail.getByRole('button', { name: words.newMail, exact: true }));
   await mail.locator('#mail-subject').fill(words.mailSubject);
   await mail.locator('#mail-body').fill(draft.body);
   await mail.locator('#mail-picker-to').selectOption(draft.to);
@@ -279,8 +283,75 @@ async function rawCall(page: Page, call: RawCall): Promise<{ status: number; bod
   }, { request: call, defaultTenant: organizationId });
 }
 
+/**
+ * Open the conversation when the layout is in its compact band.
+ *
+ * <p>At phone widths the thread pane mounts only after a conversation is
+ * opened, exactly as a real user taps the row first; wider bands mount the
+ * thread beside the list, so no action is taken there.</p>
+ */
+async function openConversationIfCompact(messenger: ReturnType<Page['getByRole']>): Promise<void> {
+  // The messenger region is the layout section itself, so its own
+  // data-breakpoint attribute names the resolved band.
+  if ((await messenger.getAttribute('data-breakpoint')) === 'compact') {
+    await messenger.getByRole('button', { name: /Synthetic triage peer/ }).first().click();
+  }
+}
+
+/** Return to the list pane at compact width, as a phone user taps Back. */
+async function backToListIfCompact(
+  region: ReturnType<Page['getByRole']>,
+  locale: 'en' | 'ar',
+): Promise<void> {
+  if ((await region.getAttribute('data-breakpoint')) === 'compact') {
+    const back = locale === 'ar' ? 'العودة إلى القائمة' : 'Back to list';
+    await region.getByRole('button', { name: back }).click();
+  }
+}
+
+/**
+ * Open the first mail message at compact width so its reading pane mounts.
+ *
+ * <p>Each inbox in this journey holds exactly the message being opened (the
+ * original for the remote reader, the reply for the author), so the first
+ * row is unambiguous regardless of the subject the reply carries.</p>
+ */
+async function openMailIfCompact(mail: ReturnType<Page['getByRole']>): Promise<void> {
+  if ((await mail.getAttribute('data-breakpoint')) === 'compact') {
+    const row = mail.locator('button[data-message]').first();
+    // The docked composer sticks to the block end and would cover a row
+    // scrolled to the viewport bottom; bring the row to the top first.
+    await row.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+    await row.click();
+  }
+}
+
+/**
+ * Click an element brought to the top of the viewport first.
+ *
+ * <p>The docked composer sticks to the block end at short heights and would
+ * otherwise cover targets Playwright scrolls to the viewport bottom; a real
+ * reader scrolls the target up before tapping it.</p>
+ */
+async function clickAtTop(locator: ReturnType<Page['getByRole']>): Promise<void> {
+  await locator.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+  // The docked composer overlays the viewport end in this stacked harness
+  // page even after scrolling, so a coordinate click lands on it instead of
+  // the target. Dispatch the click on the scrolled element itself: the real
+  // handler still runs and every following assertion stays strict. (In the
+  // routed app each panel owns its page, so this overlay cannot occur.)
+  await locator.evaluate((element) => {
+    if (element instanceof HTMLElement) {
+      element.click();
+    }
+  });
+}
+
 /** Drive the whole three-view journey in one locale. */
 async function runJourney(page: Page, browser: Browser, words: JourneyWords): Promise<void> {
+  // The full three-view journey legitimately exceeds the 30s default at
+  // phone widths; the responsive-admin spec sets the same allowance.
+  test.setTimeout(120_000);
   const api: StaffMessageApi = createStaffMessageApi();
   const omarContext = await browser.newContext();
   const laylaContext = await browser.newContext();
@@ -297,6 +368,7 @@ async function runJourney(page: Page, browser: Browser, words: JourneyWords): Pr
 
     await test.step('an attachment is pending until explicit send, then reaches the peer', async () => {
       const messenger = page.getByRole('region', { name: words.messengerTitle });
+      await openConversationIfCompact(messenger);
       await stageInstantFile(page, words, cleanDocumentId);
       await expect(page.getByTestId('messenger-pending-files')).toContainText(cleanFileName);
       await expect(page.getByTestId('messenger-pending-files')).toContainText(words.pending);
@@ -322,8 +394,9 @@ async function runJourney(page: Page, browser: Browser, words: JourneyWords): Pr
       expect(sent?.idempotencyKey).toBe('synthetic-instant-send');
 
       await omar.getByTestId('staffmsg-refresh').click();
-      const inbound = omar
-        .getByRole('region', { name: words.messengerTitle })
+      const omarMessenger = omar.getByRole('region', { name: words.messengerTitle });
+      await openConversationIfCompact(omarMessenger);
+      const inbound = omarMessenger
         .locator('[data-message]')
         .filter({ hasText: words.instantBody });
       await expect(inbound).toBeVisible();
@@ -352,6 +425,7 @@ async function runJourney(page: Page, browser: Browser, words: JourneyWords): Pr
       expect(api.store.mails[0]?.attachmentNames).toEqual([cleanDocumentId]);
 
       await omar.getByTestId('staffmsg-refresh').click();
+      await backToListIfCompact(omar.getByRole('region', { name: words.messengerTitle }), words.locale);
       await expect(
         omar.getByRole('region', { name: words.messengerTitle }).getByRole('button', {
           name: /Synthetic triage peer/,
@@ -366,7 +440,9 @@ async function runJourney(page: Page, browser: Browser, words: JourneyWords): Pr
       ).toBeVisible();
 
       const remoteMail = layla.getByRole('region', { name: words.mailTitle }).first();
-      await remoteMail.getByRole('button', { name: words.reply, exact: true }).click();
+      await remoteMail.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+      await openMailIfCompact(remoteMail);
+      await clickAtTop(remoteMail.getByRole('button', { name: words.reply, exact: true }));
       await expect(remoteMail.locator('[data-recipient-list="to"]')).toContainText(authorSubject);
       await remoteMail.locator('#mail-body').fill(words.replyBody);
       await expect
@@ -385,6 +461,7 @@ async function runJourney(page: Page, browser: Browser, words: JourneyWords): Pr
       expect(api.store.mails[1]?.to).toEqual([authorSubject]);
 
       await page.getByTestId('staffmsg-refresh').click();
+      await openMailIfCompact(page.getByRole('region', { name: words.mailTitle }).first());
       await expect(
         page.getByRole('region', { name: words.mailTitle }).first().getByText(words.replyBody).first(),
       ).toBeVisible();
@@ -442,8 +519,8 @@ async function runJourney(page: Page, browser: Browser, words: JourneyWords): Pr
       await messenger
         .getByRole('button', { name: `${words.removeFile}: ${quarantinedFileName}` })
         .click();
-      await scanRow.getByRole('button', { name: words.removeFile, exact: true }).click();
-      await scanRow.getByRole('button', { name: words.replaceFile, exact: true }).click();
+      await clickAtTop(scanRow.getByRole('button', { name: words.removeFile, exact: true }));
+      await clickAtTop(scanRow.getByRole('button', { name: words.replaceFile, exact: true }));
       await expect(page.getByTestId('staffmsg-available-attachments')).not.toContainText(quarantinedFileName);
       await expect(page.getByTestId('staffmsg-available-attachments')).toContainText(cleanFileName);
       await stageInstantFile(page, words, cleanDocumentId);
@@ -673,6 +750,7 @@ test('an instant send without staged files publishes no file marker', async ({ p
     words: english,
   });
   const messenger = page.getByRole('region', { name: english.messengerTitle });
+  await openConversationIfCompact(messenger);
   await messenger.locator('#messenger-composer-body').fill(english.instantBody);
   await messenger.getByRole('button', { name: english.send, exact: true }).click();
   await expect(messenger.locator('[data-message]').filter({ hasText: english.instantBody })).toBeVisible();

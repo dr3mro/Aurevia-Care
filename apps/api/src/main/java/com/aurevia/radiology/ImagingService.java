@@ -44,6 +44,18 @@ import com.aurevia.radiology.RadTypes.StudyLinkReviewStatus;
  */
 public final class ImagingService {
 
+    /** Longest accepted clinical question; free-text bound shared with patient-access summaries. */
+    public static final int MAX_CLINICAL_QUESTION_LENGTH = 500;
+
+    /** Longest accepted Study Instance UID: the DICOM UID VR value length maximum. */
+    public static final int MAX_STUDY_INSTANCE_UID_LENGTH = 64;
+
+    /** Longest accepted accession label; identifier bound shared with patient-access tokens. */
+    public static final int MAX_ACCESSION_LENGTH = 128;
+
+    /** Longest accepted study-link review resolution; free-text bound matching the clinical question. */
+    public static final int MAX_RESOLUTION_LENGTH = 500;
+
     private final RadPolicyCatalog policies;
     private final Clock clock;
     private final Map<String, Map<String, List<ImagingOrder>>> orders = new HashMap<>();
@@ -80,7 +92,8 @@ public final class ImagingService {
         requireText(command.orderId(), "INVALID_ORDER", "order identifier is required");
         requireText(command.patientId(), "INVALID_PATIENT", "patient identifier is required");
         requireText(command.orderCode(), "INVALID_ORDER_CODE", "order code is required");
-        requireText(command.clinicalQuestion(), "NO_CLINICAL_QUESTION", "a clinical question is required");
+        requireText(command.clinicalQuestion(), "NO_CLINICAL_QUESTION", "a clinical question is required",
+                MAX_CLINICAL_QUESTION_LENGTH);
         requireText(command.sourceActor(), "INVALID_SOURCE", "source actor is required");
         requireText(command.destination(), "INVALID_DESTINATION", "destination is required");
         requireText(command.workQueue(), "INVALID_QUEUE", "responsible work queue is required");
@@ -160,7 +173,8 @@ public final class ImagingService {
         requireText(command.organizationId(), "INVALID_ORGANIZATION", "active organization is required");
         requireText(command.subject(), "INVALID_ACTOR", "actor is required");
         requireText(command.orderId(), "INVALID_ORDER", "order identifier is required");
-        requireText(command.accession(), "INVALID_ACCESSION", "accession is required");
+        requireText(command.accession(), "INVALID_ACCESSION", "accession is required",
+                MAX_ACCESSION_LENGTH);
         requireText(command.accessionIssuer(), "INVALID_ISSUER", "accession issuer is required");
         if (!RadRules.mayAccession(command.roles())) {
             throw forbidden("accession");
@@ -205,10 +219,12 @@ public final class ImagingService {
         requireText(command.organizationId(), "INVALID_ORGANIZATION", "active organization is required");
         requireText(command.subject(), "INVALID_ACTOR", "actor is required");
         requireText(command.orderId(), "INVALID_ORDER", "order identifier is required");
-        requireText(command.studyInstanceUid(), "INVALID_STUDY", "study instance UID is required");
+        requireText(command.studyInstanceUid(), "INVALID_STUDY", "study instance UID is required",
+                MAX_STUDY_INSTANCE_UID_LENGTH);
         requireText(command.workstationRef(), "INVALID_WORKSTATION", "partner workstation is required");
         requireText(command.patientId(), "INVALID_PATIENT", "patient identifier is required");
-        requireText(command.accession(), "INVALID_ACCESSION", "accession is required");
+        requireText(command.accession(), "INVALID_ACCESSION", "accession is required",
+                MAX_ACCESSION_LENGTH);
         if (!RadRules.mayAssociate(command.roles())) {
             throw forbidden("study association");
         }
@@ -266,8 +282,10 @@ public final class ImagingService {
         requireText(command.organizationId(), "INVALID_ORGANIZATION", "active organization is required");
         requireText(command.subject(), "INVALID_ACTOR", "actor is required");
         requireText(command.orderId(), "INVALID_ORDER", "order identifier is required");
-        requireText(command.studyInstanceUid(), "INVALID_STUDY", "study instance UID is required");
-        requireText(command.resolution(), "RESOLUTION_REQUIRED", "a review resolution is required");
+        requireText(command.studyInstanceUid(), "INVALID_STUDY", "study instance UID is required",
+                MAX_STUDY_INSTANCE_UID_LENGTH);
+        requireText(command.resolution(), "RESOLUTION_REQUIRED", "a review resolution is required",
+                MAX_RESOLUTION_LENGTH);
         if (!RadRules.mayAssociate(command.roles())) {
             throw forbidden("study link review");
         }
@@ -541,7 +559,21 @@ public final class ImagingService {
     }
 
     private static void requireText(String value, String code, String message) {
-        if (value == null || value.isBlank()) {
+        requireText(value, code, message, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Require non-blank text within a bound, so untrusted command text cannot
+     * cross the radiology trust boundary unbounded.
+     *
+     * @param value     candidate text
+     * @param code      stable 422 error code for blank or oversized text
+     * @param message   denial message
+     * @param maxLength maximum accepted length in characters
+     * @throws ApiException when the text is null, blank or longer than the bound
+     */
+    private static void requireText(String value, String code, String message, int maxLength) {
+        if (value == null || value.isBlank() || value.length() > maxLength) {
             throw new ApiException(422, code, message);
         }
     }

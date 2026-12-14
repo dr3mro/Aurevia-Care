@@ -1,6 +1,7 @@
 package com.aurevia.messaging.governance;
 
 import java.time.Instant;
+import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonValue;
 
@@ -355,6 +356,60 @@ public final class MessagingAuditContract {
      * @return the immutable decision
      */
     public record RetentionDecision(String resourceId, boolean eligible, String reason) {
+    }
+
+    /**
+     * Append-only evidence of one retention deletion of active messaging data.
+     *
+     * <p>Carries governance facts only: identifiers, the approved reason, the
+     * server-owned authority that approved the retention window and the instant
+     * the decision was applied. No message body or clinical payload crosses
+     * into evidence. The owning organization is repeated so forced row-level
+     * security and the replay-unique key can be enforced on every write. Blank
+     * attribution is deliberately not rejected here: the database constraint
+     * rejects it inside the same transaction as the deletion, so a failed
+     * evidence append rolls the irreversible DELETE back.</p>
+     *
+     * @param organizationId owning organization
+     * @param resourceId     deleted resource identifier
+     * @param reason         non-blank approved retention reason
+     * @param approvedBy     server-owned retention authority
+     * @param deletedAt      instant the decision was applied
+     * @return the immutable evidence fact
+     */
+    public record DeletionEvidence(String organizationId, String resourceId, String reason,
+                                   String approvedBy, Instant deletedAt) {
+    }
+
+    /**
+     * One cursor-paginated page of append-only retention deletion evidence.
+     *
+     * <p>The {@code nextCursor} is the opaque {@code <deletedAt>:<resourceId>}
+     * of the last returned row, or {@code null} on the final page.</p>
+     *
+     * @param items      evidence rows on this page
+     * @param nextCursor opaque cursor for the next page, or {@code null}
+     */
+    public record DeletionEvidencePage(List<DeletionEvidence> items, String nextCursor) {
+
+        /**
+         * Freeze the page list so callers cannot mutate an evidence projection.
+         *
+         * @throws NullPointerException when items is null
+         */
+        public DeletionEvidencePage {
+            items = List.copyOf(items);
+        }
+
+        /**
+         * Return the immutable evidence list.
+         *
+         * @return evidence rows on this page
+         */
+        @Override
+        public List<DeletionEvidence> items() {
+            return List.copyOf(items);
+        }
     }
 
     /**

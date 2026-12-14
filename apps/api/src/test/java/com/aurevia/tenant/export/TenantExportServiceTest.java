@@ -225,6 +225,27 @@ class TenantExportServiceTest {
     }
 
     @Test
+    void nonAdminDownloadIsDeniedAndAuditedWithoutTouchingTheStore() {
+        when(authorization.mayExport(any())).thenReturn(false);
+        ApiException failure = assertThrows(ApiException.class, () -> service.download("job-denied"));
+        assertEquals(403, failure.status());
+        verify(audit).append(any(), eq("TENANT_EXPORT"), eq("EXPORT_DENIED"), eq("EXPORT"), eq("TENANT_EXPORT"),
+                eq("download"), eq("DENIED"));
+        verify(store, never()).find(any(String.class));
+    }
+
+    @Test
+    void nonAdminExpireIsDeniedAndAuditedWithoutTouchingTheStore() {
+        when(authorization.mayExport(any())).thenReturn(false);
+        ApiException failure = assertThrows(ApiException.class, () -> service.expire("job-denied"));
+        assertEquals(403, failure.status());
+        verify(audit).append(any(), eq("TENANT_EXPORT"), eq("EXPORT_DENIED"), eq("EXPORT"), eq("TENANT_EXPORT"),
+                eq("expire"), eq("DENIED"));
+        verify(store, never()).find(any(String.class));
+        verify(store, never()).markExpired(any(String.class));
+    }
+
+    @Test
     void missingTenantContextIsDenied() {
         TenantContext.clear();
         ApiException failure = assertThrows(ApiException.class, () -> service.start());

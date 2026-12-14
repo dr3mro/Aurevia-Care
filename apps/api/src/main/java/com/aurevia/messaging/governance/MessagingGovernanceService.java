@@ -14,6 +14,8 @@ import com.aurevia.messaging.governance.MessagingAuditContract.AuditAction;
 import com.aurevia.messaging.governance.MessagingAuditContract.AuditEvent;
 import com.aurevia.messaging.governance.MessagingAuditContract.ConnectionReference;
 import com.aurevia.messaging.governance.MessagingAuditContract.CopyRequest;
+import com.aurevia.messaging.governance.MessagingAuditContract.DeletionEvidence;
+import com.aurevia.messaging.governance.MessagingAuditContract.DeletionEvidencePage;
 import com.aurevia.messaging.governance.MessagingAuditContract.CreateExportRequest;
 import com.aurevia.messaging.governance.MessagingAuditContract.ExportProvenance;
 import com.aurevia.messaging.governance.MessagingAuditContract.ExportRecord;
@@ -30,6 +32,8 @@ import com.aurevia.messaging.governance.MessagingAuditContract.RevocationEffect;
 import com.aurevia.messaging.governance.MessagingAuditContract.RetentionDecision;
 import com.aurevia.messaging.governance.MessagingAuditContract.RetentionPolicy;
 import com.aurevia.tenant.TenantContext;
+import com.aurevia.api.contract.Cursor;
+import com.aurevia.api.contract.PageRequest;
 
 /**
  * MSG-07 governance domain service.
@@ -128,6 +132,36 @@ public class MessagingGovernanceService {
         return filter == null
                 ? store.auditEvents(context.organizationId())
                 : store.auditEvents(context.organizationId(), filter);
+    }
+
+
+    /**
+     * Read a tenant-scoped page of append-only retention deletion evidence.
+     *
+     * <p>The read is appended as a separate audit fact so deletion evidence
+     * access is never invisible.</p>
+     *
+     * @param cursorToken opaque cursor token, or {@code null} for the first page
+     * @param limitValue  raw page size, or {@code null}/blank for the default
+     * @return one page with an opaque next cursor when more rows exist
+     * @throws ApiException on invalid input, missing context or denial
+     */
+    public DeletionEvidencePage deletionEvidence(String cursorToken, String limitValue) {
+        TenantContext context = requireContext();
+        authorize(context, AuditAction.AUDIT_READ, "DELETION_EVIDENCE");
+        PageRequest page = PageRequest.parse(cursorToken, limitValue, context.organizationId());
+        List<DeletionEvidence> rows = store.deletionEvidence(
+                context.organizationId(), page.cursor(), page.limit() + 1);
+        boolean hasMore = rows.size() > page.limit();
+        List<DeletionEvidence> pageRows = hasMore ? rows.subList(0, page.limit()) : rows;
+        String nextCursor = null;
+        if (hasMore) {
+            DeletionEvidence last = pageRows.get(pageRows.size() - 1);
+            nextCursor = Cursor.encode(new Cursor(context.organizationId(),
+                    last.deletedAt().toString(), last.resourceId()));
+        }
+        append(context, AuditAction.AUDIT_READ, "DELETION_EVIDENCE", SYSTEM_SCOPE, Outcome.SUCCESS);
+        return new DeletionEvidencePage(List.copyOf(pageRows), nextCursor);
     }
 
     /**

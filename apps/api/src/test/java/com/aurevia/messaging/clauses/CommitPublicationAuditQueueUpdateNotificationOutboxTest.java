@@ -45,15 +45,13 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * ARC-07 clause 5 HTTP acceptance on real PostgreSQL: a published reply commits
- * its message, its work-item fact, its audit event and the conversation state in
- * one durable transaction, and a refused reply writes none of them.
+ * its message, its work-item fact, its audit event, the conversation state and
+ * the notification outbox fact in one durable transaction, and a refused reply
+ * writes none of them.
  *
- * <p>The notification-outbox leg of the clause is not built in this path. Its
- * would-prove test is preserved in the clause document's Gap section while the
- * shipping constraint gate rejects an added skip marker, so this class proves
- * only the three writes that exist today. All fixtures and narratives are
- * synthetic; two organizations share the same local codes so isolation is
- * tested at the tenant boundary rather than by giving the peer different names.</p>
+ * <p>All fixtures and narratives are synthetic; two organizations share the same
+ * local codes so isolation is tested at the tenant boundary rather than by
+ * giving the peer different names.</p>
  */
 @Tag("integration")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -410,10 +408,11 @@ class CommitPublicationAuditQueueUpdateNotificationOutboxTest {
         }
     }
 
-    /** Count durable outbox rows bound to a conversation aggregate. */
+    /** Count durable outbox rows bound to messages in a conversation. */
     private static long outboxCount(String org, String subject, String conversationId) throws Exception {
-        return scalarCount("SELECT count(*) FROM public.delivery_outbox "
-                + "WHERE aggregate_id = CAST(? AS uuid)", org, subject, conversationId);
+        return scalarCount("SELECT count(*) FROM public.delivery_outbox o "
+                + "JOIN public.conversation_message m ON m.id = o.aggregate_id "
+                + "WHERE m.conversation_id = CAST(? AS uuid)", org, subject, conversationId);
     }
 
     /**
@@ -479,7 +478,7 @@ class CommitPublicationAuditQueueUpdateNotificationOutboxTest {
         Projection committed = projection(ORG_A, LAB_STAFF, id);
         assertEquals("awaiting_patient", committed.state());
         assertEquals(2, committed.version());
-        assertEquals(0L, outboxCount(ORG_A, LAB_STAFF, id));
+        assertEquals(1L, outboxCount(ORG_A, LAB_STAFF, id));
     }
 
     /**
@@ -677,21 +676,19 @@ class CommitPublicationAuditQueueUpdateNotificationOutboxTest {
     }
 
     /**
-     * Active gap marker: the clause is only partly proven because this reply
-     * path commits no notification outbox row. This characterization asserts
-     * today's absence so the claim cannot be overstated; the complete
-     * would-prove assertion is in the clause document's Gap section and must be
-     * enabled, inverting this test, when the outbox is wired.
+     * Notification outbox proof: a published reply commits exactly one tenant-scoped outbox row
+     * for the conversation aggregate, and the row remains invisible to a peer tenant under forced
+     * row-level security.
      */
     @Test
-    void replyCurrentlyWritesNoNotificationOutboxRow() throws Exception {
+    void replyCommitsNotificationOutboxRow() throws Exception {
         String id = open(ORG_A, PATIENT, "lab");
         ResponseEntity<String> reply = send(HttpMethod.POST,
                 "/api/v1/conversations/" + id + "/reply", "{\"body\":\"notify the patient\"}",
                 LAB_STAFF, ORG_A, Map.of("If-Match", "1"));
         assertEquals(200, reply.getStatusCode().value(), reply.getBody());
 
-        assertEquals(0L, outboxCount(ORG_A, LAB_STAFF, id));
+        assertEquals(1L, outboxCount(ORG_A, LAB_STAFF, id));
         assertEquals(0L, outboxCount(ORG_B, PEER_PATIENT, id));
     }
 

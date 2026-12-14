@@ -12,12 +12,14 @@ import java.util.regex.Pattern;
 import com.aurevia.api.ApiException;
 import com.aurevia.authz.ActionPolicy;
 import com.aurevia.authz.specialty.SpecialtyActions;
+import com.aurevia.clinical.notes.ClinicalNoteService;
 import com.aurevia.exchange.critical.CriticalActions;
 import com.aurevia.exchange.release.ReleaseActionPolicy;
 import com.aurevia.exchange.response.ExchangeResponseActionPolicy;
 import com.aurevia.finance.FinanceActions;
 import com.aurevia.lab.accession.LabActionPolicy;
 import com.aurevia.messaging.acknowledgment.InstructionFactActions;
+import com.aurevia.prescription.PrescriptionActions;
 import com.aurevia.scheduling.checkin.WorklistPolicy;
 
 /**
@@ -57,6 +59,10 @@ public final class CommandCatalog {
     public static final String FINANCE_POLICY = "FinanceActions";
     /** Patient instruction facts owned by the MSG-05 policy. */
     public static final String INSTRUCTION_POLICY = "InstructionFactActions";
+    /** Clinical-note creation owned by the clinical-note service policy. */
+    public static final String CLINICAL_NOTE_POLICY = "ClinicalNoteService";
+    /** Prescription-draft commands owned by the prescription action policy. */
+    public static final String PRESCRIPTION_POLICY = "PrescriptionActions";
 
     /** A route variable such as {@code {id}}; variable names are not part of route identity. */
     private static final Pattern PATH_VARIABLE = Pattern.compile("\\{[^/{}]+\\}");
@@ -268,6 +274,17 @@ public final class CommandCatalog {
                 new CommandDefinition("createFinanceInvoice", FinanceActions.CREATE, "POST",
                         "/api/v1/finance/invoices", FINANCE_POLICY, false),
                 new CommandDefinition("acknowledgePublishedInstruction", InstructionFactActions.ACKNOWLEDGE,
-                        "POST", "/api/v1/instructions/acknowledge", INSTRUCTION_POLICY, false)));
+                        "POST", "/api/v1/instructions/acknowledge", INSTRUCTION_POLICY, false),
+                // Keyed creation routes whose handlers already enforce their own
+                // domain authorization on every request. Registering them here
+                // (mapping-only, never gated) lets the idempotency filter
+                // re-authorize a same-key replay against the owning policy and
+                // return the frozen response instead of refusing it (#1937, #1911).
+                new CommandDefinition("createClinicalNote", ClinicalNoteService.CREATE, "POST",
+                        "/api/v1/clinical-notes", CLINICAL_NOTE_POLICY, false),
+                new CommandDefinition("createPrescriptionDraft", PrescriptionActions.CREATE_DRAFT, "POST",
+                        "/api/v1/prescription-drafts", PRESCRIPTION_POLICY, false),
+                new CommandDefinition("selectDraftMedication", PrescriptionActions.SELECT_MEDICATION, "POST",
+                        "/api/v1/prescription-drafts/{id}/select-medication", PRESCRIPTION_POLICY, false)));
     }
 }

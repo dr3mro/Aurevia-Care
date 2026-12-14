@@ -27,6 +27,9 @@ import org.springframework.web.client.RestClient;
 
 import org.flywaydb.core.Flyway;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
 /**
  * S-G1-05 acceptance: draft to signed, amendments, addenda and entered-in-error
  * with preserved originals (CLN-05). All records are synthetic.
@@ -43,6 +46,7 @@ class ClinicalNoteRevisionIntegrationTest {
     private static final String URL = "jdbc:postgresql://127.0.0.1:5432/aurevia_cln05_it";
     private static final String ADMIN = System.getenv().getOrDefault(
             "AUREVIA_PG_ADMIN", System.getProperty("user.name"));
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     RestClient rest;
 
@@ -125,6 +129,12 @@ class ClinicalNoteRevisionIntegrationTest {
 
     private ResponseEntity<String> request(HttpMethod method, String uri, String body,
                                            String subject, String org, String ifMatch) {
+        return request(method, uri, body, subject, org, ifMatch, null);
+    }
+
+    private ResponseEntity<String> request(HttpMethod method, String uri, String body,
+                                           String subject, String org, String ifMatch,
+                                           String idempotencyKey) {
         HttpHeaders headers = new HttpHeaders();
         if (subject != null) {
             headers.set("X-Synthetic-Subject", subject);
@@ -134,6 +144,9 @@ class ClinicalNoteRevisionIntegrationTest {
         }
         if (ifMatch != null) {
             headers.set("If-Match", ifMatch);
+        }
+        if (idempotencyKey != null) {
+            headers.set("Idempotency-Key", idempotencyKey);
         }
         headers.setContentType(MediaType.APPLICATION_JSON);
         RestClient.RequestBodySpec spec = rest.method(method).uri(uri)
@@ -153,6 +166,15 @@ class ClinicalNoteRevisionIntegrationTest {
 
     private ResponseEntity<String> create(String subject, String org) {
         return request(HttpMethod.POST, "/api/v1/clinical-notes", createBody(PATIENT_ID), subject, org);
+    }
+
+    /** Parse one response body for structural equality against its frozen replay. */
+    private static JsonNode json(String body) {
+        try {
+            return MAPPER.readTree(body);
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     private static String field(String json, String key) {
@@ -369,6 +391,67 @@ class ClinicalNoteRevisionIntegrationTest {
                 "/api/v1/clinical-notes/" + id + "/sign",
                 "{\"attestation\":\"attested\"}", "clinician-b", ORG_B, "\"1\"").getStatusCode());
         assertEquals(before + 1, auditCount("NOTE_SIGN", "NOT_FOUND", ORG_B));
+    }
+
+    @Test
+    void peerTenantEditAuditIsCommittedAfterRollback() throws Exception {
+        String id = field(create("clinician-a", ORG_A).getBody(), "id");
+        long before = auditCount("NOTE_EDIT", "NOT_FOUND", ORG_B);
+        // A peer-tenant PUT edit is concealed as 404 inside the guarded
+        // transaction. Its NOTE_EDIT/NOT_FOUND audit must survive that
+        // rollback and be committed in the caller's tenant (OPS-02, #1936),
+        // while the owner's note keeps its original revision untouched.
+        ResponseEntity<String> stolen = request(HttpMethod.PUT, "/api/v1/clinical-notes/" + id,
+                "{\"title\":\"Stolen\",\"content\":\"Stolen content\"}", "clinician-b", ORG_B, "\"1\"");
+        assertEquals(HttpStatus.NOT_FOUND, stolen.getStatusCode(), stolen.getBody());
+        assertEquals("NOT_FOUND", field(stolen.getBody(), "code"));
+        assertEquals(before + 1, auditCount("NOTE_EDIT", "NOT_FOUND", ORG_B));
+
+        ResponseEntity<String> view = request(HttpMethod.GET, "/api/v1/clinical-notes/" + id,
+                null, "clinician-a", ORG_A);
+        assertEquals(HttpStatus.OK, view.getStatusCode(), view.getBody());
+        assertEquals("1", field(view.getBody(), "version"));
+        assertTrue(view.getBody().contains("Chief concern: chest pain"),
+                "the peer edit must not have stored any change");
+        assertTrue(!view.getBody().contains("Stolen content"),
+                "the peer edit content must never reach the owner's history");
+    }
+
+    @Test
+    void identicalKeyedRetryReplaysFrozenClinicalNoteCreation() throws Exception {
+        long before = auditCount("NOTE_CREATE", "SUCCESS", ORG_A);
+        String key = "idem-clinical-note-1";
+        ResponseEntity<String> first = request(HttpMethod.POST, "/api/v1/clinical-notes",
+                createBody(PATIENT_ID), "clinician-a", ORG_A, null, key);
+        assertEquals(HttpStatus.OK, first.getStatusCode(), first.getBody());
+        assertEquals(before + 1, auditCount("NOTE_CREATE", "SUCCESS", ORG_A));
+
+        // The sequential retry replays the frozen response through durable
+        // replay authorization instead of creating a second draft (#1937).
+        ResponseEntity<String> retry = request(HttpMethod.POST, "/api/v1/clinical-notes",
+                createBody(PATIENT_ID), "clinician-a", ORG_A, null, key);
+        assertEquals(HttpStatus.OK, retry.getStatusCode(), retry.getBody());
+        assertEquals(json(first.getBody()), json(retry.getBody()),
+                "replayed body must equal the frozen body");
+        assertEquals(before + 1, auditCount("NOTE_CREATE", "SUCCESS", ORG_A),
+                "a replayed creation must not audit a second success");
+    }
+
+    @Test
+    void sameKeyWithChangedBodyIsRejectedForClinicalNoteCreation() throws Exception {
+        long before = auditCount("NOTE_CREATE", "SUCCESS", ORG_A);
+        String key = "idem-clinical-note-2";
+        ResponseEntity<String> first = request(HttpMethod.POST, "/api/v1/clinical-notes",
+                createBody(PATIENT_ID), "clinician-a", ORG_A, null, key);
+        assertEquals(HttpStatus.OK, first.getStatusCode(), first.getBody());
+
+        String changed = createBody(PATIENT_ID).replace("Chief concern: chest pain", "Different concern");
+        ResponseEntity<String> conflict = request(HttpMethod.POST, "/api/v1/clinical-notes",
+                changed, "clinician-a", ORG_A, null, key);
+        assertEquals(422, conflict.getStatusCode().value(), conflict.getBody());
+        assertEquals("IDEMPOTENCY_KEY_REUSED", field(conflict.getBody(), "code"));
+        assertEquals(before + 1, auditCount("NOTE_CREATE", "SUCCESS", ORG_A),
+                "a rejected key reuse must not create a second draft");
     }
 
     @Test

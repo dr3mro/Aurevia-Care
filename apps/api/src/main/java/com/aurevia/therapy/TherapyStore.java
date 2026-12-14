@@ -43,6 +43,23 @@ public interface TherapyStore {
     boolean hasReferral(String organizationId, String referralId);
 
     /**
+     * Atomically persist a new episode aggregate only when its referral has
+     * not been accepted yet in the aggregate's organization.
+     *
+     * <p>This is the single-winner guard for referral acceptance: concurrent
+     * accepts of the same referral cannot both succeed, regardless of any
+     * earlier {@link com.aurevia.therapy.TherapyStore#hasReferral} read.
+     * Implementations must decide the
+     * winner and loser in one atomic store operation (a uniqueness-backed
+     * insert on PostgreSQL, an atomic map claim in memory).</p>
+     *
+     * @param aggregate new episode aggregate to persist
+     * @return {@code true} when this call inserted the episode, {@code false}
+     *         when the referral already owns an episode (nothing persisted)
+     */
+    boolean trySaveNewEpisode(TherapyAggregate aggregate);
+
+    /**
      * Read one version of an outcome scale.
      *
      * @param organizationId active organization

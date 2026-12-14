@@ -5,7 +5,9 @@ import java.util.Optional;
 
 import com.aurevia.messaging.attachments.AttachmentContract.Attachment;
 import com.aurevia.messaging.attachments.AttachmentContract.AttachmentEvent;
+import com.aurevia.messaging.attachments.AttachmentContract.ChartFiling;
 import com.aurevia.messaging.attachments.AttachmentContract.ConnectionGrant;
+import com.aurevia.messaging.attachments.AttachmentContract.EventType;
 
 /**
  * Tenant-scoped persistence boundary for attachments.
@@ -65,10 +67,44 @@ public interface AttachmentStore {
     void appendEvent(AttachmentEvent event);
 
     /**
+     * Persist one chart-filing provenance row at most once per attachment.
+     *
+     * @param filing provenance to insert
+     * @return {@code true} when this call inserted the row
+     */
+    boolean insertChartFilingIfAbsent(ChartFiling filing);
+
+    /**
+     * Append one filing fact at most once per attachment.
+     *
+     * @param event filing fact to append
+     * @return {@code true} when this call appended the fact
+     */
+    boolean appendFilingFactIfAbsent(AttachmentEvent event);
+
+    /**
      * Read every recorded fact for one organization in recorded order.
      *
      * @param organizationId active organization
      * @return immutable snapshot of this tenant's facts
      */
     List<AttachmentEvent> events(String organizationId);
+
+    /**
+     * Check whether one attachment was already filed in the active tenant.
+     *
+     * <p>The default implementation reads the append-only ledger through
+     * {@link com.aurevia.messaging.attachments.AttachmentStore#events(String)}.
+     * Durable implementations override it with an indexed existence probe so a
+     * filing request does not load the whole tenant ledger.</p>
+     *
+     * @param organizationId active organization
+     * @param attachmentId   tenant-local attachment identifier
+     * @return {@code true} when a filing fact already exists for this file
+     */
+    default boolean hasFilingFact(String organizationId, String attachmentId) {
+        return events(organizationId).stream()
+                .anyMatch(fact -> fact.eventType() == EventType.FILED_TO_CHART
+                        && attachmentId.equals(fact.attachmentId()));
+    }
 }

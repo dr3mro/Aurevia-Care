@@ -851,20 +851,12 @@ async function runMeasurePass(context: PassContext): Promise<void> {
   }
 }
 
-/** Reason the RTL document-reflow assertion is blocked by a real defect. */
-function rtlFixmeReason(screen: Screen, project: string): string {
-  return (
-    'RTL skip-link off-screen logical inset mirrors to the inline end and expands the ' +
-    'document; measured documentElement.scrollWidth=10767 clientWidth=768 at 768px dir=rtl; ' +
-    `route=${screen.target}; project=${project}`
-  );
-}
-
 /**
- * Execute the RTL evidence that is not blocked by the skip-link defect: the
- * real Language toggle, the document direction/language assertions, the four
- * text-spacing overrides and the Arabic letter-spacing exemption. Only the
- * document-level reflow assertion is left to the caller's fixme.
+ * Execute the full RTL evidence: the real Language toggle, the document
+ * direction/language assertions, the four text-spacing overrides, the Arabic
+ * letter-spacing exemption and the document-level reflow assertion. The
+ * reflow half is the #1944 regression guard: the skip link's visually-hidden
+ * pattern must not expand the RTL document.
  */
 async function runRtlEvidencePass(
   page: Page,
@@ -895,6 +887,14 @@ async function runRtlEvidencePass(
   };
   const findings = spacingFindings(geometry, pass);
   expect(findings, failureMessage(screen, pass, project, findings)).toEqual([]);
+  const documentFindings = overflowFindings(geometry, pass, screen).filter(
+    (finding) =>
+      finding.kind === 'document-horizontal-scroll' || finding.kind === 'body-horizontal-scroll',
+  );
+  expect(
+    documentFindings,
+    failureMessage(screen, pass, project, documentFindings),
+  ).toEqual([]);
 }
 
 /** Run the shared WCAG gate on the canonical all-components surface. */
@@ -964,7 +964,6 @@ for (const screen of SCREENS) {
       await page.addInitScript(installReflowHelpers);
       if (pass.rtl) {
         await runRtlEvidencePass(page, screen, pass, project);
-        test.fixme(true, rtlFixmeReason(screen, project));
         return;
       }
       if (pass.kind === 'axe') {
