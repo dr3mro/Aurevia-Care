@@ -48,7 +48,8 @@ public interface TherapyStore {
      *
      * <p>This is the single-winner guard for referral acceptance: concurrent
      * accepts of the same referral cannot both succeed, regardless of any
-     * earlier {@link #hasReferral} read. Implementations must decide the
+     * earlier {@link com.aurevia.therapy.TherapyStore#hasReferral} read.
+     * Implementations must decide the
      * winner and loser in one atomic store operation (a uniqueness-backed
      * insert on PostgreSQL, an atomic map claim in memory).</p>
      *

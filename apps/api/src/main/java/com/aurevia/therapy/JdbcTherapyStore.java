@@ -183,7 +183,8 @@ public class JdbcTherapyStore implements TherapyStore {
     /**
      * Persist every child fact of an aggregate whose episode row is stored.
      *
-     * <p>Shared by {@link #save} and {@link #trySaveNewEpisode} so a new
+     * <p>Shared by {@link com.aurevia.therapy.JdbcTherapyStore#save} and
+     * {@link com.aurevia.therapy.JdbcTherapyStore#trySaveNewEpisode} so a new
      * episode's evaluation, readings, notes, summary and acknowledgment are
      * written identically on both paths. Every insert is append-only
      * ({@code ON CONFLICT DO NOTHING}) apart from the signed-note update,
