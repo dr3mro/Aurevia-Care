@@ -329,8 +329,8 @@ class IsolationAcrossSurfacesTest {
         String patientA = PATIENT_A;
         String patientB = PATIENT_B;
 
-        ResponseEntity<String> resultsA = get("/api/v1/patients?name=shared", "reception-a", ORG_A);
-        ResponseEntity<String> resultsB = get("/api/v1/patients?name=shared", "reception-b", ORG_B);
+        ResponseEntity<String> resultsA = post("/api/v1/patients/search", "{\"name\":\"shared\"}", "reception-a", ORG_A);
+        ResponseEntity<String> resultsB = post("/api/v1/patients/search", "{\"name\":\"shared\"}", "reception-b", ORG_B);
         assertEquals(HttpStatus.OK, resultsA.getStatusCode());
         assertEquals(HttpStatus.OK, resultsB.getStatusCode());
         assertTrue(resultsA.getBody().contains(patientA));
@@ -447,7 +447,7 @@ class IsolationAcrossSurfacesTest {
         assertEquals(HttpStatus.UNAUTHORIZED,
                 get("/api/v1/facilities/MAIN", null, ORG_A).getStatusCode());
         assertEquals(HttpStatus.UNAUTHORIZED,
-                get("/api/v1/patients?name=shared", null, ORG_A).getStatusCode());
+                post("/api/v1/patients/search", "{\"name\":\"shared\"}", null, ORG_A).getStatusCode());
         assertEquals(HttpStatus.UNAUTHORIZED,
                 get("/api/v1/documents/rendered/" + UNKNOWN + "/content", null, ORG_A).getStatusCode());
         assertEquals(HttpStatus.UNAUTHORIZED,
@@ -457,7 +457,7 @@ class IsolationAcrossSurfacesTest {
 
         // No explicit active organization: fail closed instead of first membership.
         assertEquals(422, get("/api/v1/facilities/MAIN", "admin-a", null).getStatusCode().value());
-        assertEquals(422, get("/api/v1/patients?name=shared", "reception-a", null).getStatusCode().value());
+        assertEquals(422, post("/api/v1/patients/search", "{\"name\":\"shared\"}", "reception-a", null).getStatusCode().value());
         assertEquals(422,
                 get("/api/v1/documents/associations/" + UNKNOWN, "clinician-a", null).getStatusCode().value());
         assertEquals(422, get("/api/v1/orders", "clinician-a", null).getStatusCode().value());
@@ -476,7 +476,7 @@ class IsolationAcrossSurfacesTest {
         assertEquals(HttpStatus.FORBIDDEN,
                 get("/api/v1/facilities/MAIN", "admin-a", ORG_B).getStatusCode());
         assertEquals(HttpStatus.FORBIDDEN,
-                get("/api/v1/patients?name=shared", "reception-a", ORG_B).getStatusCode());
+                post("/api/v1/patients/search", "{\"name\":\"shared\"}", "reception-a", ORG_B).getStatusCode());
 
         // A direct service call with no thread context cannot open a tenant transaction.
         TenantContext.clear();

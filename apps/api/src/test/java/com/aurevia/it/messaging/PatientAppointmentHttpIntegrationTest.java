@@ -216,8 +216,8 @@ class PatientAppointmentHttpIntegrationTest {
     /** The linked patient drives list, confirm and register through the real controller and JDBC stores. */
     @Test
     void linkedPatientUsesTheDurableStoresThroughHttp() throws Exception {
-        JsonNode listed = tree(get(BASE + "?patientId=" + CHART, SUBJECT_A, ORG_A));
-        assertEquals(200, get(BASE + "?patientId=" + CHART, SUBJECT_A, ORG_A).getStatusCode().value());
+        JsonNode listed = tree(post(BASE + "/search", SUBJECT_A, ORG_A, "{\"patientId\":\"" + CHART + "\"}"));
+        assertEquals(200, post(BASE + "/search", SUBJECT_A, ORG_A, "{\"patientId\":\"" + CHART + "\"}").getStatusCode().value());
         assertEquals("Asia/Riyadh", listed.get(0).get("facilityTimeZone").asText());
 
         ResponseEntity<String> confirmed = post(BASE + "/" + APPOINTMENT + "/confirm", SUBJECT_A,
@@ -255,7 +255,7 @@ class PatientAppointmentHttpIntegrationTest {
     /** Same local chart id in both tenants; forced RLS must conceal the first tenant's rows. */
     @Test
     void otherTenantSeesNoneOfTheFirstTenantsRows() throws Exception {
-        ResponseEntity<String> listB = get(BASE + "?patientId=" + CHART, SUBJECT_B, ORG_B);
+        ResponseEntity<String> listB = post(BASE + "/search", SUBJECT_B, ORG_B, "{\"patientId\":\"" + CHART + "\"}");
         assertEquals(200, listB.getStatusCode().value());
         assertEquals(0, tree(listB).size());
         assertEquals(404, post(BASE + "/" + FOREIGN_APPOINTMENT + "/confirm", SUBJECT_B, ORG_B,
@@ -271,7 +271,7 @@ class PatientAppointmentHttpIntegrationTest {
     /** An unlinked subject is denied before any appointment row is read or written. */
     @Test
     void unlinkedSubjectIsForbiddenAndTheDenialIsAudited() throws Exception {
-        ResponseEntity<String> denied = get(BASE + "?patientId=" + CHART, GHOST, ORG_A);
+        ResponseEntity<String> denied = post(BASE + "/search", GHOST, ORG_A, "{\"patientId\":\"" + CHART + "\"}");
         assertEquals(403, denied.getStatusCode().value());
         assertEquals("FORBIDDEN", tree(denied).get("code").asText());
         try (Connection connection = freshConnection(ORG_A)) {
@@ -315,8 +315,9 @@ class PatientAppointmentHttpIntegrationTest {
         String tokenId = "device-http-invalid";
         assertEquals(204, post(BASE + "/devices", SUBJECT_A, ORG_A,
                 deviceBody(CHART, tokenId)).getStatusCode().value());
-        assertEquals(204, post(BASE + "/devices/" + tokenId + "/invalid?patientId=" + CHART
-                + "&reason=INVALID_TOKEN", SUBJECT_A, ORG_A, null).getStatusCode().value());
+        assertEquals(204, post(BASE + "/devices/" + tokenId + "/invalid", SUBJECT_A, ORG_A,
+                "{\"patientId\":\"" + CHART + "\",\"reason\":\"INVALID_TOKEN\"}")
+                .getStatusCode().value());
         try (Connection connection = freshConnection(ORG_A)) {
             assertEquals(1, scalarCount(connection, "SELECT count(*) FROM "
                     + "public.device_token_invalid_log WHERE token_id = '" + tokenId
@@ -351,8 +352,9 @@ class PatientAppointmentHttpIntegrationTest {
         String tokenId = "device-http-invalid-normalized";
         assertEquals(204, post(BASE + "/devices", SUBJECT_A, ORG_A,
                 deviceBody(CHART, tokenId)).getStatusCode().value());
-        assertEquals(204, post(BASE + "/devices/" + tokenId + "/invalid?patientId=" + CHART
-                + "&reason=arbitrary-text-123", SUBJECT_A, ORG_A, null).getStatusCode().value());
+        assertEquals(204, post(BASE + "/devices/" + tokenId + "/invalid", SUBJECT_A, ORG_A,
+                "{\"patientId\":\"" + CHART + "\",\"reason\":\"arbitrary-text-123\"}")
+                .getStatusCode().value());
         try (Connection connection = freshConnection(ORG_A)) {
             assertEquals(1, scalarCount(connection, "SELECT count(*) FROM "
                     + "public.device_token_invalid_log WHERE token_id = '" + tokenId
@@ -365,7 +367,7 @@ class PatientAppointmentHttpIntegrationTest {
     /** A malformed client patient id must fail closed as a denial, not propagate as a server error. */
     @Test
     void malformedPatientIdReturnsForbiddenNotServerError() {
-        ResponseEntity<String> denied = get(BASE + "?patientId=not-a-uuid", SUBJECT_A, ORG_A);
+        ResponseEntity<String> denied = post(BASE + "/search", SUBJECT_A, ORG_A, "{\"patientId\":\"not-a-uuid\"}");
         assertEquals(403, denied.getStatusCode().value());
         assertEquals("FORBIDDEN", tree(denied).get("code").asText());
     }

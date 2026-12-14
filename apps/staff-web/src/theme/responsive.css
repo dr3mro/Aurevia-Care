@@ -20,6 +20,36 @@
   --layout-drawer-inline-size: min(320px, 80vw);
   --layout-rail-inline-size: 3rem;
   --layout-full-rail-inline-size: 16rem;
+
+  /* Status tones (token contract 3.3), mirrored in tokens.ts. Colour is
+     reinforcement only: every status surface also carries a word and glyph. */
+  --sc-color-status-critical-surface: #fdecea;
+  --sc-color-status-critical-border: #b3261e;
+  --sc-color-status-critical-text: #a4271f;
+  --sc-color-status-warning-surface: #fff4d6;
+  --sc-color-status-warning-border: #8a6100;
+  --sc-color-status-warning-text: #6b4a00;
+  --sc-color-status-success-surface: #e8f7ee;
+  --sc-color-status-success-border: #1f7a44;
+  --sc-color-status-success-text: #14532d;
+  --sc-color-status-info-surface: #e8f1fb;
+  --sc-color-status-info-border: #1b5fa8;
+  --sc-color-status-info-text: #103f77;
+}
+
+:root[data-theme='dark'] {
+  --sc-color-status-critical-surface: #3b1714;
+  --sc-color-status-critical-border: #ff897d;
+  --sc-color-status-critical-text: #ffb4ab;
+  --sc-color-status-warning-surface: #332506;
+  --sc-color-status-warning-border: #e0a800;
+  --sc-color-status-warning-text: #ffd88a;
+  --sc-color-status-success-surface: #0e2a19;
+  --sc-color-status-success-border: #52c07c;
+  --sc-color-status-success-text: #9fe3b4;
+  --sc-color-status-info-surface: #0f2137;
+  --sc-color-status-info-border: #6ba6ea;
+  --sc-color-status-info-text: #a9cdf7;
 }
 
 :root[dir='rtl'] {

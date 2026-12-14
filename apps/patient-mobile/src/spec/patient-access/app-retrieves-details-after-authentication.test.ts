@@ -25,7 +25,7 @@ jest.mock('../../api/tokenStore', () => ({
 const organizationId = 'synthetic-organization';
 const patientId = 'synthetic-patient';
 const sessionToken = 'synthetic-session-token';
-const detailUrl = `${PATIENT_API_BASE_URL}/api/v1/patient/appointments?patientId=${patientId}`;
+const detailUrl = `${PATIENT_API_BASE_URL}/api/v1/patient/appointments/search`;
 
 /** One synthetic appointment detail projection returned by the patient endpoint. */
 const appointment = {

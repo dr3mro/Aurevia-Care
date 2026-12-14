@@ -70,16 +70,16 @@ interface Fixture {
   readonly onSessionExpired: jest.Mock;
 }
 
-/** Build a fixture around one synthetic DELETE outcome. */
+/** Build a fixture around one synthetic revoke outcome. */
 function fixture(remove: () => Promise<unknown>): Fixture {
   const removeMock = jest.fn(remove) as unknown as jest.Mock;
   return {
     transport: {
-      get: jest.fn(async () => wires) as Transport['get'],
-      post: jest.fn(async () => undefined) as Transport['post'],
+      get: jest.fn(async () => []) as Transport['get'],
+      post: jest.fn(async (path: string) => path.endsWith('/patient/appointments/search') ? wires : undefined) as Transport['post'],
       put: jest.fn(async () => undefined) as Transport['put'],
     },
-    client: { delete: removeMock as unknown as DeviceWriteClient['delete'] },
+    client: { post: removeMock as unknown as DeviceWriteClient['post'] },
     remove: removeMock,
     onSessionExpired: jest.fn(),
   };
@@ -108,11 +108,12 @@ async function openConfirm(view: Awaited<ReturnType<typeof renderPage>>): Promis
   expect(view.queryByTestId('device-revocation-error')).toBeNull();
 }
 
-/** Assert the single patient-scoped DELETE this story is allowed to issue. */
-function expectOneDelete(fx: Fixture): void {
+/** Assert the single patient-scoped POST this story is allowed to issue. */
+function expectOneRevoke(fx: Fixture): void {
   expect(fx.remove).toHaveBeenCalledTimes(1);
   expect(fx.remove).toHaveBeenCalledWith(
-    '/api/v1/patient/appointments/devices/dev-1?patientId=synthetic-patient',
+    '/api/v1/patient/appointments/devices/dev-1/revoke',
+    { patientId: 'synthetic-patient' },
   );
 }
 
@@ -151,14 +152,14 @@ describe('installed signed-in appointments page', () => {
     expect(fx.remove).not.toHaveBeenCalled();
   });
 
-  it('sends one DELETE and refreshes devices when the patient confirms', async () => {
+  it('sends one POST and refreshes devices when the patient confirms', async () => {
     const fx = fixture(async () => undefined);
     const view = await renderPage(fx);
     await openConfirm(view);
 
     await fireEvent.press(view.getByTestId('device-revoke-confirm'));
 
-    await waitFor(() => expectOneDelete(fx));
+    await waitFor(() => expectOneRevoke(fx));
     await waitFor(() => expect(view.queryByTestId('revoke-dev-1')).toBeNull());
     expect(view.queryByTestId('device-revocation-dev-1')).toBeNull();
     expect(view.queryByTestId('device-revocation-error')).toBeNull();
@@ -187,7 +188,7 @@ describe('installed signed-in appointments page', () => {
 
     await fireEvent.press(view.getByTestId('device-revoke-confirm'));
 
-    await waitFor(() => expectOneDelete(fx));
+    await waitFor(() => expectOneRevoke(fx));
     await waitFor(() => expect(view.queryByTestId('revoke-dev-1')).toBeNull());
     expect(view.queryByTestId('device-revocation-error')).toBeNull();
     expect(fx.onSessionExpired).not.toHaveBeenCalled();
@@ -203,7 +204,7 @@ describe('installed signed-in appointments page', () => {
     await fireEvent.press(view.getByTestId('device-revoke-confirm'));
 
     await waitFor(() => expect(view.getByTestId('device-revocation-error')).toBeTruthy());
-    expectOneDelete(fx);
+    expectOneRevoke(fx);
     expect(view.getByTestId('revoke-dev-1')).toBeTruthy();
     expect(view.queryByText(/synthetic-device-token/)).toBeNull();
     expect(fx.onSessionExpired).not.toHaveBeenCalled();

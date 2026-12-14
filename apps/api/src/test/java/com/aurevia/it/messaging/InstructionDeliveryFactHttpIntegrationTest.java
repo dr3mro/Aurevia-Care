@@ -222,8 +222,8 @@ class InstructionDeliveryFactHttpIntegrationTest {
                 null, SUBJECT_B, ORG_B, null);
         assertEquals(404, peerView.getStatusCode().value(), peerView.getBody());
         assertTrue(peerView.getBody().contains("\"code\":\"NOT_FOUND\""), peerView.getBody());
-        ResponseEntity<String> peerList = request("GET", BASE + "?patientId=" + PATIENT,
-                null, SUBJECT_B, ORG_B, null);
+        ResponseEntity<String> peerList = request("POST", BASE + "/search",
+                "{\"patientId\":\"" + PATIENT + "\"}", SUBJECT_B, ORG_B, null);
         assertEquals(200, peerList.getStatusCode().value(), peerList.getBody());
         assertTrue(tree(peerList.getBody()).isEmpty(), peerList.getBody());
 

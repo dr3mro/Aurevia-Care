@@ -372,10 +372,10 @@ class PlatformAcceptanceTest {
         assertTrue(beta.getBody().contains(ORG_B));
         assertFalse(beta.getBody().contains(ORG_A));
 
-        ResponseEntity<String> searchA = request(HttpMethod.GET, "/api/v1/patients?name=shared",
-                null, "reception-a", ORG_A);
-        ResponseEntity<String> searchB = request(HttpMethod.GET, "/api/v1/patients?name=shared",
-                null, "reception-b", ORG_B);
+        ResponseEntity<String> searchA = request(HttpMethod.POST, "/api/v1/patients/search",
+                "{\"name\":\"shared\"}", "reception-a", ORG_A);
+        ResponseEntity<String> searchB = request(HttpMethod.POST, "/api/v1/patients/search",
+                "{\"name\":\"shared\"}", "reception-b", ORG_B);
         assertEquals(HttpStatus.OK, searchA.getStatusCode());
         assertEquals(HttpStatus.OK, searchB.getStatusCode());
         assertTrue(searchA.getBody().contains(PATIENT_A));
@@ -452,8 +452,8 @@ class PlatformAcceptanceTest {
         // Fail closed on every existing surface, on reads and on writes.
         assertEquals(HttpStatus.UNAUTHORIZED,
                 request(HttpMethod.GET, "/api/v1/facilities/MAIN", null, null, ORG_A).getStatusCode());
-        assertEquals(422, request(HttpMethod.GET, "/api/v1/patients?name=shared",
-                null, "reception-a", null).getStatusCode().value());
+        assertEquals(422, request(HttpMethod.POST, "/api/v1/patients/search",
+                "{\"name\":\"shared\"}", "reception-a", null).getStatusCode().value());
         assertEquals(HttpStatus.UNAUTHORIZED, request(HttpMethod.POST, "/api/v1/facilities",
                 "{\"code\":\"NO-CONTEXT\",\"name\":\"No context\"}", null, ORG_A).getStatusCode());
         assertEquals(422, request(HttpMethod.POST, "/api/v1/facilities",

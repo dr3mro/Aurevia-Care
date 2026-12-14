@@ -107,6 +107,15 @@ class StoreTests(Base):
         self.assertEqual(self.names(), ["00001000-A-01.md", "00002000-A-02.md", "00003000-A-03.md"])
         self.assertEqual(taskstore.read(), TEXT)
 
+    def test_an_incomplete_entry_with_held_scope_round_trips(self):
+        text = ("# TODO\n\n- [!] A-00 · Incomplete\n  - scope: a, b\n  - held: a\n"
+                "  - details:\n    Partial work remains.\n"
+                "- [ ] A-01 · Open\n  - scope: b\n")
+        taskstore.save(text)
+        self.assertEqual(taskstore.read(), text)
+        path = next(Path("tasks").glob("*-A-00.md"))
+        self.assertIn("  - held: a\n", path.read_text())
+
     def test_an_incomplete_entry_round_trips_without_being_absorbed(self):
         text = ("# TODO\n\n- [!] A-00 · Incomplete\n  - scope: a\n"
                 "  - details:\n    Waiting on an owner decision.\n"
@@ -210,7 +219,7 @@ class RepositoryIncompleteCleanupTests(unittest.TestCase):
         self.assertIn("aliases: 01300000-ORCA-INFRASTRUCTURE-REFACTOR", child_after)
         self.assertIn("Ran 1920 tests", child_after)
 
-    def test_orca_child_marks_and_reserved_scopes_match_the_parent_summary(self):
+    def test_orca_child_marks_and_held_scopes_match_the_parent_summary(self):
         root = Path(__file__).resolve().parents[2]
         children = []
         for _, path in taskstore.files(root / "tasks"):

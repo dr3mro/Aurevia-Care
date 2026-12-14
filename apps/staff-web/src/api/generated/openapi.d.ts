@@ -304,11 +304,30 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List self-pay invoices in the active organization with cursor pagination */
-        get: operations["listFinanceInvoices"];
+        get?: never;
         put?: never;
         /** Create an itemized self-pay draft invoice */
         post: operations["createFinanceInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/invoices/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search self-pay invoices in the active organization with cursor pagination
+         * @description Every filter travels in the JSON body, never in a URL, so the owning patient identifier is not retained by proxies or browser history (WEB-02, ARC-06).
+         */
+        post: operations["searchFinanceInvoices"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1779,7 +1798,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/patient/appointments/devices/{tokenId}": {
+    "/api/v1/patient/appointments/devices/{tokenId}/revoke": {
         parameters: {
             query?: never;
             header?: never;
@@ -1788,9 +1807,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
-        /** Revoke (DELETE /api/v1/patient/appointments/devices/{tokenId}) */
-        delete: operations["patientappointmentrevoke"];
+        /**
+         * Revoke (POST /api/v1/patient/appointments/devices/{tokenId}/revoke)
+         * @description The linked patient identifier travels in the JSON body, never in a URL, so it is not retained by proxies or browser history (WEB-02, ARC-06).
+         */
+        post: operations["patientappointmentrevoke"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2709,11 +2731,30 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List For Patient (GET /api/v1/patient-instructions) */
-        get: operations["instructionlistforpatient"];
+        get?: never;
         put?: never;
         /** Send (POST /api/v1/patient-instructions) */
         post: operations["instructionsend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patient-instructions/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search For Patient (POST /api/v1/patient-instructions/search)
+         * @description The verified patient identifier travels in the JSON body, never in a URL, so it is not retained by proxies or browser history (WEB-02).
+         */
+        post: operations["instructionsearchforpatient"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2744,11 +2785,30 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Connections (GET /api/v1/patient-unit-connections) */
-        get: operations["careunitconnections"];
+        get?: never;
         put?: never;
         /** Connect (POST /api/v1/patient-unit-connections) */
         post: operations["careunitconnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patient-unit-connections/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Connections (POST /api/v1/patient-unit-connections/search)
+         * @description The verified patient identifier travels in the JSON body, never in a URL, so it is not retained by proxies or browser history (WEB-02).
+         */
+        post: operations["careunitsearchconnections"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2806,17 +2866,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/patient/appointments": {
+    "/api/v1/patient/appointments/search": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List (GET /api/v1/patient/appointments) */
-        get: operations["patientappointmentlist"];
+        get?: never;
         put?: never;
-        post?: never;
+        /**
+         * Search (POST /api/v1/patient/appointments/search)
+         * @description The linked patient identifier travels in the JSON body, never in a URL, so it is not retained by proxies or browser history (WEB-02, ARC-06).
+         */
+        post: operations["patientappointmentsearch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2881,12 +2944,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Legacy search (GET /api/v1/patients)
-         * @deprecated
-         * @description Deprecated compatibility route for callers not yet migrated. The controller still accepts a name query string, which infrastructure logs and browser history retain independently of the application (WEB-02, ARC-06). Clients must use POST /api/v1/patients/search; the query parameter is deliberately not published here. Removal is tracked as a follow-up story.
-         */
-        get: operations["patientsearchlegacy"];
+        get?: never;
         put?: never;
         /** Register (POST /api/v1/patients) */
         post: operations["patientregister"];
@@ -8653,6 +8711,37 @@ export interface components {
         PatientSearchRequest: {
             name: string;
         };
+        /** @description Search command; the verified patient identifier travels in the body, never in a URL. */
+        PatientInstructionSearchRequest: {
+            /** Format: uuid */
+            patientId: string;
+        };
+        /** @description Search command; the verified patient identifier travels in the body, never in a URL. */
+        PatientConnectionsRequest: {
+            /** Format: uuid */
+            patientId: string;
+        };
+        /** @description Search command; every filter, including the patient identifier, travels in the body, never in a URL. */
+        InvoiceSearchRequest: {
+            cursor?: string;
+            limit?: string;
+            status?: string;
+            /** Format: uuid */
+            patientId?: string;
+        };
+        /** @description Search command; the linked patient identifier travels in the body, never in a URL. */
+        AppointmentSearchRequest: {
+            patientId: string;
+        };
+        /** @description Revoke command; the linked patient identifier travels in the body, never in a URL. */
+        RevokeDeviceRequest: {
+            patientId: string;
+        };
+        /** @description Invalid-token disposition; every field travels in the body, never in a URL. */
+        InvalidTokenRequest: {
+            patientId: string;
+            reason: string;
+        };
         /** @description Synthetic response projection for the patient search routes. */
         PatientSearchView: {
             [key: string]: unknown;
@@ -9875,55 +9964,6 @@ export interface operations {
             422: components["responses"]["InvalidRequest"];
         };
     };
-    listFinanceInvoices: {
-        parameters: {
-            query?: {
-                /** @description Opaque createdAt:id cursor for the next page */
-                cursor?: string;
-                /** @description Page size 1-200 */
-                limit?: number;
-                /** @description Exact invoice lifecycle state filter */
-                status?: "draft" | "issued" | "partially_paid" | "paid" | "void";
-                /** @description Owning patient identifier filter */
-                patientId?: string;
-            };
-            header: {
-                /** @description Explicit active organization UUID; membership is verified server-side. */
-                "X-Active-Organization": components["parameters"]["ActiveOrganization"];
-                /** @description Generated and echoed when absent. */
-                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description One page of invoices ordered by creation time descending */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvoicePage"];
-                };
-            };
-            /** @description Authentication required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: components["responses"]["Forbidden"];
-            /** @description Invalid cursor */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     createFinanceInvoice: {
         parameters: {
             query?: never;
@@ -9959,6 +9999,52 @@ export interface operations {
             404: components["responses"]["ResourceNotFound"];
             409: components["responses"]["StateConflict"];
             422: components["responses"]["InvalidRequest"];
+        };
+    };
+    searchFinanceInvoices: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Explicit active organization UUID; membership is verified server-side. */
+                "X-Active-Organization": components["parameters"]["ActiveOrganization"];
+                /** @description Generated and echoed when absent. */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Opaque client retry key for state-changing commands; the owning service applies replay safety where the command supports it. */
+                "Idempotency-Key"?: components["parameters"]["RetryKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description One page of invoices ordered by creation time descending */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoicePage"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Invalid cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     getFinanceInvoice: {
@@ -13661,9 +13747,7 @@ export interface operations {
     };
     patientappointmentrevoke: {
         parameters: {
-            query?: {
-                patientId?: string;
-            };
+            query?: never;
             header: {
                 /** @description Explicit active organization UUID; membership is verified server-side. */
                 "X-Active-Organization": components["parameters"]["ActiveOrganization"];
@@ -13677,13 +13761,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
-                "application/json": components["schemas"]["ApiCommand"];
+                "application/json": components["schemas"]["RevokeDeviceRequest"];
             };
         };
         responses: {
-            /** @description Successful delete response */
+            /** @description Successful post response */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -15559,38 +15643,6 @@ export interface operations {
             422: components["responses"]["InvalidRequest"];
         };
     };
-    instructionlistforpatient: {
-        parameters: {
-            query?: {
-                patientId?: string;
-            };
-            header: {
-                /** @description Explicit active organization UUID; membership is verified server-side. */
-                "X-Active-Organization": components["parameters"]["ActiveOrganization"];
-                /** @description Generated and echoed when absent. */
-                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful get response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InstructionListForPatientView"];
-                };
-            };
-            401: components["responses"]["AuthenticationRequired"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["ResourceNotFound"];
-            409: components["responses"]["StateConflict"];
-            422: components["responses"]["InvalidRequest"];
-        };
-    };
     instructionsend: {
         parameters: {
             query?: never;
@@ -15618,6 +15670,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InstructionSendView"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ResourceNotFound"];
+            409: components["responses"]["StateConflict"];
+            422: components["responses"]["InvalidRequest"];
+        };
+    };
+    instructionsearchforpatient: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Explicit active organization UUID; membership is verified server-side. */
+                "X-Active-Organization": components["parameters"]["ActiveOrganization"];
+                /** @description Generated and echoed when absent. */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Opaque client retry key for state-changing commands; the owning service applies replay safety where the command supports it. */
+                "Idempotency-Key"?: components["parameters"]["RetryKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatientInstructionSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful post response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstructionListForPatientView"];
                 };
             };
             401: components["responses"]["AuthenticationRequired"];
@@ -15659,38 +15747,6 @@ export interface operations {
             422: components["responses"]["InvalidRequest"];
         };
     };
-    careunitconnections: {
-        parameters: {
-            query?: {
-                patientId?: string;
-            };
-            header: {
-                /** @description Explicit active organization UUID; membership is verified server-side. */
-                "X-Active-Organization": components["parameters"]["ActiveOrganization"];
-                /** @description Generated and echoed when absent. */
-                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful get response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CareUnitConnectionsView"];
-                };
-            };
-            401: components["responses"]["AuthenticationRequired"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["ResourceNotFound"];
-            409: components["responses"]["StateConflict"];
-            422: components["responses"]["InvalidRequest"];
-        };
-    };
     careunitconnect: {
         parameters: {
             query?: never;
@@ -15718,6 +15774,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CareUnitConnectView"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ResourceNotFound"];
+            409: components["responses"]["StateConflict"];
+            422: components["responses"]["InvalidRequest"];
+        };
+    };
+    careunitsearchconnections: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Explicit active organization UUID; membership is verified server-side. */
+                "X-Active-Organization": components["parameters"]["ActiveOrganization"];
+                /** @description Generated and echoed when absent. */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Opaque client retry key for state-changing commands; the owning service applies replay safety where the command supports it. */
+                "Idempotency-Key"?: components["parameters"]["RetryKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatientConnectionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful post response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CareUnitConnectionsView"];
                 };
             };
             401: components["responses"]["AuthenticationRequired"];
@@ -15823,11 +15915,9 @@ export interface operations {
             422: components["responses"]["InvalidRequest"];
         };
     };
-    patientappointmentlist: {
+    patientappointmentsearch: {
         parameters: {
-            query?: {
-                patientId?: string;
-            };
+            query?: never;
             header: {
                 /** @description Explicit active organization UUID; membership is verified server-side. */
                 "X-Active-Organization": components["parameters"]["ActiveOrganization"];
@@ -15837,9 +15927,13 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppointmentSearchRequest"];
+            };
+        };
         responses: {
-            /** @description Successful get response */
+            /** @description Successful post response */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -15942,36 +16036,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleasedReportDownloadView"];
-                };
-            };
-            401: components["responses"]["AuthenticationRequired"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["ResourceNotFound"];
-            409: components["responses"]["StateConflict"];
-            422: components["responses"]["InvalidRequest"];
-        };
-    };
-    patientsearchlegacy: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Explicit active organization UUID; membership is verified server-side. */
-                "X-Active-Organization": components["parameters"]["ActiveOrganization"];
-                /** @description Generated and echoed when absent. */
-                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful get response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PatientSearchView"];
                 };
             };
             401: components["responses"]["AuthenticationRequired"];
@@ -21919,9 +21983,7 @@ export interface operations {
     };
     patientappointmentinvalidtoken: {
         parameters: {
-            query?: {
-                reason?: string;
-            };
+            query?: never;
             header: {
                 /** @description Explicit active organization UUID; membership is verified server-side. */
                 "X-Active-Organization": components["parameters"]["ActiveOrganization"];
@@ -21937,7 +21999,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["ApiCommand"];
+                "application/json": components["schemas"]["InvalidTokenRequest"];
             };
         };
         responses: {

@@ -37,10 +37,16 @@ interface PageTransport {
   readonly post: jest.Mock<(path: string, body?: unknown) => Promise<unknown>>;
 }
 
-/** Build a transport with controllable reads and writes for one page render. */
-function pageTransport(get: () => Promise<unknown>, post: () => Promise<unknown>): PageTransport {
-  const getMock = jest.fn(get) as jest.Mock<() => Promise<unknown>>;
-  const postMock = jest.fn(post) as jest.Mock<(path: string, body?: unknown) => Promise<unknown>>;
+/**
+ * Build a transport with controllable reads and writes for one page render.
+ * The appointment list now arrives through a POST search command, so the
+ * first reply serves that path while confirm POSTs receive the command reply.
+ */
+function pageTransport(list: () => Promise<unknown>, post: () => Promise<unknown>): PageTransport {
+  const postMock = jest.fn((path: string) =>
+    path.endsWith('/patient/appointments/search') ? list() : post(),
+  ) as jest.Mock<(path: string, body?: unknown) => Promise<unknown>>;
+  const getMock = jest.fn(async () => []) as jest.Mock<() => Promise<unknown>>;
   return {
     transport: {
       get: getMock as Transport['get'],
@@ -105,7 +111,7 @@ describe('patient appointment confirmation through the installed page', () => {
     await fireEvent.press(confirm);
     await fireEvent.press(view.getByTestId('confirm-apt-1'));
 
-    expect(page.post).toHaveBeenCalledTimes(1);
+    expect(page.post.mock.calls.filter(([path]) => String(path).endsWith('/confirm'))).toHaveLength(1);
     expect(view.getByTestId('confirm-apt-1').props.accessibilityState).toEqual({ disabled: true });
   });
 
@@ -120,7 +126,9 @@ describe('patient appointment confirmation through the installed page', () => {
 
     await fireEvent.press(await readyConfirm(view));
 
-    await waitFor(() => expect(page.get).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(page.post.mock.calls.filter(([path]) => String(path).endsWith('/search'))).toHaveLength(2),
+    );
     expect(view.queryByTestId('confirmed-apt-1')).toBeNull();
   });
 
@@ -139,7 +147,7 @@ describe('patient appointment confirmation through the installed page', () => {
     );
     await fireEvent.press(view.getByTestId('confirm-apt-1'));
 
-    expect(page.post).toHaveBeenCalledTimes(2);
+    expect(page.post.mock.calls.filter(([path]) => String(path).endsWith('/confirm'))).toHaveLength(2);
     expect(view.queryByTestId('confirmed-apt-1')).toBeNull();
   });
 
@@ -157,7 +165,9 @@ describe('patient appointment confirmation through the installed page', () => {
 
     await fireEvent.press(await readyConfirm(view));
 
-    await waitFor(() => expect(page.get).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(page.post.mock.calls.filter(([path]) => String(path).endsWith('/search'))).toHaveLength(2),
+    );
     expect(view.queryByTestId('confirmed-apt-1')).toBeNull();
   });
 

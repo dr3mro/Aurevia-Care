@@ -329,6 +329,10 @@ export function AppShell({ role, onSignOut }: AppShellProps) {
             gridColumn: '1 / -1',
             paddingBlockStart: HEADER_SAFE_PADDING,
             paddingInline: tokens.spacing.lg,
+            // Adopted top-bar chrome from the approved design: the accent
+            // rule marks the shell boundary without recolours that would
+            // hide the existing foreground controls on it.
+            borderBlockEnd: `3px solid ${tokens.accent}`,
           }}
         >
           {compact ? <NavigationDrawer role={activeRole} /> : null}

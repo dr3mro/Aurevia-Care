@@ -189,8 +189,8 @@ class PatientRegistrationTest {
     @Test
     void searchNormalizesWithoutLosingOriginalSpelling() {
         register("Fatima El-Amin", "MRN-4", "CLINIC-A", "1992-02-02", null, "reception-a", ORG_A);
-        ResponseEntity<String> results = request(HttpMethod.GET,
-                "/api/v1/patients?name=fatima", null, "reception-a", ORG_A);
+        ResponseEntity<String> results = request(HttpMethod.POST,
+                "/api/v1/patients/search", "{\"name\":\"fatima\"}", "reception-a", ORG_A);
         assertEquals(HttpStatus.OK, results.getStatusCode());
         assertTrue(results.getBody().contains("Fatima El-Amin"));
         assertFalse(results.getBody().contains("José Álvarez"));

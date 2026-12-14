@@ -167,15 +167,17 @@ function parseAppointment(value: unknown): Appointment {
  * Load the verified patient's appointments from their own endpoint.
  *
  * `GET /api/v1/appointments` is a staff route; patient data comes only from
- * `/api/v1/patient/appointments`, scoped by the linked patient identifier.
+ * `POST /api/v1/patient/appointments/search`, whose linked patient identifier
+ * travels in the body and never in a URL (WEB-02, ARC-06).
  */
 export async function loadAppointments(
   transport: Transport,
   patientId: string,
   organizationId: string,
 ): Promise<readonly AppointmentView[]> {
-  const body = await transport.get<unknown>(
-    `/api/v1/patient/appointments?patientId=${encodeURIComponent(patientId)}`,
+  const body = await transport.post<unknown>(
+    '/api/v1/patient/appointments/search',
+    { patientId },
   );
   if (!Array.isArray(body)) {
     throw new Error('MALFORMED_APPOINTMENTS');

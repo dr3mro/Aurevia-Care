@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.aurevia.patient.Patient;
@@ -74,20 +73,6 @@ public class PatientController {
     @PostMapping("/search")
     public List<Patient> searchByCommand(@RequestBody PatientSearchRequest request) {
         return service.search(request.name());
-    }
-
-    /**
-     * Legacy name-in-query search, retained only for callers not yet migrated.
-     *
-     * <p>New clients must use {@code searchByCommand}: a query string is retained
-     * by infrastructure logs and browser history (WEB-02, ARC-06).</p>
-     *
-     * @param name display name or normalized prefix
-     * @return matching patients
-     */
-    @GetMapping
-    public List<Patient> search(@RequestParam String name) {
-        return service.search(name);
     }
 
     /**

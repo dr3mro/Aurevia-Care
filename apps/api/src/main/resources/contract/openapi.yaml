@@ -427,25 +427,6 @@ paths:
         '409': { $ref: '#/components/responses/StateConflict' }
         '422': { $ref: '#/components/responses/InvalidRequest' }
   /api/v1/finance/invoices:
-    get:
-      operationId: listFinanceInvoices
-      summary: List self-pay invoices in the active organization with cursor pagination
-      parameters:
-        - $ref: '#/components/parameters/ActiveOrganization'
-        - $ref: '#/components/parameters/CorrelationId'
-        - { name: cursor, in: query, required: false, description: Opaque createdAt:id cursor for the next page, schema: { type: string } }
-        - { name: limit, in: query, required: false, description: Page size 1-200, default 50, schema: { type: integer, minimum: 1, maximum: 200 } }
-        - { name: status, in: query, required: false, description: Exact invoice lifecycle state filter, schema: { type: string, enum: [draft, issued, partially_paid, paid, void] } }
-        - { name: patientId, in: query, required: false, description: Owning patient identifier filter, schema: { type: string, format: uuid } }
-      responses:
-        '200':
-          description: One page of invoices ordered by creation time descending
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/InvoicePage' }
-        '401': { description: Authentication required }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '422': { description: Invalid cursor, limit, status, patientId or tenant selection }
     post:
       operationId: createFinanceInvoice
       summary: Create an itemized self-pay draft invoice
@@ -472,6 +453,33 @@ paths:
         '404': { $ref: '#/components/responses/ResourceNotFound' }
         '409': { $ref: '#/components/responses/StateConflict' }
         '422': { $ref: '#/components/responses/InvalidRequest' }
+  /api/v1/finance/invoices/search:
+    post:
+      operationId: searchFinanceInvoices
+      summary: Search self-pay invoices in the active organization with cursor pagination
+      description: >-
+        Every filter travels in the JSON body, never in a URL, so the owning
+        patient identifier is not retained by proxies or browser history
+        (WEB-02, ARC-06).
+      tags: [finance]
+      parameters:
+        - $ref: '#/components/parameters/ActiveOrganization'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/RetryKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InvoiceSearchRequest' }
+      responses:
+        '200':
+          description: One page of invoices ordered by creation time descending
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvoicePage' }
+        '401': { description: Authentication required }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { description: Invalid cursor, limit, status, patientId or tenant selection }
   /api/v1/finance/invoices/{id}:
     get:
       operationId: getFinanceInvoice
@@ -2689,10 +2697,13 @@ paths:
         '401': { $ref: '#/components/responses/AuthenticationRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/InvalidRequest' }
-  /api/v1/patient/appointments/devices/{tokenId}:
-    delete:
+  /api/v1/patient/appointments/devices/{tokenId}/revoke:
+    post:
       operationId: patientappointmentrevoke
-      summary: "Revoke (DELETE /api/v1/patient/appointments/devices/{tokenId})"
+      summary: "Revoke (POST /api/v1/patient/appointments/devices/{tokenId}/revoke)"
+      description: >-
+        The linked patient identifier travels in the JSON body, never in a URL,
+        so it is not retained by proxies or browser history (WEB-02, ARC-06).
       tags: [patient]
       parameters:
         - $ref: '#/components/parameters/ActiveOrganization'
@@ -2701,19 +2712,15 @@ paths:
           in: path
           required: true
           schema: { type: string }
-        - name: patientId
-          in: query
-          required: false
-          schema: { type: string }
         - $ref: '#/components/parameters/RetryKey'
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ApiCommand' }
+            schema: { $ref: '#/components/schemas/RevokeDeviceRequest' }
       responses:
         '200':
-          description: Successful delete response
+          description: Successful post response
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PatientAppointmentRevokeView' }
@@ -4044,28 +4051,6 @@ paths:
         '409': { $ref: '#/components/responses/StateConflict' }
         '422': { $ref: '#/components/responses/InvalidRequest' }
   /api/v1/patient-instructions:
-    get:
-      operationId: instructionlistforpatient
-      summary: "List For Patient (GET /api/v1/patient-instructions)"
-      tags: [patient-instructions]
-      parameters:
-        - $ref: '#/components/parameters/ActiveOrganization'
-        - $ref: '#/components/parameters/CorrelationId'
-        - name: patientId
-          in: query
-          required: false
-          schema: { type: string }
-      responses:
-        '200':
-          description: Successful get response
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/InstructionListForPatientView' }
-        '401': { $ref: '#/components/responses/AuthenticationRequired' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/ResourceNotFound' }
-        '409': { $ref: '#/components/responses/StateConflict' }
-        '422': { $ref: '#/components/responses/InvalidRequest' }
     post:
       operationId: instructionsend
       summary: "Send (POST /api/v1/patient-instructions)"
@@ -4085,6 +4070,34 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/InstructionSendView' }
+        '401': { $ref: '#/components/responses/AuthenticationRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ResourceNotFound' }
+        '409': { $ref: '#/components/responses/StateConflict' }
+        '422': { $ref: '#/components/responses/InvalidRequest' }
+  /api/v1/patient-instructions/search:
+    post:
+      operationId: instructionsearchforpatient
+      summary: "Search For Patient (POST /api/v1/patient-instructions/search)"
+      description: >-
+        The verified patient identifier travels in the JSON body, never in a
+        URL, so it is not retained by proxies or browser history (WEB-02).
+      tags: [patient-instructions]
+      parameters:
+        - $ref: '#/components/parameters/ActiveOrganization'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/RetryKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PatientInstructionSearchRequest' }
+      responses:
+        '200':
+          description: Successful post response
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InstructionListForPatientView' }
         '401': { $ref: '#/components/responses/AuthenticationRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/ResourceNotFound' }
@@ -4114,28 +4127,6 @@ paths:
         '409': { $ref: '#/components/responses/StateConflict' }
         '422': { $ref: '#/components/responses/InvalidRequest' }
   /api/v1/patient-unit-connections:
-    get:
-      operationId: careunitconnections
-      summary: "Connections (GET /api/v1/patient-unit-connections)"
-      tags: [patient-unit-connections]
-      parameters:
-        - $ref: '#/components/parameters/ActiveOrganization'
-        - $ref: '#/components/parameters/CorrelationId'
-        - name: patientId
-          in: query
-          required: false
-          schema: { type: string }
-      responses:
-        '200':
-          description: Successful get response
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/CareUnitConnectionsView' }
-        '401': { $ref: '#/components/responses/AuthenticationRequired' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/ResourceNotFound' }
-        '409': { $ref: '#/components/responses/StateConflict' }
-        '422': { $ref: '#/components/responses/InvalidRequest' }
     post:
       operationId: careunitconnect
       summary: "Connect (POST /api/v1/patient-unit-connections)"
@@ -4155,6 +4146,34 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CareUnitConnectView' }
+        '401': { $ref: '#/components/responses/AuthenticationRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ResourceNotFound' }
+        '409': { $ref: '#/components/responses/StateConflict' }
+        '422': { $ref: '#/components/responses/InvalidRequest' }
+  /api/v1/patient-unit-connections/search:
+    post:
+      operationId: careunitsearchconnections
+      summary: "Search Connections (POST /api/v1/patient-unit-connections/search)"
+      description: >-
+        The verified patient identifier travels in the JSON body, never in a
+        URL, so it is not retained by proxies or browser history (WEB-02).
+      tags: [patient-unit-connections]
+      parameters:
+        - $ref: '#/components/parameters/ActiveOrganization'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/RetryKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PatientConnectionsRequest' }
+      responses:
+        '200':
+          description: Successful post response
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CareUnitConnectionsView' }
         '401': { $ref: '#/components/responses/AuthenticationRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/ResourceNotFound' }
@@ -4229,21 +4248,26 @@ paths:
         '404': { $ref: '#/components/responses/ResourceNotFound' }
         '409': { $ref: '#/components/responses/StateConflict' }
         '422': { $ref: '#/components/responses/InvalidRequest' }
-  /api/v1/patient/appointments:
-    get:
-      operationId: patientappointmentlist
-      summary: "List (GET /api/v1/patient/appointments)"
+  /api/v1/patient/appointments/search:
+    post:
+      operationId: patientappointmentsearch
+      summary: "Search (POST /api/v1/patient/appointments/search)"
+      description: >-
+        The linked patient identifier travels in the JSON body, never in a URL,
+        so it is not retained by proxies or browser history (WEB-02, ARC-06).
       tags: [patient]
       parameters:
         - $ref: '#/components/parameters/ActiveOrganization'
         - $ref: '#/components/parameters/CorrelationId'
-        - name: patientId
-          in: query
-          required: false
-          schema: { type: string }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AppointmentSearchRequest' }
       responses:
         '200':
-          description: Successful get response
+          description: Successful post response
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PatientAppointmentListView' }
@@ -4322,32 +4346,6 @@ paths:
         '409': { $ref: '#/components/responses/StateConflict' }
         '422': { $ref: '#/components/responses/InvalidRequest' }
   /api/v1/patients:
-    get:
-      operationId: patientsearchlegacy
-      summary: "Legacy search (GET /api/v1/patients)"
-      description: >-
-        Deprecated compatibility route for callers not yet migrated. The
-        controller still accepts a name query string, which infrastructure logs
-        and browser history retain independently of the application (WEB-02,
-        ARC-06). Clients must use POST /api/v1/patients/search; the query
-        parameter is deliberately not published here. Removal is tracked as a
-        follow-up story.
-      deprecated: true
-      tags: [patients]
-      parameters:
-        - $ref: '#/components/parameters/ActiveOrganization'
-        - $ref: '#/components/parameters/CorrelationId'
-      responses:
-        '200':
-          description: Successful get response
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PatientSearchView' }
-        '401': { $ref: '#/components/responses/AuthenticationRequired' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/ResourceNotFound' }
-        '409': { $ref: '#/components/responses/StateConflict' }
-        '422': { $ref: '#/components/responses/InvalidRequest' }
     post:
       operationId: patientregister
       summary: "Register (POST /api/v1/patients)"
@@ -8709,16 +8707,12 @@ paths:
           in: path
           required: true
           schema: { type: string }
-        - name: reason
-          in: query
-          required: false
-          schema: { type: string }
         - $ref: '#/components/parameters/RetryKey'
       requestBody:
         required: false
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ApiCommand' }
+            schema: { $ref: '#/components/schemas/InvalidTokenRequest' }
       responses:
         '200':
           description: Successful post response
@@ -12398,7 +12392,7 @@ components:
       additionalProperties: true
     PatientAppointmentListView:
       type: object
-      description: Synthetic response projection for GET /api/v1/patient/appointments.
+      description: Synthetic response projection for POST /api/v1/patient/appointments/search.
       additionalProperties: true
     PatientAppointmentNotifyView:
       type: object
@@ -12410,7 +12404,7 @@ components:
       additionalProperties: true
     PatientAppointmentRevokeView:
       type: object
-      description: Synthetic response projection for DELETE /api/v1/patient/appointments/devices/{tokenId}.
+      description: Synthetic response projection for POST /api/v1/patient/appointments/devices/{tokenId}/revoke.
       additionalProperties: true
     PatientFlowPresentationNotificationTextView:
       type: object
@@ -12462,6 +12456,45 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 2, maxLength: 120 }
+    PatientInstructionSearchRequest:
+      type: object
+      description: Search command; the verified patient identifier travels in the body, never in a URL.
+      required: [patientId]
+      properties:
+        patientId: { type: string, format: uuid }
+    PatientConnectionsRequest:
+      type: object
+      description: Search command; the verified patient identifier travels in the body, never in a URL.
+      required: [patientId]
+      properties:
+        patientId: { type: string, format: uuid }
+    InvoiceSearchRequest:
+      type: object
+      description: Search command; every filter, including the patient identifier, travels in the body, never in a URL.
+      properties:
+        cursor: { type: string }
+        limit: { type: string }
+        status: { type: string }
+        patientId: { type: string, format: uuid }
+    AppointmentSearchRequest:
+      type: object
+      description: Search command; the linked patient identifier travels in the body, never in a URL.
+      required: [patientId]
+      properties:
+        patientId: { type: string }
+    RevokeDeviceRequest:
+      type: object
+      description: Revoke command; the linked patient identifier travels in the body, never in a URL.
+      required: [patientId]
+      properties:
+        patientId: { type: string }
+    InvalidTokenRequest:
+      type: object
+      description: Invalid-token disposition; every field travels in the body, never in a URL.
+      required: [patientId, reason]
+      properties:
+        patientId: { type: string }
+        reason: { type: string }
     PatientSearchView:
       type: object
       description: Synthetic response projection for the patient search routes.

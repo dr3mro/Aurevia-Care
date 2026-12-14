@@ -144,18 +144,17 @@ class PatientControllerHttpTest {
     }
 
     /**
-     * Cover the retained compatibility handler; new clients must not use it.
+     * The legacy name-in-query route is removed: the name must travel in the
+     * POST search body, never retained by proxies or browser history.
      *
      * @throws Exception when MockMvc cannot perform the request
      */
     @Test
-    void legacySearchStillServesUnmigratedCallers() throws Exception {
-        when(service.search("Layla")).thenReturn(List.of());
-
+    void nameInQueryStringIsRejectedAfterLegacyRemoval() throws Exception {
         mvc.perform(get("/api/v1/patients").param("name", "Layla"))
-                .andExpect(status().isOk());
+                .andExpect(status().isMethodNotAllowed());
 
-        verify(service).search("Layla");
+        verifyNoInteractions(service);
     }
 
     /** Cover every generated method of the search command record. */

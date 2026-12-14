@@ -128,7 +128,7 @@ class ClinicalInstructionsRequireConfiguredClinicianAuthorizationTest {
         // The store check is auth-independent; the controller check is the
         // corroborating entry-point view for the still-authorized reader.
         assertTrue(store.forPatient(PATIENT).isEmpty());
-        assertTrue(controller.listForPatient(PATIENT).isEmpty());
+        assertTrue(controller.searchForPatient(new InstructionController.PatientInstructionSearchRequest(PATIENT)).isEmpty());
     }
 
     @Test

@@ -49,12 +49,23 @@ const wireAppointment = {
 };
 
 /** Transport whose write never settles, holding the command in flight. */
-function pageTransport(): { transport: Transport; post: jest.Mock } {
-  const post = jest.fn(() => new Promise<unknown>(() => undefined));
+function pageTransport(): {
+  transport: Transport;
+  post: jest.Mock;
+  postMock: jest.Mock<(path: string, body?: unknown) => Promise<unknown>>;
+} {
+  const post = jest.fn(async () => new Promise<unknown>(() => undefined));
+  const postMock = jest.fn((path: string) => {
+    if (path.endsWith('/patient/appointments/search')) {
+      return Promise.resolve([wireAppointment]);
+    }
+    return post();
+  }) as jest.Mock<(path: string, body?: unknown) => Promise<unknown>>;
   return {
+    postMock,
     transport: {
-      get: jest.fn(async () => [wireAppointment]) as Transport['get'],
-      post: post as Transport['post'],
+      get: jest.fn(async () => []) as Transport['get'],
+      post: postMock as Transport['post'],
       put: jest.fn(async () => undefined) as Transport['put'],
     },
     post,
@@ -80,8 +91,9 @@ describe('installed page in-flight guard', () => {
       mockOnConfirm?.(row);
     });
 
-    expect(page.post).toHaveBeenCalledTimes(1);
-    expect(page.post).toHaveBeenCalledWith('/api/v1/patient/appointments/apt-1/confirm', {
+    const confirmCalls = page.postMock.mock.calls.filter(([path]) => String(path).endsWith('/confirm'));
+    expect(confirmCalls).toHaveLength(1);
+    expect(page.postMock).toHaveBeenCalledWith('/api/v1/patient/appointments/apt-1/confirm', {
       patientId: 'synthetic-patient',
       expectedVersion: 3,
     });

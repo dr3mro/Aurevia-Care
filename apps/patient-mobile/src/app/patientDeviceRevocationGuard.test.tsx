@@ -50,12 +50,12 @@ describe('installed page revocation in-flight guard', () => {
     // The write never settles, so the single-flight slot stays claimed.
     const remove = jest.fn(() => new Promise<void>(() => undefined)) as unknown as jest.Mock;
     const transport: Transport = {
-      get: jest.fn(async () => [wireAppointment]) as Transport['get'],
-      post: jest.fn(async () => undefined) as Transport['post'],
+      get: jest.fn(async () => []) as Transport['get'],
+      post: jest.fn(async (path: string) => path.endsWith('/patient/appointments/search') ? [wireAppointment] : undefined) as Transport['post'],
       put: jest.fn(async () => undefined) as Transport['put'],
     };
     const client: DeviceWriteClient = {
-      delete: remove as unknown as DeviceWriteClient['delete'],
+      post: remove as unknown as DeviceWriteClient['post'],
     };
 
     const view = await render(
@@ -80,7 +80,8 @@ describe('installed page revocation in-flight guard', () => {
 
     expect(remove).toHaveBeenCalledTimes(1);
     expect(remove).toHaveBeenCalledWith(
-      '/api/v1/patient/appointments/devices/dev-1?patientId=synthetic-patient',
+      '/api/v1/patient/appointments/devices/dev-1/revoke',
+      { patientId: 'synthetic-patient' },
     );
   });
 });

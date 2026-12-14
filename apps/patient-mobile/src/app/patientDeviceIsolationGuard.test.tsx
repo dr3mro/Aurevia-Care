@@ -58,8 +58,8 @@ const active: DeviceToken = {
 describe('installed page device resolution guard', () => {
   it('opens confirmation only for a device that resolves to this patient and tenant', async () => {
     const transport: Transport = {
-      get: jest.fn(async () => [wireAppointment]) as Transport['get'],
-      post: jest.fn(async () => undefined) as Transport['post'],
+      get: jest.fn(async () => []) as Transport['get'],
+      post: jest.fn(async (path: string) => path.endsWith('/patient/appointments/search') ? [wireAppointment] : undefined) as Transport['post'],
       put: jest.fn(async () => undefined) as Transport['put'],
     };
     const remove = jest.fn(async () => undefined) as unknown as jest.Mock;
@@ -70,7 +70,7 @@ describe('installed page device resolution guard', () => {
         organizationId="synthetic-organization"
         patientId="synthetic-patient"
         onSessionExpired={() => undefined}
-        deviceClient={{ delete: remove as never }}
+        deviceClient={{ post: remove as never }}
         initialDevices={[active]}
       />,
     );

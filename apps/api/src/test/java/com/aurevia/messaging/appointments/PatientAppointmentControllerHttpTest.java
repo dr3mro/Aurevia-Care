@@ -2,7 +2,6 @@ package com.aurevia.messaging.appointments;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -72,7 +71,9 @@ class PatientAppointmentControllerHttpTest {
 
     @Test
     void drivesTheWholePatientAppointmentWorkflowOverHttp() throws Exception {
-        mvc.perform(headers(get("/api/v1/patient/appointments").param("patientId", PATIENT)))
+        mvc.perform(headers(post("/api/v1/patient/appointments/search")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"patientId\":\"" + PATIENT + "\"}")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].facilityTimeZone").value("Asia/Riyadh"));
 
@@ -94,8 +95,9 @@ class PatientAppointmentControllerHttpTest {
                         .content("{\"patientId\":\"" + PATIENT + "\",\"status\":\"CHECKED_IN\"}")))
                 .andExpect(status().isNoContent());
 
-        mvc.perform(headers(delete("/api/v1/patient/appointments/devices/{tokenId}", DEVICE)
-                        .param("patientId", PATIENT)))
+        mvc.perform(headers(post("/api/v1/patient/appointments/devices/{tokenId}/revoke", DEVICE)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"" + PATIENT + "\"}")))
                 .andExpect(status().isNoContent());
 
         mvc.perform(headers(post("/api/v1/patient/appointments/{id}/notify", APPOINTMENT)
@@ -104,7 +106,8 @@ class PatientAppointmentControllerHttpTest {
                 .andExpect(status().isNoContent());
 
         mvc.perform(headers(post("/api/v1/patient/appointments/devices/{tokenId}/invalid", DEVICE)
-                        .param("patientId", PATIENT).param("reason", "INVALID_TOKEN")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"" + PATIENT + "\",\"reason\":\"INVALID_TOKEN\"}")))
                 .andExpect(status().isNoContent());
 
         assertEquals(1, ports.audit.entries().stream()
@@ -114,8 +117,9 @@ class PatientAppointmentControllerHttpTest {
 
     @Test
     void withoutLoginReturns401() throws Exception {
-        mvc.perform(get("/api/v1/patient/appointments")
-                        .param("patientId", PATIENT)
+        mvc.perform(post("/api/v1/patient/appointments/search")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"patientId\":\"" + PATIENT + "\"}")
                         .header("X-Active-Organization", ORG))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
@@ -124,7 +128,7 @@ class PatientAppointmentControllerHttpTest {
     @Test
     void missingTenantContextFailsClosed() {
         TenantContext.clear();
-        ApiException error = assertThrows(ApiException.class, () -> controller.list(PATIENT));
+        ApiException error = assertThrows(ApiException.class, () -> controller.search(new PatientAppointmentController.AppointmentSearchRequest(PATIENT)));
         assertEquals(401, error.status());
         assertEquals("UNAUTHENTICATED", error.code());
     }
@@ -155,8 +159,9 @@ class PatientAppointmentControllerHttpTest {
 
     @Test
     void unlinkedSubjectIsDenied() throws Exception {
-        mvc.perform(get("/api/v1/patient/appointments")
-                        .param("patientId", PATIENT)
+        mvc.perform(post("/api/v1/patient/appointments/search")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"patientId\":\"" + PATIENT + "\"}")
                         .header("X-Synthetic-Subject", "unlinked")
                         .header("X-Active-Organization", ORG))
                 .andExpect(status().isForbidden())
@@ -176,14 +181,17 @@ class PatientAppointmentControllerHttpTest {
                                 + "\",\"token\":\"synthetic-token\"}")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DEVICE_CONFLICT"));
-        mvc.perform(headers(delete("/api/v1/patient/appointments/devices/{tokenId}", "missing")
-                        .param("patientId", PATIENT)))
+        mvc.perform(headers(post("/api/v1/patient/appointments/devices/{tokenId}/revoke", "missing")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"" + PATIENT + "\"}")))
                 .andExpect(status().isNotFound());
         mvc.perform(headers(post("/api/v1/patient/appointments/devices/{tokenId}/invalid", DEVICE)
-                        .param("patientId", OTHER_PATIENT).param("reason", "INVALID_TOKEN")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"" + OTHER_PATIENT + "\",\"reason\":\"INVALID_TOKEN\"}")))
                 .andExpect(status().isNotFound());
         mvc.perform(headers(post("/api/v1/patient/appointments/devices/{tokenId}/invalid", "missing")
-                        .param("patientId", PATIENT).param("reason", "INVALID_TOKEN")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"" + PATIENT + "\",\"reason\":\"INVALID_TOKEN\"}")))
                 .andExpect(status().isNotFound());
     }
 }

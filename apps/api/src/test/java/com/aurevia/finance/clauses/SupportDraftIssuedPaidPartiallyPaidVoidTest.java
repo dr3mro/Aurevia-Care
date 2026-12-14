@@ -279,7 +279,8 @@ class SupportDraftIssuedPaidPartiallyPaidVoidTest {
         ResponseEntity<String> readBack = get("/api/v1/finance/invoices/" + id, FINANCE, ORG_A);
         assertEquals(200, readBack.getStatusCode().value(), readBack.getBody());
         assertInvoice(readBack, "paid", "0", TOTAL, "4");
-        assertListedAs(get("/api/v1/finance/invoices?status=paid", FINANCE, ORG_A), id, "paid");
+        assertListedAs(post("/api/v1/finance/invoices/search", "{\"status\":\"paid\"}",
+                FINANCE, ORG_A, null), id, "paid");
 
         String voidId = create(ORG_A, FINANCE);
         ResponseEntity<String> voided = voidInvoice(voidId, FINANCE, ORG_A, "\"1\"", APPROVER);
@@ -289,7 +290,8 @@ class SupportDraftIssuedPaidPartiallyPaidVoidTest {
         assertEquals(APPROVER, text(voided, "/invoice/voidedBySubject"));
         assertInvoice(get("/api/v1/finance/invoices/" + voidId, FINANCE, ORG_A),
                 "void", TOTAL, "0", "2");
-        assertListedAs(get("/api/v1/finance/invoices?status=void", FINANCE, ORG_A), voidId, "void");
+        assertListedAs(post("/api/v1/finance/invoices/search", "{\"status\":\"void\"}",
+                FINANCE, ORG_A, null), voidId, "void");
 
         // VOID is terminal: neither a second void nor a payment may move it.
         assertRefused(voidInvoice(voidId, FINANCE, ORG_A, "\"2\"", APPROVER),

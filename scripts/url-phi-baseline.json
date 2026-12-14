@@ -1,0 +1,9 @@
+{
+  "demographic-url-param": [],
+  "patient-id-path-param": [
+    "GET /api/v1/chart/records/patients/{patientId}/entries :: patientId :: ChartController.chart",
+    "GET /api/v1/patients/{patientId}/released-revisions :: patientId :: PatientReleasedRevisionsController.visibleRevisions",
+    "GET /api/v1/trends/{patientId} :: patientId :: TrendController.trend"
+  ],
+  "patient-id-query-param": []
+}

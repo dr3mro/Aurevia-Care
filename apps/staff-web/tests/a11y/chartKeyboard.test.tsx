@@ -64,7 +64,18 @@ function chartView(overrides: Partial<ChartViewResponse> = {}): ChartViewRespons
 }
 
 function patientView(): PatientViewResponse {
-  return { patient: { id: 'patient-1', displayName: 'Layla Haddad' }, duplicates: [] };
+  return {
+    patient: {
+      id: 'patient-1',
+      displayName: 'Layla Haddad',
+      mrn: 'MRN-1',
+      mrnIssuer: 'CLINIC',
+      dob: '1990-05-20',
+      dobUnknownReason: null,
+      language: 'en',
+    },
+    duplicates: [],
+  };
 }
 
 function noteRevision(

@@ -553,7 +553,7 @@ class RepairTaskTests(unittest.TestCase):
         plan = swarm.plan_workers(10, [{"slot": n} for n in range(1, 4)], text, [], red=True)
         self.assertEqual([t["id"] for t in plan], ["FIX-9"])
 
-    def test_red_main_repair_not_blocked_by_incomplete_reserved_scope(self):
+    def test_red_main_repair_not_blocked_by_incomplete_held_scope(self):
         text = ("- [!] A-1 · stuck\n  - scope: apps/api\n  - details:\n    stopped\n"
                 "- [ ] FIX-9 · Repair main: Delivery failed\n  - scope: *\n  - details:\n    fix it\n")
         plan = swarm.plan_workers(10, [{"slot": n} for n in range(1, 4)], text, [], red=True)
@@ -837,6 +837,57 @@ class PlanTests(unittest.TestCase):
         plan = swarm.plan_workers(10, SLOTS, text, [], focus="STAFF-ALIAS")
         self.assertEqual(plan[0]["id"], "CW-001")
 
+    def test_incomplete_task_records_only_changed_paths_as_held_scope(self):
+        text = "- [ ] CW-001 · Staff\n  - scope: apps/api, apps/web\n"
+        text = swarm.set_task_status(text, "CW-001", "taken", agent="swarm-1")
+        text = swarm.set_task_status(text, "CW-001", "incomplete", changed_paths=["apps/api"])
+        task = {t["id"]: t for t in swarm.parse_tasks(text)}["CW-001"]
+        self.assertEqual(task["held"], ["apps/api"])
+        # no changed paths falls back to full scope
+        text2 = swarm.set_task_status(
+            swarm.set_task_status("- [ ] CW-002 · Staff\n  - scope: apps/api, apps/web\n", "CW-002", "taken", agent="swarm-1"),
+            "CW-002", "incomplete")
+        task2 = {t["id"]: t for t in swarm.parse_tasks(text2)}["CW-002"]
+        self.assertEqual(task2["held"], ["apps/api", "apps/web"])
+
+    def test_incomplete_held_scope_blocks_only_changed_paths(self):
+        text = ("- [!] INCOMPLETE-1 · Unfinished\n  - scope: apps/api, apps/web\n"
+                "  - held: apps/api\n"
+                "  - details:\n    Partial work remains.\n"
+                "- [ ] FIX-2 · Repair web\n  - scope: apps/web\n")
+        waiting = pr(9, "swarm/FIX-2-4", "swarm", "needs-fix", comments=[swarm.MARK + "\nBroke"])
+        plan = swarm.plan_workers(1, [{"slot": 1}], text, [waiting])
+        self.assertIn("FIX-2", [t["id"] for t in plan if t["kind"] == "fix"])
+        # but a path inside the reserved area is still blocked
+        text2 = ("- [!] INCOMPLETE-1 · Unfinished\n  - scope: apps/api, apps/web\n"
+                 "  - held: apps/api\n"
+                 "  - details:\n    Partial work remains.\n"
+                 "- [ ] FIX-3 · Repair api\n  - scope: apps/api/src\n")
+        waiting2 = pr(10, "swarm/FIX-3-4", "swarm", "needs-fix", comments=[swarm.MARK + "\nBroke"])
+        plan2 = swarm.plan_workers(1, [{"slot": 1}], text2, [waiting2])
+        self.assertNotIn("FIX-3", [t["id"] for t in plan2 if t["kind"] == "fix"])
+
+    def test_owner_lane_ignores_non_todo_and_missing_scope_tasks(self):
+        deps = ", ".join(f"D{i}" for i in range(6))
+        text = (f"- [!] BIG-1 · Incomplete\n  - depends: {deps}\n  - scope: apps/big\n"
+                f"- [ ] BIG-2 · No scope\n  - depends: {deps}\n")
+        self.assertEqual(swarm.owner_lane_tasks(text), [])
+
+    def test_owner_lane_reports_tasks_with_more_than_five_unmet_depends(self):
+        deps = ", ".join(f"D{i}" for i in range(6))
+        text = (f"- [ ] BIG-1 · Big\n  - depends: {deps}\n  - scope: apps/big\n"
+                "- [ ] SMALL-1 · Small\n  - depends: D1\n  - scope: apps/small\n")
+        lane = swarm.owner_lane_tasks(text)
+        self.assertEqual(lane, [{"id": "BIG-1", "unmet": 6}])
+
+    def test_plan_workers_never_claims_task_with_more_than_five_unmet_depends(self):
+        deps = ", ".join(f"D{i}" for i in range(6))
+        text = (f"- [ ] BIG-1 · Big\n  - depends: {deps}\n  - scope: apps/big\n"
+                "- [ ] OK-1 · Ready\n  - scope: apps/ok\n")
+        ids = [t["id"] for t in swarm.plan_workers(10, SLOTS, text, [], force=True)]
+        self.assertNotIn("BIG-1", ids)
+        self.assertIn("OK-1", ids)
+
     def test_incomplete_tasks_are_never_granted_even_by_force(self):
         text = swarm.set_task_status(TASKS, "CW-001", "incomplete")
         marked, granted = swarm.claim_open(text, {"CW-001": "swarm-9"}, force=True)
@@ -893,14 +944,14 @@ class PlanTests(unittest.TestCase):
                   "title": "Repair main", "body": "body", "fix": ""}
         self.assertEqual(swarm.plan_workers(1, [{"slot": 1}], text, [], repair=repair), [])
 
-    def test_an_untracked_red_main_repair_bypasses_incomplete_reserved_scope(self):
+    def test_an_untracked_red_main_repair_bypasses_incomplete_held_scope(self):
         text = "- [!] OLD-1 · Incomplete ordinary work\n  - scope: apps/api/shared\n"
         repair = {"kind": "story", "id": "FIX-404", "number": 0, "branch": "",
                   "title": "Repair main: Delivery failed", "body": "body", "fix": ""}
         plan = swarm.plan_workers(1, [{"slot": 1}], text, [], repair=repair, red=True)
         self.assertEqual([t["id"] for t in plan], ["FIX-404"])
 
-    def test_a_red_main_repair_bypasses_incomplete_reserved_scope_overlap(self):
+    def test_a_red_main_repair_bypasses_incomplete_held_scope_overlap(self):
         text = ("- [!] OLD-1 · Incomplete ordinary work\n  - scope: apps/api/shared\n"
                 "- [ ] FIX-9 · Open repair\n  - scope: apps/api/shared/deep\n")
         repair = {"kind": "story", "id": "FIX-9", "number": 0, "branch": "",
@@ -1011,6 +1062,64 @@ class PlanTests(unittest.TestCase):
         got = {t["id"]: t for t in swarm.parse_tasks(swarm.reclaim(text, prs))}
         self.assertEqual(got["CW-001"]["status"], "todo")
         self.assertEqual(got["CW-001"]["agent"], "")
+
+    def test_reclaim_releases_stale_orca_claim_with_no_evidence_and_no_pr(self):
+        now = datetime.datetime(2026, 12, 8, 12, 0, tzinfo=datetime.timezone.utc)
+        text = swarm.set_task_status(
+            TASKS, "CW-001", "taken", agent="orca",
+            now=datetime.datetime(2026, 12, 7, 11, 0, tzinfo=datetime.timezone.utc),
+        )
+        got = {t["id"]: t for t in swarm.parse_tasks(swarm.reclaim(text, [], now=now))}
+        self.assertEqual(got["CW-001"]["status"], "todo")
+        self.assertEqual(got["CW-001"]["agent"], "")
+
+    def test_reclaim_keeps_recent_or_missing_or_bad_orca_claim_without_evidence(self):
+        now = datetime.datetime(2026, 12, 8, 12, 0, tzinfo=datetime.timezone.utc)
+        recent = swarm.set_task_status(
+            TASKS, "CW-001", "taken", agent="orca",
+            now=datetime.datetime(2026, 12, 8, 11, 0, tzinfo=datetime.timezone.utc),
+        )
+        kept_recent = {t["id"]: t for t in swarm.parse_tasks(swarm.reclaim(recent, [], now=now))}
+        self.assertEqual(kept_recent["CW-001"]["status"], "taken")
+        missing = swarm.set_task_status(TASKS, "CW-001", "taken", agent="orca")
+        missing = missing.replace("  - claimed_at: ", "  - claimed_when: ", 1)
+        kept_missing = {t["id"]: t for t in swarm.parse_tasks(swarm.reclaim(missing, [], now=now))}
+        self.assertEqual(kept_missing["CW-001"]["status"], "taken")
+        bad = missing.replace("claimed_when:", "claimed_at: not-a-date")
+        kept_bad = {t["id"]: t for t in swarm.parse_tasks(swarm.reclaim(bad, [], now=now))}
+        self.assertEqual(kept_bad["CW-001"]["status"], "taken")
+        future = swarm.set_task_status(
+            TASKS, "CW-001", "taken", agent="orca",
+            now=datetime.datetime(2026, 12, 9, 12, 0, tzinfo=datetime.timezone.utc),
+        )
+        kept_future = {t["id"]: t for t in swarm.parse_tasks(swarm.reclaim(future, [], now=now))}
+        self.assertEqual(kept_future["CW-001"]["status"], "taken")
+
+    def test_reclaim_treats_naive_stale_claim_timestamp_as_utc(self):
+        now = datetime.datetime(2026, 12, 8, 12, 0, tzinfo=datetime.timezone.utc)
+        text = swarm.set_task_status(TASKS, "CW-001", "taken", agent="orca")
+        # force a naive timestamp (no Z / no tz offset)
+        text = text.replace("claimed_at: ", "claimed_at: ", 1)
+        task = {t["id"]: t for t in swarm.parse_tasks(text)}["CW-001"]
+        text = text.replace(task["claimed_at"], "2026-12-01T00:00:00")
+        got = {t["id"]: t for t in swarm.parse_tasks(swarm.reclaim(text, [], now=now))}
+        self.assertEqual(got["CW-001"]["status"], "todo")
+
+    def test_reclaim_collects_stale_orca_ids_but_not_merged_or_open_pr(self):
+        now = datetime.datetime(2026, 12, 8, 12, 0, tzinfo=datetime.timezone.utc)
+        text = swarm.set_task_status(
+            TASKS, "CW-001", "taken", agent="orca",
+            now=datetime.datetime(2026, 12, 1, 0, 0, tzinfo=datetime.timezone.utc),
+        )
+        reclaimed = []
+        swarm.reclaim(text, [], now=now, reclaimed=reclaimed)
+        self.assertEqual(reclaimed, ["CW-001"])
+        # a merged PR means done, not a stale reclaim report
+        prs = [{"number": 7, "headRefName": "swarm/CW-001-4", "state": "MERGED"}]
+        reclaimed2 = []
+        got = {t["id"]: t for t in swarm.parse_tasks(swarm.reclaim(text, prs, now=now, reclaimed=reclaimed2))}
+        self.assertEqual(got["CW-001"]["status"], "done")
+        self.assertEqual(reclaimed2, [])
 
     def test_reclaim_keeps_active_fix_claims(self):
         text = swarm.set_task_status(TASKS, "CW-001", "taken", agent="swarm-1")
@@ -1586,7 +1695,7 @@ class PlanTests(unittest.TestCase):
             self.assertTrue(task["task"])
             if task["status"] in ("todo", "incomplete") and task["scope"]:
                 self.assertTrue(task["details"], task["id"])
-        reserved = [t["reserved"] for t in tasks if t["reserved"]]
+        reserved = [t["held"] for t in tasks if t["held"]]
         self.assertEqual(len(reserved), len(set(reserved)))
 
 

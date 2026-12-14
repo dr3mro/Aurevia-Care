@@ -21,10 +21,10 @@ jest.mock('../api/tokenStore', () => ({
   clearToken: jest.fn(async () => undefined),
 }));
 
-function fakeTransport(get: () => Promise<unknown>): Transport {
+function fakeTransport(reply: () => Promise<unknown>): Transport {
   return {
-    get: jest.fn(get) as Transport['get'],
-    post: jest.fn(async () => undefined) as Transport['post'],
+    get: jest.fn(reply) as Transport['get'],
+    post: jest.fn(reply) as Transport['post'],
     put: jest.fn(async () => undefined) as Transport['put'],
   };
 }

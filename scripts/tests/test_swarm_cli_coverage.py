@@ -275,9 +275,31 @@ class MainDispatchCoverageTests(CliTestCase):
         self.assertTrue(any("no workers planned" in line for line in lines))
         self.assertTrue(any("::error::injected" in line for line in lines))
         self.assertEqual(self.emitted(), {"matrix": '{"include":[]}', "count": "0",
-                                          "reason": "empty_plan"})
+                                          "reason": "empty_plan", "reclaimed": "[]",
+                                          "owner_lane": "[]"})
         for line in self.output.read_text().splitlines():
             self.assertFalse(line.startswith(("::", "##[")))
+
+    def test_main_plan_workers_reports_reclaimed_stale_claims(self):
+        text = "- [-] CW-001 · Ready\n  - agent: orca\n  - scope: apps/api/a\n"
+        def fake_reclaim(t, prs, live, now=None, stale_after=None, reclaimed=None):
+            if reclaimed is not None:
+                reclaimed.append("CW-001")
+            return t.replace("- [-]", "- [ ]", 1)
+        with mock.patch.object(swarm, "gh_json", return_value=[]), \
+                mock.patch.object(swarm, "waiting_waves", return_value=0), \
+                mock.patch.object(swarm, "main_is_red", return_value=False), \
+                mock.patch.object(swarm, "live_workers", return_value=[]), \
+                mock.patch.object(swarm, "load_slots", return_value=SLOTS), \
+                mock.patch.object(swarm, "todo_read", return_value=text), \
+                mock.patch.object(swarm, "reclaim", side_effect=fake_reclaim), \
+                mock.patch.object(swarm, "plan_workers", return_value=[]), \
+                mock.patch.object(swarm, "update_todo"), mock.patch.object(swarm, "note_claims"), \
+                mock.patch("builtins.print") as shown:
+            self.assertEqual(swarm.main(["plan-workers", "--file", str(self.dir / "TODO.md")]), 0)
+        lines = [str(call.args[0]) for call in shown.call_args_list if call.args]
+        self.assertTrue(any("reclaimed stale claims: CW-001" in line for line in lines))
+        self.assertEqual(self.emitted()["reclaimed"], '["CW-001"]')
 
     def test_main_plan_workers_empty_plan_with_blocked_push_keeps_tracker_reason_last(self):
         text = "# TODO\n\n- [ ] CW-001 · Ready\n  - scope: apps/api/a\n"

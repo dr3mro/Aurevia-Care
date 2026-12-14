@@ -214,8 +214,9 @@ class ChangesAfterSendingCreateLinkedReplacementWithdrawalTest {
         assertEquals(2, countFacts(thread, "DELIVERED"),
                 "send and replacement each append one delivery outcome");
 
-        JsonNode list = readJson(mvc.perform(headers(get(THREAD_PATH), "clinician-a", ORG_A)
-                        .param("patientId", PATIENT))
+        JsonNode list = readJson(mvc.perform(headers(post(THREAD_PATH + "/search"), "clinician-a", ORG_A)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"" + PATIENT + "\"}"))
                 .andExpect(status().isOk()).andReturn());
         assertEquals(1, list.size(), "only the current revision is patient-visible");
         assertEquals(2, list.get(0).path("revision").asInt());
@@ -241,8 +242,9 @@ class ChangesAfterSendingCreateLinkedReplacementWithdrawalTest {
         assertEquals(2, countFacts(thread, "DELIVERED"),
                 "send and withdrawal each append one delivery outcome at the same revision");
 
-        JsonNode list = readJson(mvc.perform(headers(get(THREAD_PATH), "clinician-a", ORG_A)
-                        .param("patientId", PATIENT))
+        JsonNode list = readJson(mvc.perform(headers(post(THREAD_PATH + "/search"), "clinician-a", ORG_A)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"" + PATIENT + "\"}"))
                 .andExpect(status().isOk()).andReturn());
         assertEquals(1, list.size());
         assertEquals("WITHDRAWN", list.get(0).path("state").asText());
