@@ -4,9 +4,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 import com.aurevia.api.ApiException;
+import com.aurevia.api.contract.CanonicalUuid;
 import com.aurevia.tenant.TenantContext;
 
 /**
@@ -21,11 +21,12 @@ import com.aurevia.tenant.TenantContext;
  */
 public final class ClaimsTenantResolver {
 
-    private static final Pattern UUID_PATTERN =
-            Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
-
     /**
      * Resolve the active tenant from verified claims and an explicit selection.
+     *
+     * <p>The requested organization is canonicalized before comparison and
+     * storage so the same identifier is matched and bound consistently across
+     * all trust boundaries (ARC-03).</p>
      *
      * @param claims                verified token claims
      * @param requestedOrganization value of the {@code X-Active-Organization} header
@@ -35,14 +36,17 @@ public final class ClaimsTenantResolver {
      */
     public TenantContext resolve(Map<String, Object> claims, String requestedOrganization, String correlationId) {
         AuthenticatedPrincipal principal = principal(claims);
-        if (requestedOrganization == null || !UUID_PATTERN.matcher(requestedOrganization).matches()) {
+        final String selectedOrganization;
+        try {
+            selectedOrganization = CanonicalUuid.uuid(requestedOrganization).value();
+        } catch (IllegalArgumentException ex) {
             throw new ApiException(422, "INVALID_TENANT_SELECTION", "an active organization must be selected");
         }
-        if (!principal.organizationIds().contains(requestedOrganization)) {
+        if (!principal.organizationIds().contains(selectedOrganization)) {
             throw new ApiException(403, "ORGANIZATION_NOT_PERMITTED",
                     "organization is not available to this subject");
         }
-        return new TenantContext(requestedOrganization, principal.subject(), TenantContext.PURPOSE, correlationId);
+        return new TenantContext(selectedOrganization, principal.subject(), TenantContext.PURPOSE, correlationId);
     }
 
     private AuthenticatedPrincipal principal(Map<String, Object> claims) {
@@ -56,10 +60,14 @@ public final class ClaimsTenantResolver {
         }
         Set<String> organizationIds = new HashSet<>();
         for (Object organization : organizations) {
-            if (!(organization instanceof String value) || !UUID_PATTERN.matcher(value).matches()) {
+            if (!(organization instanceof String value)) {
                 throw unauthenticated();
             }
-            organizationIds.add(value);
+            try {
+                organizationIds.add(CanonicalUuid.uuid(value).value());
+            } catch (IllegalArgumentException ex) {
+                throw unauthenticated();
+            }
         }
         return new AuthenticatedPrincipal(subject, organizationIds, issuer(claims));
     }
