@@ -1,10 +1,7 @@
 package com.aurevia.messaging.governance;
 
-import static org.hamcrest.Matchers.nullValue;
-import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -311,6 +308,16 @@ class MessagingGovernanceControllerEdgeCasesTest {
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 
+    /**
+     * Cross-tenant identifiers must look like not found (ARC-02 concealment).
+     *
+     * <p>This mock-backed in-memory lookup proves only the controller/service
+     * concealment decision (404 NOT_FOUND, not 403). PostgreSQL FORCE RLS
+     * isolation for messaging governance tables is proven by the real-PostgreSQL
+     * integration test
+     * {@code com.aurevia.messaging.governance.it.JdbcMessagingGovernanceStoreIntegrationTest}
+     * (cross-tenant WITH CHECK/RLS rejection assertions).</p>
+     */
     @Test
     void crossTenantIdentifiersAreConcealedAsNotFoundOverHttp() throws Exception {
         // Hold exists in ORG; OTHER_ORG admin must not see it.
