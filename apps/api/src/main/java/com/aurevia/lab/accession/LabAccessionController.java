@@ -17,7 +17,7 @@ import com.aurevia.lab.accession.AccessionCommands.RejectRequest;
 import com.aurevia.lab.accession.AccessionCommands.RecollectRequest;
 
 /**
- * Thin HTTP adapter for laboratory accession commands (LAB-01, ARC-03).
+ * Thin HTTP adapter for laboratory accession commands.
  *
  * <p>Every invariant lives in {@code LabAccessionService}; this adapter only
  * binds the command and maps the outcome to a status code.</p>

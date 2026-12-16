@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 import com.aurevia.api.ApiException;
 
 /**
- * One immutable laboratory observation with its provenance (LAB-02).
+ * One immutable laboratory observation with its provenance.
  *
  * <p>The four kinds share one representation so a caller cannot lose the kind at
  * a boundary. A measured numeric value is a {@code BigDecimal}, never a floating
@@ -18,7 +18,18 @@ import com.aurevia.api.ApiException;
  * never mistaken for its bound. Unknown and absent observations carry no value;
  * a true zero is an ordinary measured value.</p>
  *
- * @return this record
+ * @param code          laboratory observation code
+ * @param kind          observation value kind
+ * @param presence      whether a value is present, unknown or absent
+ * @param value         numeric value for numeric kinds, otherwise {@code null}
+ * @param qualifier     comparison qualifier retained with the value
+ * @param unit          unit for numeric kinds, otherwise {@code null}
+ * @param textValue     text result for text kinds, otherwise {@code null}
+ * @param codedValue    coded result for coded kinds, otherwise {@code null}
+ * @param method        method or procedure used to produce the observation
+ * @param abnormalFlag  abnormality classification
+ * @param instrument    instrument identifier when known
+ * @param verifier      verifier identity when the observation was verified
  */
 public record LabObservation(String code, ObservationKind kind, ObservationPresence presence,
                           BigDecimal value, Qualifier qualifier, String unit, String textValue,
@@ -59,7 +70,7 @@ public record LabObservation(String code, ObservationKind kind, ObservationPrese
     }
 
     /**
-     * Return the number only when it is an exact, measured value (XCH-07).
+     * Return the number only when it is an exact, measured value.
      *
      * @return the value for a present exact numeric observation, otherwise {@code null}
      */

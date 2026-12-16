@@ -10,7 +10,7 @@ import com.aurevia.lab.result.LabPolicyCatalog;
 import com.aurevia.lab.result.LabResultService;
 
 /**
- * Wiring for the LAB-02 report kernel used by the result-entry API.
+ * Wiring for the report kernel used by the result-entry API.
  *
  * <p>The HTTP service derives every abnormal and critical flag from the
  * site-approved bounds carried on each command, so the kernel itself holds no

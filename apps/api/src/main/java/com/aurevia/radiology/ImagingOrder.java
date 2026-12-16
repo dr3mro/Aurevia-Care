@@ -8,7 +8,7 @@ import com.aurevia.radiology.RadTypes.OrderState;
 import com.aurevia.radiology.RadTypes.Urgency;
 
 /**
- * One immutable imaging order revision (RAD-01, ARC-01).
+ * One immutable imaging order revision.
  *
  * <p>Every command appends a new revision sharing the tenant-local order
  * identifier; the prior snapshot is never edited. Ownership and patient
@@ -17,7 +17,28 @@ import com.aurevia.radiology.RadTypes.Urgency;
  * Study Instance UID and a partner workstation reference; image pixels stay
  * under partner access control.</p>
  *
- * @return this record
+ * @param organizationId       tenant that owns the order
+ * @param orderId              tenant-local order identifier
+ * @param patientId            patient the order belongs to
+ * @param encounterId          encounter context, when present
+ * @param orderCode            ordered study code
+ * @param urgency              requested urgency
+ * @param clinicalQuestion     clinical question supplied at intake
+ * @param sourceActor          actor who placed the order
+ * @param destination          destination or performing context
+ * @param responsibleClinician named responsible clinician for urgent cases
+ * @param workQueue            responsible work queue
+ * @param referrer             referrer to notify
+ * @param state                current order lifecycle state
+ * @param version              revision number
+ * @param scheduledAt          scheduled time, when scheduled
+ * @param modality             imaging modality, when known
+ * @param accession            accession number, when accessioned
+ * @param accessionIssuer      accession issuer, when accessioned
+ * @param studyInstanceUid     associated study instance UID, when linked
+ * @param workstationRef       partner workstation reference, when linked
+ * @param verifiedPatientId    verified patient label used for association
+ * @param verifiedAccession    verified accession label used for association
  */
 public record ImagingOrder(String organizationId, String orderId, String patientId, String encounterId,
                            String orderCode, Urgency urgency, String clinicalQuestion, String sourceActor,

@@ -7,7 +7,7 @@ import com.aurevia.radiology.RadTypes.Modality;
 import com.aurevia.radiology.RadTypes.Urgency;
 
 /**
- * Command bodies for the RAD-01 imaging domain kernel.
+ * Command bodies for the imaging domain kernel.
  *
  * <p>Organization, actor, roles and version preconditions are supplied by the
  * caller from the active tenant context and authenticated membership; none is
@@ -19,6 +19,21 @@ public interface RadCommands {
     /**
      * Command that receives an imaging order with urgency and clinical question.
      *
+     * @param organizationId       active tenant identifier
+     * @param subject              authenticated actor subject
+     * @param roles                active roles for the actor
+     * @param orderId              imaging order identifier
+     * @param patientId            patient identifier
+     * @param encounterId          encounter identifier
+     * @param orderCode            ordered study code
+     * @param urgency              requested urgency
+     * @param clinicalQuestion     clinical question for the reader
+     * @param sourceActor          ordering actor
+     * @param destination          receiving destination
+     * @param responsibleClinician named responsible clinician when required
+     * @param workQueue            responsible work queue
+     * @param referrer             referring subject
+     * @param modality             imaging modality
      */
     record IntakeCommand(String organizationId, String subject, Set<String> roles, String orderId,
                          String patientId, String encounterId, String orderCode, Urgency urgency,
@@ -74,6 +89,13 @@ public interface RadCommands {
     /**
      * Command that records a study time and approved modality.
      *
+     * @param organizationId  active tenant identifier
+     * @param subject         authenticated actor subject
+     * @param roles           active roles for the actor
+     * @param orderId         imaging order identifier
+     * @param expectedVersion expected current order version
+     * @param scheduledAt     scheduled study time
+     * @param modality        imaging modality
      */
     record ScheduleCommand(String organizationId, String subject, Set<String> roles, String orderId,
                            int expectedVersion, Instant scheduledAt, Modality modality) {
@@ -99,6 +121,13 @@ public interface RadCommands {
     /**
      * Command that assigns an issuer-scoped accession.
      *
+     * @param organizationId  active tenant identifier
+     * @param subject         authenticated actor subject
+     * @param roles           active roles for the actor
+     * @param orderId         imaging order identifier
+     * @param expectedVersion expected current order version
+     * @param accession       accession number
+     * @param accessionIssuer accession issuer
      */
     record AccessionCommand(String organizationId, String subject, Set<String> roles, String orderId,
                             int expectedVersion, String accession, String accessionIssuer) {
@@ -124,6 +153,15 @@ public interface RadCommands {
     /**
      * Command that associates an external study after verifying patient and accession.
      *
+     * @param organizationId  active tenant identifier
+     * @param subject         authenticated actor subject
+     * @param roles           active roles for the actor
+     * @param orderId         imaging order identifier
+     * @param expectedVersion expected current order version
+     * @param studyInstanceUid study instance UID
+     * @param patientId       patient identifier to verify
+     * @param accession       accession to verify
+     * @param workstationRef  partner workstation reference
      */
     record AssociateStudyCommand(String organizationId, String subject, Set<String> roles,
                                  String orderId, int expectedVersion, String studyInstanceUid,
@@ -150,6 +188,12 @@ public interface RadCommands {
     /**
      * Command that resolves a study-link review after a patient or accession mismatch.
      *
+     * @param organizationId   active tenant identifier
+     * @param subject          authenticated actor subject
+     * @param roles            active roles for the actor
+     * @param orderId          imaging order identifier
+     * @param studyInstanceUid study instance UID under review
+     * @param resolution       reviewer resolution text
      */
     record StudyReviewCommand(String organizationId, String subject, Set<String> roles,
                               String orderId, String studyInstanceUid, String resolution) {
@@ -175,6 +219,21 @@ public interface RadCommands {
     /**
      * Command that signs an interpretation of an associated study.
      *
+     * @param organizationId  active tenant identifier
+     * @param subject         authenticated actor subject
+     * @param roles           active roles for the actor
+     * @param orderId         imaging order identifier
+     * @param expectedVersion expected current order version
+     * @param patientId       patient identifier to verify
+     * @param accession       accession to verify
+     * @param studyInstanceUid study instance UID
+     * @param technique       technique narrative
+     * @param comparison      comparison narrative
+     * @param findings        findings narrative
+     * @param impression      impression narrative
+     * @param followUp        follow-up recommendation
+     * @param templateVersion template version used for the report
+     * @param attestation     signer attestation text
      */
     record SignCommand(String organizationId, String subject, Set<String> roles, String orderId,
                        int expectedVersion, String patientId, String accession,
@@ -203,6 +262,17 @@ public interface RadCommands {
     /**
      * Command that links a signed addendum to a prior interpretation.
      *
+     * @param organizationId  active tenant identifier
+     * @param subject         authenticated actor subject
+     * @param roles           active roles for the actor
+     * @param orderId         imaging order identifier
+     * @param expectedVersion expected current order version
+     * @param patientId       patient identifier
+     * @param studyInstanceUid study instance UID
+     * @param findings        addendum findings narrative
+     * @param impression      addendum impression narrative
+     * @param reason          reason for the addendum
+     * @param attestation     signer attestation text
      */
     record AddendumCommand(String organizationId, String subject, Set<String> roles, String orderId,
                            int expectedVersion, String patientId, String studyInstanceUid,
@@ -229,6 +299,16 @@ public interface RadCommands {
     /**
      * Command that records a critical communication about an associated study.
      *
+     * @param organizationId  active tenant identifier
+     * @param subject         authenticated actor subject
+     * @param roles           active roles for the actor
+     * @param orderId         imaging order identifier
+     * @param expectedVersion expected current order version
+     * @param patientId       patient identifier
+     * @param studyInstanceUid study instance UID
+     * @param finding         critical finding communicated
+     * @param recipient       recipient of the communication
+     * @param readBack        read-back confirmation
      */
     record CriticalCommunicationCommand(String organizationId, String subject, Set<String> roles,
                                         String orderId, int expectedVersion, String patientId,

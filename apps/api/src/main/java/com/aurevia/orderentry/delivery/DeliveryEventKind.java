@@ -3,7 +3,7 @@ package com.aurevia.orderentry.delivery;
 import java.util.Locale;
 
 /**
- * Kind of an append-only order-delivery fact (XCH-01, XCH-02, XCH-03, PRD-02).
+ * Kind of an append-only order-delivery fact.
  *
  * <p>Each kind is a distinct fact in the delivery ledger. Transmission facts
  * ({@code SUBMITTED}, {@code DELIVERY_CONFIRMED}, {@code DELIVERY_FAILED},
@@ -12,7 +12,7 @@ import java.util.Locale;
  * {@code CLARIFICATION_ASKED}) describe the recipient's answer and never close
  * a clinical review task. {@code MANUAL_DELIVERY} and
  * {@code SWITCHED_TO_PRINT} record non-electronic fallback channels with their
- * own evidence (PRD-02).</p>
+ * own evidence.</p>
  */
 public enum DeliveryEventKind {
 

@@ -7,7 +7,7 @@ import com.aurevia.clinical.notes.NoteChecksum;
 import com.aurevia.radiology.RadTypes.InterpretationKind;
 
 /**
- * One immutable signed interpretation or addendum (RAD-01, CLN-05, ARC-01).
+ * One immutable signed interpretation or addendum.
  *
  * <p>A revision records technique, comparison, findings, impression and follow-up
  * together with the signer, attestation, signing time and template version. A
@@ -15,7 +15,23 @@ import com.aurevia.radiology.RadTypes.InterpretationKind;
  * is derived from the clinical content so a rendered or transmitted copy can be
  * verified against the revision it claims to represent.</p>
  *
- * @return this record
+ * @param organizationId    tenant that owns the interpretation
+ * @param orderId           imaging order identifier
+ * @param version           revision number
+ * @param supersedesVersion prior revision number for an addendum, otherwise {@code null}
+ * @param kind              interpretation kind
+ * @param patientId         patient the interpretation belongs to
+ * @param studyInstanceUid  associated study instance UID
+ * @param technique         technique narrative
+ * @param comparison        comparison narrative
+ * @param findings          findings narrative
+ * @param impression        impression narrative
+ * @param followUp          follow-up recommendation
+ * @param signer            authenticated signer identity
+ * @param attestation       signer attestation text
+ * @param signedAt          signing time
+ * @param templateVersion   template version used for the report
+ * @param reason            reason for an addendum, when present
  */
 public record Interpretation(String organizationId, String orderId, int version,
                              Integer supersedesVersion, InterpretationKind kind, String patientId,

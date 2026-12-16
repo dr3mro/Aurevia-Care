@@ -5,12 +5,12 @@ import java.time.Instant;
 import com.aurevia.exchange.result.ResultModel.ResultKind;
 
 /**
- * The result projected onto an order's status (LAB-02, RAD-01, XCH-03, XCH-04).
+ * The result projected onto an order's status.
  *
  * <p>The result keeps its own identity and disposition and links back to the
  * tenant-local order identifier through the enclosing status view. Reusing the
  * exchange result disposition avoids a second vocabulary: a critical link only
- * marks that the dedicated XCH-05 critical-result workflow still owns
+ * marks that the dedicated critical-result workflow still owns
  * verification, escalation, read-back and acknowledgement. Linking here never
  * advances that workflow.</p>
  *

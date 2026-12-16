@@ -1,7 +1,7 @@
 package com.aurevia.lab.accession;
 
 /**
- * The current projection of one tenant-owned accession (LAB-01, ARC-01).
+ * The current projection of one tenant-owned accession.
  *
  * <p>The source order is retained as a bounded reference because the order
  * aggregate belongs to a separate exchange story; this slice never invents an
@@ -23,7 +23,6 @@ package com.aurevia.lab.accession;
  * @param rejectionReason       retained reason, once rejected
  * @param rejectionNotification retained notification, once rejected
  * @param replacesAccessionId   prior specimen identifier for a recollection
- * @return this record
  */
 public record LabAccession(String id, int version, String accessionNo, String accessionIssuer,
                            String patientId, String sourceOrderRef, AccessionState state,

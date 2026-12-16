@@ -7,7 +7,7 @@ import com.aurevia.api.ApiException;
 import com.aurevia.exchange.release.ReleaseKind;
 
 /**
- * The facility's patient release policy for one issued laboratory report (XCH-06, PAT-02, ADM-01).
+ * The facility's patient release policy for one issued laboratory report.
  *
  * <p>The clinician receives an issued report immediately. Patient access is governed
  * by the configured kind: {@link com.aurevia.exchange.release.ReleaseKind#IMMEDIATE}

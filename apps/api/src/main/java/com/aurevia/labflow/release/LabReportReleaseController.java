@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.aurevia.api.IfMatch;
 
 /**
- * Thin HTTP adapter for laboratory report release, correction and withdrawal (LAB-02, PAT-02).
+ * Thin HTTP adapter for laboratory report release, correction and withdrawal.
  *
  * <p>All decisions, visibility rules, notifications and audit live in the injected
  * {@link com.aurevia.labflow.release.LabReportReleaseService}. This adapter only

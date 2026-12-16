@@ -3,7 +3,7 @@ package com.aurevia.orderentry.place;
 import com.aurevia.api.ApiException;
 
 /**
- * One catalog item captured on an order at placement time (LAB-01, RAD-01, XCH-01).
+ * One catalog item captured on an order at placement time.
  *
  * <p>An order stores the stable local catalog item identifier and the exact
  * version it selected, so a later retirement or new catalog version never

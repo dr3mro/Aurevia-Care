@@ -5,7 +5,7 @@ import java.time.Instant;
 import com.aurevia.exchange.release.ReleaseEvent;
 
 /**
- * One entry in the complete, append-only history of a released report (XCH-06, PAT-02).
+ * One entry in the complete, append-only history of a released report.
  *
  * <p>Release lifecycle decisions and viewer notifications are folded into a single
  * chronological record so a correction or withdrawal never erases the earlier events.</p>

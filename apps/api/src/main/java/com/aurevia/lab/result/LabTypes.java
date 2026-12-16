@@ -3,7 +3,7 @@ package com.aurevia.lab.result;
 import java.util.Locale;
 
 /**
- * Small value vocabularies shared by the LAB-02 domain kernel.
+ * Small value vocabularies shared by the domain kernel.
  *
  * <p>These enums are nested so the slice stays a bounded set of files without
  * weakening type safety: an invalid kind, qualifier or state cannot be
@@ -12,7 +12,7 @@ import java.util.Locale;
 public interface LabTypes {
 
     /**
-     * Interpretation of one observation against an approved reference range or critical policy (LAB-02).
+     * Interpretation of one observation against an approved reference range or critical policy.
      *
      * <p>A critical flag is derived from a versioned, approved site policy; it is never
      * hard-coded and never inferred from a qualifier or a qualitative value.</p>
@@ -39,7 +39,7 @@ public interface LabTypes {
     }
 
     /**
-     * The four LAB-02 observation representations. The kind decides which value field
+ * The four observation representations. The kind decides which value field
      * is meaningful and whether the observation can take part in numeric evaluation.
      */
     public enum ObservationKind {
@@ -64,7 +64,7 @@ public interface LabTypes {
     }
 
     /**
-     * Distinguishes a measured value from an explicitly unknown or not-performed observation (LAB-02, CLN-03).
+     * Distinguishes a measured value from an explicitly unknown or not-performed observation.
      *
      * <p>Zero is a measured value with {@code PRESENT}; an unknown reason and an
      * absent observation never collapse to zero or to a normal result.</p>
@@ -89,7 +89,7 @@ public interface LabTypes {
     }
 
     /**
-     * Operator that bounds a qualified numeric result (LAB-02, XCH-07).
+     * Operator that bounds a qualified numeric result.
      *
      * <p>A qualifier is presentation and interpretation evidence, not a measurement:
      * a qualified result is preserved and displayed but is never treated as an exact
@@ -139,7 +139,7 @@ public interface LabTypes {
     }
 
     /**
-     * LAB-02 report states and their legal transitions.
+ * report states and their legal transitions.
      *
      * <p>Only issued revisions ({@code FINAL} and {@code CORRECTED}) route results to
      * an owner. A correction or an entered-in-error is a new linked revision: the
@@ -182,7 +182,7 @@ public interface LabTypes {
         }
 
         /**
-         * Whether this state routes a result to an owner (XCH-04).
+         * Whether this state routes a result to an owner.
          *
          * @return {@code true} for final and corrected revisions
          */
@@ -210,7 +210,7 @@ public interface LabTypes {
     }
 
     /**
-     * Domain events produced when a laboratory revision is issued (XCH-04, XCH-05).
+     * Domain events produced when a laboratory revision is issued.
      *
      * <p>These are immutable facts for a later outbox publisher; this slice does not
      * deliver them to a partner or satisfy a clinical acknowledgment.</p>

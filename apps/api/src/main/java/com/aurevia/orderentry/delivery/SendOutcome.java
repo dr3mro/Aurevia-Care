@@ -3,7 +3,7 @@ package com.aurevia.orderentry.delivery;
 import java.util.Locale;
 
 /**
- * Result reported by an approved partner channel for one send attempt (XCH-02).
+ * Result reported by an approved partner channel for one send attempt.
  */
 public enum SendOutcome {
 

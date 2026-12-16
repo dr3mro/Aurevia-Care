@@ -3,7 +3,7 @@ package com.aurevia.orderentry.status;
 import java.time.Instant;
 
 /**
- * One immutable, append-only fact in an order's status trail (XCH-03).
+ * One immutable, append-only fact in an order's status trail.
  *
  * <p>Facts carry only opaque identifiers, a recorded detail and server
  * timestamps; no clinical payload or credential is stored. The revision binds

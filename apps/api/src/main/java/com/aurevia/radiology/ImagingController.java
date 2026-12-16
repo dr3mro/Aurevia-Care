@@ -25,7 +25,7 @@ import com.aurevia.staff.StaffRepository;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * Thin HTTP adapter for the RAD-01 imaging workflow.
+ * Thin HTTP adapter for the imaging workflow.
  *
  * <p>The organization, actor and active roles are derived from the request
  * tenant context and freshly resolved membership; none is taken from the
@@ -116,7 +116,7 @@ public final class ImagingController {
     }
 
     /**
-     * Read the active tenant's study-link review queue (RAD-01).
+     * Read the active tenant's study-link review queue.
      *
      * @return immutable review revisions in the order they were raised
      */

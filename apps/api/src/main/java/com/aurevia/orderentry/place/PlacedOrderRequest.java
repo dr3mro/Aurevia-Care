@@ -6,7 +6,7 @@ import com.aurevia.api.ApiException;
 import com.aurevia.exchange.order.OrderInputs;
 
 /**
- * The complete, validated content of a draft or placed clinical order (LAB-01, RAD-01, XCH-01).
+ * The complete, validated content of a draft or placed clinical order.
  *
  * <p>This is the trust boundary for creating or editing an order: every field is
  * validated before any state changes, and the normalized value is stored. The

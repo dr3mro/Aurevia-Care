@@ -25,9 +25,9 @@ import com.aurevia.tenant.TenantContext;
 
 /**
  * Release of verified laboratory reports to the clinician immediately and to the patient by
- * facility policy (LAB-02, PAT-02, XCH-06).
+ * facility policy.
  *
- * <p>The durable XCH-06 {@link com.aurevia.exchange.release.ReleaseService} owns the
+ * <p>The durable {@link com.aurevia.exchange.release.ReleaseService} owns the
  * patient authorization, timed/hold visibility, correction and withdrawal inside forced-RLS
  * tables. This slice composes it with a facility release policy and records append-only viewer
  * notification facts so a correction tells the clinician and any patient who saw the earlier
@@ -41,7 +41,7 @@ import com.aurevia.tenant.TenantContext;
 @Service
 public class LabReportReleaseService {
 
-    /** Audit purpose stamped on every lab release decision (OPS-02). */
+    /** Audit purpose stamped on every lab release decision. */
     public static final String PURPOSE = "LAB_REPORT_RELEASE";
     /** Audit action for authorization. */
     public static final String AUTHORIZE = "LAB_REPORT_RELEASE_AUTHORIZE";
@@ -70,7 +70,7 @@ public class LabReportReleaseService {
     /**
      * Create the service.
      *
-     * @param releases     durable XCH-06 patient release service
+ * @param releases durable patient release service
      * @param accessions   RLS-bounded accession repository used to prove tenant ownership
      * @param audit        transactional audit appender
      * @param transactions shared tenant-guarded transaction template for reads and audit facts
@@ -164,7 +164,7 @@ public class LabReportReleaseService {
     }
 
     /**
-     * Read the current release with its PAT-02 notice and correction context.
+ * Read the current release with its notice and correction context.
      *
      * @param releaseId tenant-local release identifier
      * @return the projection

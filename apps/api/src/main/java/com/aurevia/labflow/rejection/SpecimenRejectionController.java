@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.aurevia.lab.accession.AccessionEvent;
 
 /**
- * Thin HTTP adapter for specimen rejection, recollection and history (LAB-01, ARC-03).
+ * Thin HTTP adapter for specimen rejection, recollection and history.
  *
  * <p>Every invariant lives in the injected
  * {@link com.aurevia.labflow.rejection.SpecimenRejectionService}; this

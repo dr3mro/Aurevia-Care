@@ -11,7 +11,7 @@ import com.aurevia.api.ApiException;
 import com.aurevia.lab.result.LabTypes.AbnormalFlag;
 
 /**
- * Approved, effective-dated laboratory configuration for one tenant (ADM-01, LAB-02).
+ * Approved, effective-dated laboratory configuration for one tenant.
  *
  * <p>Lookup selects the highest approved version whose effective window contains
  * the evaluation instant. A future-dated version never applies early and no
@@ -26,6 +26,8 @@ public final class LabPolicyCatalog {
     /**
      * Create a catalog from approved configuration entries.
      *
+     * @param ranges           approved reference-range versions to evaluate
+     * @param criticalPolicies approved critical-result policy versions to evaluate
      * @throws ApiException when either collection is missing
      */
     public LabPolicyCatalog(List<ReferenceRange> ranges, List<CriticalPolicy> criticalPolicies) {
@@ -60,9 +62,16 @@ public final class LabPolicyCatalog {
     }
 
     /**
-     * One versioned, approved reference range for a test identity and unit (LAB-02, ADM-01).
+     * One versioned, approved reference range for a test identity and unit.
      *
-     * @return the approved reference range
+     * @param code          laboratory test code
+     * @param unit          unit the range applies to
+     * @param low           inclusive lower bound
+     * @param high          inclusive upper bound
+     * @param version       approved configuration version
+     * @param approved      whether the range is approved for use
+     * @param effectiveFrom instant the range becomes effective
+     * @param effectiveTo   instant the range stops being effective, or {@code null}
      */
     public record ReferenceRange(String code, String unit, BigDecimal low, BigDecimal high,
                                  int version, boolean approved, Instant effectiveFrom,
@@ -108,9 +117,19 @@ public final class LabPolicyCatalog {
     }
 
     /**
-     * One versioned, approved critical-result policy for a test identity (LAB-02, XCH-05).
+     * One versioned, approved critical-result policy for a test identity.
      *
-     * @return the approved critical-result policy
+     * @param code          laboratory test code
+     * @param version       approved configuration version
+     * @param low           lower critical bound
+     * @param high          upper critical bound
+     * @param approved      whether the policy is approved for use
+     * @param effectiveFrom instant the policy becomes effective
+     * @param effectiveTo   instant the policy stops being effective, or {@code null}
+     * @param owner         responsible owner for critical follow-up
+     * @param queue         work queue for critical follow-up
+     * @param dueAfter      maximum time allowed before escalation
+     * @param escalation    escalation target when the window is missed
      */
     public record CriticalPolicy(String code, int version, BigDecimal low, BigDecimal high,
                                  boolean approved, Instant effectiveFrom, Instant effectiveTo,

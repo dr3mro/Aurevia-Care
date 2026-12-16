@@ -1,7 +1,7 @@
 package com.aurevia.lab.accession;
 
 /**
- * One immutable step in an accession's history (LAB-01, OPS-02).
+ * One immutable step in an accession's history.
  *
  * @param id              immutable event identifier
  * @param accessionId     specimen the event describes
@@ -12,7 +12,6 @@ package com.aurevia.lab.accession;
  * @param reason          recorded reason for a rejection, otherwise {@code null}
  * @param matchedPatientId patient identity checked at collection or receipt
  * @param occurredAt      ISO-8601 event instant
- * @return this record
  */
 public record AccessionEvent(String id, String accessionId, int accessionVersion, String action,
                              String fromState, String toState, String reason,
