@@ -22,6 +22,8 @@ class ClaimsTenantResolverTest {
     private static final String ORG_A = "11111111-1111-1111-1111-111111111111";
     private static final String ORG_B = "22222222-2222-2222-2222-222222222222";
     private static final String ORG_OTHER = "33333333-3333-3333-3333-333333333333";
+    private static final String LETTER_ORG = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+    private static final String LETTER_ORG_UPPER = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE";
     private static final String SUBJECT = "user-123";
     private static final String ISSUER = "https://issuer.example.test";
     private static final String CORRELATION = "corr-1";
@@ -70,6 +72,33 @@ class ClaimsTenantResolverTest {
     }
 
     @Test
+    void normalizesUppercaseSelectionToCanonicalLowercase() {
+        TenantContext context = resolver.resolve(
+                claims(SUBJECT, List.of(LETTER_ORG), ISSUER), LETTER_ORG_UPPER, CORRELATION);
+        assertEquals(LETTER_ORG, context.organizationId());
+        assertEquals(SUBJECT, context.subject());
+        assertEquals(TenantContext.PURPOSE, context.purpose());
+        assertEquals(CORRELATION, context.correlationId());
+    }
+
+    @Test
+    void normalizesUppercaseClaimAndLowercaseSelection() {
+        // Cross-case: claim normalized, selector already lowercase; membership must match.
+        TenantContext context = resolver.resolve(
+                claims(SUBJECT, List.of(LETTER_ORG_UPPER), ISSUER), LETTER_ORG, CORRELATION);
+        assertEquals(LETTER_ORG, context.organizationId());
+    }
+
+    @Test
+    void normalizesMixedCaseClaimAndSelectionToCanonicalLowercase() {
+        // Both sides normalize; membership is evaluated on canonical lowercase values.
+        String mixedCaseSelection = "aAaAaAaA-bBbB-cCcC-dDdD-eEeEeEeEeEeE";
+        TenantContext context = resolver.resolve(
+                claims(SUBJECT, List.of(LETTER_ORG_UPPER), ISSUER), mixedCaseSelection, CORRELATION);
+        assertEquals(LETTER_ORG, context.organizationId());
+    }
+
+    @Test
     void rejectsClaimsWithoutSubject() {
         assertUnauthenticated(claims(null, List.of(ORG_A), ISSUER));
     }
@@ -105,6 +134,12 @@ class ClaimsTenantResolverTest {
     }
 
     @Test
+    void rejectsOrganizationsClaimContainingNonHexUuid() {
+        // Canonical rule maps malformed string claim to the same 401 contract.
+        assertUnauthenticated(claims(SUBJECT, List.of("zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz"), ISSUER));
+    }
+
+    @Test
     void rejectsOrganizationNotListedInClaims() {
         ApiException failure = assertThrows(ApiException.class,
                 () -> resolver.resolve(claims(SUBJECT, List.of(ORG_A), null),
@@ -115,8 +150,33 @@ class ClaimsTenantResolverTest {
     }
 
     @Test
+    void rejectsUppercaseOrganizationNotListedInClaimsAsNotPermitted() {
+        // Canonicalization happens before membership denial: well-formed uppercase but
+        // unknown org must be 403 (not 422) and must not be stored in original casing.
+        String unknownUppercase = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE";
+        ApiException failure = assertThrows(ApiException.class,
+                () -> resolver.resolve(claims(SUBJECT, List.of(ORG_A), ISSUER),
+                        unknownUppercase, CORRELATION));
+        assertEquals(403, failure.status());
+        assertEquals("ORGANIZATION_NOT_PERMITTED", failure.code());
+        assertEquals("organization is not available to this subject", failure.getMessage());
+    }
+
+    @Test
     void rejectsMalformedActiveOrganizationHeader() {
         assertInvalidSelection("not-a-uuid");
+    }
+
+    @Test
+    void rejectsShortFormActiveOrganization() {
+        // Canonical UUID rule rejects non-8-4-4-4-12 short form; contract stays 422.
+        assertInvalidSelection("1-1-1-1-1");
+    }
+
+    @Test
+    void rejectsNonHexActiveOrganization() {
+        // 8-4-4-4-12 shape but non-hex must be rejected by the same canonical rule.
+        assertInvalidSelection("zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz");
     }
 
     @Test
