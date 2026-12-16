@@ -11,7 +11,7 @@ import java.util.Set;
 import com.aurevia.api.ApiException;
 
 /**
- * Pure fold over one tenant- and facility-scoped set of versioned orderable items (LAB-01, RAD-01, XCH-01).
+ * Pure fold over one tenant- and facility-scoped set of versioned orderable items.
  *
  * <p>The caller supplies only already tenant-scoped reference data and the
  * organization, facility and evaluation instant for each query; this type does
@@ -19,7 +19,7 @@ import com.aurevia.api.ApiException;
  * isolation boundary on its own. All three query methods filter the same tenant
  * and facility keys, so two organizations with identical local item codes see
  * only their own entries. Effective dates are UTC instants: presenting them in a
- * facility's local time zone is the caller's presentation concern (UX-01).</p>
+ * facility's local time zone is the caller's presentation concern.</p>
  *
  * <p>Search and resolution expose only active versions inside their effective
  * window, so a retired or not-yet-effective item cannot be selected for a new

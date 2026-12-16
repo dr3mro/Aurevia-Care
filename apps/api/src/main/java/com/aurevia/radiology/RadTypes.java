@@ -3,19 +3,19 @@ package com.aurevia.radiology;
 import java.util.Locale;
 
 /**
- * Bounded vocabularies and the imaging order lifecycle for RAD-01.
+ * Bounded vocabularies and the imaging order lifecycle for radiology imaging.
  *
  * <p>The enums keep clinically meaningful choices out of free-text strings at a
  * trust boundary. An imaging order advances through one legal path: intake,
  * schedule, accession, external study association, signed interpretation and
  * linked addenda. Images themselves are never fetched or stored here: a partner
  * diagnostic workstation reference is recorded instead, so images remain under
- * partner access control (RAD-01).</p>
+ * partner access control.</p>
  */
 public interface RadTypes {
 
     /**
-     * Clinical urgency of an imaging order (RAD-01).
+     * Clinical urgency of an imaging order.
      *
      * <p>Urgency is recorded, not interpreted into a care decision. A stat order
      * additionally requires a named responsible clinician at intake so that a
@@ -50,7 +50,7 @@ public interface RadTypes {
     }
 
     /**
-     * Imaging modality captured when the order is scheduled (RAD-01).
+     * Imaging modality captured when the order is scheduled.
      *
      * <p>Only modalities on the tenant's approved configuration may be scheduled;
      * membership in this enum does not by itself confer approval.</p>
@@ -79,7 +79,7 @@ public interface RadTypes {
     }
 
     /**
-     * Lifecycle of an imaging order and its legal transitions (RAD-01).
+     * Lifecycle of an imaging order and its legal transitions.
      *
      * <p>Each transition creates a new immutable order revision and advances the
      * version by exactly one. A past state is never re-entered; a late finding is
@@ -129,7 +129,7 @@ public interface RadTypes {
     }
 
     /**
-     * Whether an interpretation revision is the original report or a linked addendum (RAD-01).
+     * Whether an interpretation revision is the original report or a linked addendum.
      */
     enum InterpretationKind {
 
@@ -149,7 +149,7 @@ public interface RadTypes {
     }
 
     /**
-     * Lifecycle of a study-link review raised by a patient or accession mismatch (RAD-01).
+     * Lifecycle of a study-link review raised by a patient or accession mismatch.
      *
      * <p>A review is created in {@code OPEN} when an external study cannot be
      * associated, and is replaced by a {@code RESOLVED} revision when an
@@ -174,7 +174,7 @@ public interface RadTypes {
     }
 
     /**
-     * Immutable facts emitted by the RAD-01 kernel for a later outbox publisher (ARC-05).
+ * Immutable facts emitted by the imaging kernel for a later outbox publisher.
      *
      * <p>A referrer notification is a separate fact from the interpretation or
      * addendum that caused it: producing a report does not by itself prove that

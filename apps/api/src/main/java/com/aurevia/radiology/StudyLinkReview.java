@@ -6,16 +6,27 @@ import com.aurevia.api.ApiException;
 import com.aurevia.radiology.RadTypes.StudyLinkReviewStatus;
 
 /**
- * One immutable study-link review revision raised when an external study cannot be associated (RAD-01).
+ * One immutable study-link review revision raised when an external study cannot be associated.
  *
  * <p>The review keeps both the labels supplied by the caller and the labels
  * expected from the order, so a reviewer can compare them without guesswork.
  * No image pixel or clinical narrative is stored: only identifiers and the
  * reviewer's decision. A resolution is always a new revision created by
- * {@link com.aurevia.radiology.StudyLinkReview#resolve(String, String, Instant)};
+ * {@link com.aurevia.radiology.StudyLinkReview#resolve(java.lang.String, java.lang.String, java.time.Instant)};
  * the earlier revision is never edited.</p>
  *
- * @return this record
+ * @param organizationId      tenant that owns the review
+ * @param orderId             imaging order identifier
+ * @param studyInstanceUid    external study instance UID that failed association
+ * @param attemptedPatientId  patient identifier supplied by the caller
+ * @param attemptedAccession  accession supplied by the caller
+ * @param expectedPatientId   patient identifier on the order
+ * @param expectedAccession   accession on the order
+ * @param status              review status
+ * @param reviewer            reviewer identity when resolved, otherwise {@code null}
+ * @param resolution          reviewer decision text when resolved, otherwise {@code null}
+ * @param openedAt            time the review was opened
+ * @param resolvedAt          time the review was resolved, otherwise {@code null}
  */
 public record StudyLinkReview(String organizationId, String orderId, String studyInstanceUid,
                               String attemptedPatientId, String attemptedAccession,

@@ -13,7 +13,7 @@ import com.aurevia.api.ApiException;
 import com.aurevia.api.contract.IdempotencyKey;
 
 /**
- * Order-placement domain kernel: drafts, immutable placement and idempotent retry (LAB-01, RAD-01, XCH-01, XCH-02).
+ * Order-placement domain kernel: drafts, immutable placement and idempotent retry.
  *
  * <p>The kernel owns draft and placed-order state and the decisions that make a
  * placement safe: only a clinician with ordering privilege in the active

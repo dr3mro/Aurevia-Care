@@ -3,7 +3,7 @@ package com.aurevia.lab.accession;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * Lifecycle of one accessioned specimen (LAB-01).
+ * Lifecycle of one accessioned specimen.
  *
  * <p>The same vocabulary is stored in the database and checked by a guard
  * trigger, so an application transition can never walk the machine backwards or
@@ -27,7 +27,7 @@ public enum AccessionState {
      * Decide whether this state may move to the target state.
      *
      * @param target requested destination state
-     * @return {@code true} only for an approved LAB-01 edge
+     * @return {@code true} only for an approved edge
      */
     public boolean canTransitionTo(AccessionState target) {
         return switch (this) {

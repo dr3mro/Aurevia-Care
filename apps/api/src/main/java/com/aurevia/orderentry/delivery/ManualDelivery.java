@@ -3,7 +3,7 @@ package com.aurevia.orderentry.delivery;
 import java.time.Instant;
 
 /**
- * Evidence for a manual order handover when the partner has no approved interface (PRD-02).
+ * Evidence for a manual order handover when the partner has no approved interface.
  *
  * <p>Delivery and verification are separate facts: the deliverer hands the order
  * over at {@code deliveredAt}, a different authorized verifier confirms it at

@@ -1,7 +1,7 @@
 package com.aurevia.orderentry.catalog;
 
 /**
- * The clinical family an orderable catalog item belongs to (LAB-01, RAD-01).
+ * The clinical family an orderable catalog item belongs to.
  *
  * <p>The kind decides how the single {@code specimenOrModality} attribute of an
  * {@link com.aurevia.orderentry.catalog.OrderableItem} is interpreted:

@@ -3,7 +3,7 @@ package com.aurevia.orderentry.delivery;
 import java.util.Locale;
 
 /**
- * Current delivery state of one placed order (XCH-02, PRD-02).
+ * Current delivery state of one placed order.
  *
  * <p>This is the transmission and fallback channel of the order only. Clinical
  * review state is owned by the exchange task package and is never changed by a

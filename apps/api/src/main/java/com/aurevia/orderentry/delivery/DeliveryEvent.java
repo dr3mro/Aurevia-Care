@@ -3,7 +3,7 @@ package com.aurevia.orderentry.delivery;
 import java.time.Instant;
 
 /**
- * One immutable, append-only delivery fact (XCH-01, XCH-02, PRD-02).
+ * One immutable, append-only delivery fact.
  *
  * <p>Only opaque identifiers, wire keys and server timestamps are recorded; no
  * clinical payload or credential is ever stored in the delivery ledger. Each

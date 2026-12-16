@@ -4,7 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Policy gate for notifying a patient about a rejected specimen (LAB-01, PAT-02).
+ * Policy gate for notifying a patient about a rejected specimen.
  *
  * <p>The ordering clinician is always notified. Patient notification is a
  * separate, conservative default-off decision driven by configuration so a site

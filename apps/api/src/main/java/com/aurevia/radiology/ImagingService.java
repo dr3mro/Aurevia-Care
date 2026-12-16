@@ -26,7 +26,7 @@ import com.aurevia.radiology.RadTypes.RadEventType;
 import com.aurevia.radiology.RadTypes.StudyLinkReviewStatus;
 
 /**
- * RAD-01 imaging domain kernel: intake, scheduling, accession, study association,
+ * Radiology imaging domain kernel: intake, scheduling, accession, study association,
  * signed interpretation and linked addenda.
  *
  * <p>The service is a tenant-scoped domain kernel. It owns append-only order and
@@ -249,7 +249,7 @@ public final class ImagingService {
     }
 
     /**
-     * Read the study-link review queue of one tenant, newest first (RAD-01).
+     * Read the study-link review queue of one tenant, newest first.
      *
      * <p>The queue is append-only across resolutions: a resolved review is
      * replaced by its resolved revision rather than deleted, so the decision
@@ -268,7 +268,7 @@ public final class ImagingService {
     }
 
     /**
-     * Resolve a study-link review after an authorized reviewer checked the labels (RAD-01).
+     * Resolve a study-link review after an authorized reviewer checked the labels.
      *
      * <p>Resolving does not link the study. A fresh {@link com.aurevia.radiology.ImagingService#associateStudy(com.aurevia.radiology.RadCommands.AssociateStudyCommand)}
      * with matching labels is still required, so a review never bypasses the
@@ -307,7 +307,7 @@ public final class ImagingService {
     }
 
     /**
-     * Sign an interpretation of an associated study (CLN-05).
+     * Sign an interpretation of an associated study.
      *
      * @param command sign command carrying the clinical narrative and attestation
      * @return the initial immutable interpretation revision
@@ -401,8 +401,8 @@ public final class ImagingService {
      *
      * <p>The finding and read-back narratives are never placed in an event: only
      * their SHA-256 digests are kept, so an operational fact cannot disclose a
-     * protected clinical payload (ARC-06, OPS-02). Read-back is a distinct fact
-     * (XCH-05) so a communication without confirmed read-back is detectable.</p>
+     * protected clinical payload. Read-back is a distinct fact
+     * so a communication without confirmed read-back is detectable.</p>
      *
      * @param command critical communication command with finding, recipient and read-back
      * @return the immutable critical-communication event
@@ -492,7 +492,7 @@ public final class ImagingService {
     }
 
     /**
-     * Return the immutable domain facts emitted for one tenant (ARC-02).
+     * Return the immutable domain facts emitted for one tenant.
      *
      * @param organizationId active tenant
      * @return that tenant's events in emission order, or an empty list

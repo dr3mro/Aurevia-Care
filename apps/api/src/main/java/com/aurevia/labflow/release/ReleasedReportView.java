@@ -6,11 +6,11 @@ import java.time.Instant;
 import com.aurevia.exchange.release.PatientRelease;
 
 /**
- * Non-sensitive projection of a released laboratory report for a clinician or patient (PAT-02).
+ * Non-sensitive projection of a released laboratory report for a clinician or patient.
  *
  * <p>Carries the immutable revision reference, issuing organization and effective date, the
  * current patient visibility decision from the injected clock, and the correction context or
- * withdrawal notice that PAT-02 requires a reader to see.</p>
+ * withdrawal notice that requires a reader to see.</p>
  *
  * @param releaseId             tenant-local release identifier
  * @param revisionId            immutable report revision identifier

@@ -4,7 +4,7 @@ import java.time.Instant;
 
 /**
  * An append-only notification fact telling an earlier viewer that a released report changed
- * (XCH-06, PAT-02).
+ *.
  *
  * <p>The fact records only a recipient scope and a notification type, never clinical content.
  * It is an auditable evidence record for the correction/withdrawal event, not a claim that a

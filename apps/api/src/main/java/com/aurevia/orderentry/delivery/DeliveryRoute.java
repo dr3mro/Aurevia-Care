@@ -3,7 +3,7 @@ package com.aurevia.orderentry.delivery;
 import java.util.Locale;
 
 /**
- * Channel currently chosen to deliver one placed order (XCH-01, PRD-02).
+ * Channel currently chosen to deliver one placed order.
  */
 public enum DeliveryRoute {
 

@@ -1,7 +1,7 @@
 package com.aurevia.orderentry.catalog;
 
 /**
- * Whether an orderable catalog version may still be selected for a new order (ADM-01, XCH-01).
+ * Whether an orderable catalog version may still be selected for a new order.
  *
  * <p>Retirement removes an item from search and from the orderable resolution
  * path, but never erases the immutable version: an order placed before

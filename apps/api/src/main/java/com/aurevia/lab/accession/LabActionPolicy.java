@@ -5,12 +5,12 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * Bounded action policy for the laboratory accession slice (LAB-01, IAM-01).
+ * Bounded action policy for the laboratory accession slice.
  *
  * <p>Collection and verification are separate duties: a collector can accession
  * and collect but cannot receive or verify a specimen. The policy is local to
  * the slice so no shared role table is widened by this story; site-configurable
- * privileges (ADM-01) remain a later concern.</p>
+ * privileges remain a later concern.</p>
  */
 @Component
 public class LabActionPolicy {

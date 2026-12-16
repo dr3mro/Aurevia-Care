@@ -3,7 +3,7 @@ package com.aurevia.radiology;
 import java.util.Set;
 
 /**
- * Pure role-boundary rules for the RAD-01 imaging workflow.
+ * Pure role-boundary rules for the radiology imaging workflow.
  *
  * <p>Roles are supplied by the caller from the active tenant membership and are
  * re-derived on every protected request. A role grant that has been deactivated
