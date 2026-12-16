@@ -162,6 +162,38 @@ class TenantContextInterceptorTest {
     }
 
     @Test
+    void bindsUppercaseActiveOrganizationAsCanonicalLowercase() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        assertTrue(interceptor.preHandle(
+                request("admin", "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", "corr-upper"),
+                response, new Object()));
+        assertEquals("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                TenantContext.current().organizationId());
+        assertEquals("corr-upper", response.getHeader("X-Correlation-Id"));
+    }
+
+    @Test
+    void rejectsShortFormOrganization() {
+        ApiException exception = assertThrows(ApiException.class,
+                () -> interceptor.preHandle(request("admin", "1-1-1-1-1", "corr-1"),
+                        new MockHttpServletResponse(), new Object()));
+        assertEquals(422, exception.status());
+        assertEquals("INVALID_TENANT_SELECTION", exception.code());
+        assertEquals("an active organization must be selected", exception.getMessage());
+    }
+
+    @Test
+    void rejectsNonHexOrganization() {
+        ApiException exception = assertThrows(ApiException.class,
+                () -> interceptor.preHandle(request("admin",
+                        "zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz", "corr-1"),
+                        new MockHttpServletResponse(), new Object()));
+        assertEquals(422, exception.status());
+        assertEquals("INVALID_TENANT_SELECTION", exception.code());
+        assertEquals("an active organization must be selected", exception.getMessage());
+    }
+
+    @Test
     void registersWithoutError() {
         org.springframework.web.servlet.config.annotation.InterceptorRegistry registry =
                 new org.springframework.web.servlet.config.annotation.InterceptorRegistry();

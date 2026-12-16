@@ -150,6 +150,21 @@ class TenantContextInterceptorJwtTest {
     }
 
     @Test
+    void uppercaseOrganizationSelectorIsNormalizedThroughJwtPath() throws Exception {
+        // HTTP/integration evidence through real interceptor + ClaimsTenantResolver:
+        // uppercase but valid selector and claim are accepted and bound as lowercase.
+        String letterOrg = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+        mvc.perform(get("/api/v1/probe")
+                        .with(jwt().jwt(tokenWith(List.of("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"))))
+                        .header("X-Active-Organization", "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")
+                        .header("X-Correlation-Id", "corr-jwt-upper"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.organizationId").value(letterOrg))
+                .andExpect(jsonPath("$.subject").value(SUBJECT))
+                .andExpect(jsonPath("$.correlationId").value("corr-jwt-upper"));
+    }
+
+    @Test
     void jwtOverLimitRequestReturns429WithRetryAfterHeader() throws Exception {
         // Drive the production OIDC branch (not just synthetic-auth) through a
         // limiter of one call so the 429 contract is proven on the real path.

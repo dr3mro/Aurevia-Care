@@ -21,6 +21,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import com.aurevia.api.ApiException;
 import com.aurevia.api.contract.ApiVersion;
+import com.aurevia.api.contract.CanonicalUuid;
 import com.aurevia.observability.CorrelationIdFilter;
 import com.aurevia.tenant.TenantContext;
 
@@ -40,8 +41,6 @@ import jakarta.servlet.http.HttpServletResponse;
 @Component
 public class TenantContextInterceptor implements HandlerInterceptor, WebMvcConfigurer {
 
-    private static final Pattern UUID_PATTERN =
-            Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
     private static final Pattern CORRELATION_PATTERN = Pattern.compile("[A-Za-z0-9._-]{1,128}");
 
     /** Static API documentation route that needs no sign-in (section 7). */
@@ -155,10 +154,13 @@ public class TenantContextInterceptor implements HandlerInterceptor, WebMvcConfi
             throw new ApiException(401, "UNAUTHENTICATED", "authentication required");
         }
         String organization = request.getHeader("X-Active-Organization");
-        if (organization == null || !UUID_PATTERN.matcher(organization).matches()) {
+        final String canonicalOrganization;
+        try {
+            canonicalOrganization = CanonicalUuid.uuid(organization).value();
+        } catch (IllegalArgumentException ex) {
             throw new ApiException(422, "INVALID_TENANT_SELECTION", "an active organization must be selected");
         }
-        TenantContext.set(new TenantContext(organization, subject, TenantContext.PURPOSE, correlation));
+        TenantContext.set(new TenantContext(canonicalOrganization, subject, TenantContext.PURPOSE, correlation));
         enforceRateLimit(response);
         return true;
     }
