@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Clock;
+import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
 import java.time.Instant;
 import java.time.ZoneOffset;
 
@@ -19,11 +21,14 @@ import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import com.aurevia.api.ApiErrorHandler;
 import com.aurevia.messaging.governance.MessagingAuditContract.CreateExportRequest;
 import com.aurevia.messaging.governance.MessagingAuditContract.DeletionEvidence;
 import com.aurevia.messaging.governance.MessagingAuditContract.ExportProvenance;
+import com.aurevia.messaging.governance.MessagingAuditContract.PlaceHoldRequest;
+import com.aurevia.messaging.governance.MessagingAuditContract.ReleaseHoldRequest;
 import com.aurevia.tenant.TenantContext;
 import com.aurevia.web.TenantContextInterceptor;
 
@@ -190,6 +195,48 @@ class MessagingGovernanceControllerHttpTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isEmpty())
                 .andExpect(jsonPath("$.nextCursor").value(org.hamcrest.Matchers.nullValue()));
+    }
+    @Test
+    void releaseHoldOverHttpUsesBodyAndRejectsQueryParam() throws Exception {
+        String holdBody = mapper.writeValueAsString(new PlaceHoldRequest(CONVERSATION, "Synthetic dispute"));
+        String created = mvc.perform(headers(post("/api/v1/messaging-governance/legal-holds")
+                        .contentType(MediaType.APPLICATION_JSON).content(holdBody)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String holdId = mapper.readTree(created).get("id").asText();
+        // body form works
+        String releaseBody = mapper.writeValueAsString(new ReleaseHoldRequest("Dispute resolved"));
+        mvc.perform(headers(post("/api/v1/messaging-governance/legal-holds/" + holdId + "/release")
+                        .contentType(MediaType.APPLICATION_JSON).content(releaseBody)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.releasedReason").value("Dispute resolved"));
+    }
+
+    @Test
+    void releaseHoldRejectsQueryParamOverHttp() throws Exception {
+        String holdBody = mapper.writeValueAsString(new PlaceHoldRequest(CONVERSATION, "Synthetic dispute"));
+        String created = mvc.perform(headers(post("/api/v1/messaging-governance/legal-holds")
+                        .contentType(MediaType.APPLICATION_JSON).content(holdBody)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String holdId = mapper.readTree(created).get("id").asText();
+        mvc.perform(headers(post("/api/v1/messaging-governance/legal-holds/" + holdId + "/release")
+                        .param("reason", "nope")))
+                .andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void releaseHoldHasNoRequestParamReason() throws Exception {
+        Class<?> c = MessagingGovernanceController.class;
+        for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
+            if (!m.getName().equals("releaseHold")) continue;
+            for (java.lang.reflect.Parameter p : m.getParameters()) {
+                org.springframework.web.bind.annotation.RequestParam rp = p.getAnnotation(org.springframework.web.bind.annotation.RequestParam.class);
+                if (rp != null) {
+                    org.junit.jupiter.api.Assertions.fail("releaseHold must not have @RequestParam");
+                }
+            }
+        }
     }
 
 }

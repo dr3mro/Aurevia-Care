@@ -451,6 +451,15 @@ public final class MessagingAuditContract {
      */
     public record PlaceHoldRequest(String resourceId, String reason) {
     }
+    /**
+     * Release a legal hold on one resource.
+     *
+     * @param reason non-sensitive release reason
+     * @return the command
+     */
+    public record ReleaseHoldRequest(String reason) {
+    }
+
 
     /**
      * Link a source message or instruction to a chart with provenance.
