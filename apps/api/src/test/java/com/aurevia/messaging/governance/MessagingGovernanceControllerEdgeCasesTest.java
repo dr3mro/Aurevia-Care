@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Clock;
+import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
 import java.time.Instant;
 import java.time.ZoneOffset;
 
@@ -17,11 +19,13 @@ import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import com.aurevia.api.ApiErrorHandler;
 import com.aurevia.messaging.governance.MessagingAuditContract.CreateExportRequest;
 import com.aurevia.messaging.governance.MessagingAuditContract.ExportProvenance;
 import com.aurevia.messaging.governance.MessagingAuditContract.PlaceHoldRequest;
+import com.aurevia.messaging.governance.MessagingAuditContract.ReleaseHoldRequest;
 import com.aurevia.messaging.governance.MessagingAuditContract.RequestCopyRequest;
 import com.aurevia.tenant.TenantContext;
 import com.aurevia.web.TenantContextInterceptor;
@@ -138,12 +142,14 @@ class MessagingGovernanceControllerEdgeCasesTest {
         String holdId = mapper.readTree(created).get("id").asText();
 
         mvc.perform(asAuditor(post("/api/v1/messaging-governance/legal-holds/{id}/release", holdId))
-                        .param("reason", " "))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ReleaseHoldRequest(" "))))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("INVALID_REASON"));
 
         mvc.perform(asAuditor(post("/api/v1/messaging-governance/legal-holds/{id}/release", holdId))
-                        .param("reason", ""))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ReleaseHoldRequest(""))))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("INVALID_REASON"));
     }
@@ -222,13 +228,15 @@ class MessagingGovernanceControllerEdgeCasesTest {
         // Release also enforces the same max length on reason.
         String release257 = "b".repeat(257);
         mvc.perform(asAuditor(post("/api/v1/messaging-governance/legal-holds/{id}/release", holdId))
-                        .param("reason", release257))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ReleaseHoldRequest(release257))))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("INVALID_REASON"));
 
         String release256 = "b".repeat(256);
         mvc.perform(asAuditor(post("/api/v1/messaging-governance/legal-holds/{id}/release", holdId))
-                        .param("reason", release256))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ReleaseHoldRequest(release256))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.releasedReason").value(release256));
     }
@@ -265,7 +273,8 @@ class MessagingGovernanceControllerEdgeCasesTest {
 
         String unicodeRelease = unicodeReason + " \u2705";
         mvc.perform(asAuditor(post("/api/v1/messaging-governance/legal-holds/{id}/release", holdId))
-                        .param("reason", unicodeRelease))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ReleaseHoldRequest(unicodeRelease))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.releasedReason").value(unicodeRelease));
 
@@ -335,7 +344,8 @@ class MessagingGovernanceControllerEdgeCasesTest {
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
 
         mvc.perform(as(post("/api/v1/messaging-governance/legal-holds/{id}/release", holdId), ADMIN, OTHER_ORG)
-                        .param("reason", "release"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ReleaseHoldRequest("release"))))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
 
@@ -366,4 +376,18 @@ class MessagingGovernanceControllerEdgeCasesTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("HOLD_EXISTS"));
     }
+    @Test
+    void releaseHoldHasNoRequestParamReason() throws Exception {
+        Class<?> c = MessagingGovernanceController.class;
+        for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
+            if (!m.getName().equals("releaseHold")) continue;
+            for (java.lang.reflect.Parameter p : m.getParameters()) {
+                org.springframework.web.bind.annotation.RequestParam rp = p.getAnnotation(org.springframework.web.bind.annotation.RequestParam.class);
+                if (rp != null) {
+                    org.junit.jupiter.api.Assertions.fail("releaseHold must not have @RequestParam");
+                }
+            }
+        }
+    }
+
 }

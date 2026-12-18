@@ -10,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Clock;
 import java.time.Duration;
+import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
 import java.time.Instant;
 import java.time.ZoneOffset;
 
@@ -21,10 +23,12 @@ import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import com.aurevia.api.ApiErrorHandler;
 import com.aurevia.messaging.governance.MessagingAuditContract.ExportProvenance;
 import com.aurevia.messaging.governance.MessagingAuditContract.PlaceHoldRequest;
+import com.aurevia.messaging.governance.MessagingAuditContract.ReleaseHoldRequest;
 import com.aurevia.staffmsg.governance.StaffMessageGovernanceContract.ExportRequest;
 import com.aurevia.staffmsg.governance.StaffMessageGovernanceContract.MessageView;
 import com.aurevia.staffmsg.governance.StaffMessageGovernanceContract.RecordActionRequest;
@@ -155,10 +159,12 @@ class StaffMessageGovernanceControllerHttpTest {
                 .andExpect(jsonPath("$.reason").value("LEGAL_HOLD"));
 
         String holdId = store.legalHolds(ORG).get(0).id();
+        String releaseBody = mapper.writeValueAsString(new ReleaseHoldRequest("Dispute resolved"));
         mvc.perform(asAuditor(post(BASE + "/legal-holds/" + holdId + "/release")
-                        .param("reason", "Dispute resolved")))
+                        .contentType(MediaType.APPLICATION_JSON).content(releaseBody)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.releasedBy").value("auditor"));
+                .andExpect(jsonPath("$.releasedBy").value("auditor"))
+                .andExpect(jsonPath("$.releasedReason").value("Dispute resolved"));
     }
 
     @Test
@@ -181,6 +187,83 @@ class StaffMessageGovernanceControllerHttpTest {
                         .header("X-Active-Organization", OTHER_ORG))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+
+    @Test
+    void releaseRejectsQueryParamAndRequiresBody() throws Exception {
+        String hold = mapper.writeValueAsString(new PlaceHoldRequest(CONV, "Synthetic dispute"));
+        mvc.perform(asAuditor(post(BASE + "/legal-holds")
+                        .contentType(MediaType.APPLICATION_JSON).content(hold)))
+                .andExpect(status().isCreated());
+        String holdId = store.legalHolds(ORG).get(0).id();
+        // query param form is no longer accepted
+        mvc.perform(asAuditor(post(BASE + "/legal-holds/" + holdId + "/release")
+                        .param("reason", "Dispute resolved")))
+                .andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void releaseRejectsBlankAndOverlongBodyReason() throws Exception {
+        String hold = mapper.writeValueAsString(new PlaceHoldRequest(CONV, "Synthetic dispute"));
+        mvc.perform(asAuditor(post(BASE + "/legal-holds")
+                        .contentType(MediaType.APPLICATION_JSON).content(hold)))
+                .andExpect(status().isCreated());
+        String holdId = store.legalHolds(ORG).get(0).id();
+        mvc.perform(asAuditor(post(BASE + "/legal-holds/" + holdId + "/release")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ReleaseHoldRequest(" ")))))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("INVALID_REASON"));
+        String overlong = "a".repeat(257);
+        mvc.perform(asAuditor(post(BASE + "/legal-holds/" + holdId + "/release")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ReleaseHoldRequest(overlong)))))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("INVALID_REASON"));
+    }
+
+    @Test
+    void releaseUnknownAndRepeatBehaveAsBefore() throws Exception {
+        String hold = mapper.writeValueAsString(new PlaceHoldRequest(CONV, "Synthetic dispute"));
+        mvc.perform(asAuditor(post(BASE + "/legal-holds")
+                        .contentType(MediaType.APPLICATION_JSON).content(hold)))
+                .andExpect(status().isCreated());
+        String holdId = store.legalHolds(ORG).get(0).id();
+        // unknown
+        mvc.perform(asAuditor(post(BASE + "/legal-holds/" + "99999999-9999-9999-9999-999999999999" + "/release")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ReleaseHoldRequest("ok")))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+        // repeat
+        mvc.perform(asAuditor(post(BASE + "/legal-holds/" + holdId + "/release")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ReleaseHoldRequest("done")))))
+                .andExpect(status().isOk());
+        mvc.perform(asAuditor(post(BASE + "/legal-holds/" + holdId + "/release")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ReleaseHoldRequest("again")))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("HOLD_ALREADY_RELEASED"));
+    }
+
+
+    @Test
+    void releaseHoldHasNoRequestParamReason() throws Exception {
+        Class<?> c = StaffMessageGovernanceController.class;
+        for (Method m : c.getDeclaredMethods()) {
+            if (!m.getName().equals("releaseHold")) continue;
+            for (Parameter p : m.getParameters()) {
+                RequestParam rp = p.getAnnotation(RequestParam.class);
+                if (rp != null) {
+                    String name = rp.value().isEmpty() ? rp.name() : rp.value();
+                    if (name.isEmpty()) name = p.getName(); // may be argN in some builds
+                    // fail if any RequestParam is reason
+                    org.junit.jupiter.api.Assertions.fail("releaseHold must not have @RequestParam: " + name);
+                }
+            }
+        }
     }
 
     @Test
