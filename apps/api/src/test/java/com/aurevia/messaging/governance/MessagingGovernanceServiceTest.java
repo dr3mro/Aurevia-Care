@@ -34,6 +34,7 @@ import com.aurevia.messaging.governance.MessagingAuditContract.LegalHold;
 import com.aurevia.messaging.governance.MessagingAuditContract.LinkToChartRequest;
 import com.aurevia.messaging.governance.MessagingAuditContract.Outcome;
 import com.aurevia.messaging.governance.MessagingAuditContract.PlaceHoldRequest;
+import com.aurevia.messaging.governance.MessagingAuditContract.ReleaseHoldRequest;
 import com.aurevia.messaging.governance.MessagingAuditContract.ProvenanceLink;
 import com.aurevia.messaging.governance.MessagingAuditContract.RecordActionRequest;
 import com.aurevia.messaging.governance.MessagingAuditContract.RequestCopyRequest;
@@ -609,7 +610,7 @@ class MessagingGovernanceServiceTest {
                 holdResponse.getHeaders().getLocation().toString());
 
         when(mocked.releaseHold("hold-1", "resolved")).thenReturn(hold);
-        assertEquals(hold, controller.releaseHold("hold-1", "resolved"));
+        assertEquals(hold, controller.releaseHold("hold-1", new ReleaseHoldRequest("resolved")));
         verify(mocked).releaseHold("hold-1", "resolved");
 
         RetentionDecision decision = new RetentionDecision(RESOURCE, true, "ELIGIBLE");
