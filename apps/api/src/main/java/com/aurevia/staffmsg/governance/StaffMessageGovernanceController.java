@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.aurevia.messaging.governance.MessagingAuditContract.LegalHold;
 import com.aurevia.messaging.governance.MessagingAuditContract.PlaceHoldRequest;
+import com.aurevia.messaging.governance.MessagingAuditContract.ReleaseHoldRequest;
 import com.aurevia.messaging.governance.MessagingAuditContract.RetentionDecision;
 import com.aurevia.staffmsg.governance.StaffMessageGovernanceContract.AuditEvent;
 import com.aurevia.staffmsg.governance.StaffMessageGovernanceContract.ConversationExport;
@@ -109,14 +110,14 @@ public final class StaffMessageGovernanceController {
     /**
      * Release a legal hold.
      *
-     * @param id     hold identifier
-     * @param reason non-sensitive release reason
+     * @param id      hold identifier
+     * @param request release command carrying the non-sensitive release reason in the request body
      * @return the released hold
      * @throws com.aurevia.api.ApiException when the route rejects the request for authorization, validation or state reasons
      */
     @PostMapping("/legal-holds/{id}/release")
-    public LegalHold releaseHold(@PathVariable String id, @RequestParam String reason) {
-        return service.releaseHold(id, reason);
+    public LegalHold releaseHold(@PathVariable String id, @RequestBody ReleaseHoldRequest request) {
+        return service.releaseHold(id, request == null ? null : request.reason());
     }
 
     /**
