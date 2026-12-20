@@ -1,3 +1,8 @@
+/**
+ * Patient overview route page.
+ *
+ * Reads the patient id from the route and loads the tenant-scoped effective view.
+ */
 import { useActiveOrganization } from '../../api/activeOrganization';
 import { ApiPage } from '../../components/ApiPage';
 import { useRoute } from '../../app/router';

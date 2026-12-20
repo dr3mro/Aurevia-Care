@@ -1,3 +1,9 @@
+/**
+ * Presentational patient registration form.
+ *
+ * Collects draft fields and shows validation errors; the owning page owns commands,
+ * network calls and server-error mapping.
+ */
 import type { Locale } from '../../i18n/messages';
 import { FieldErrorSummary } from '../admin/FieldErrorSummary';
 import type { FieldErrorLink } from '../admin/FieldErrorSummary';

@@ -1,3 +1,8 @@
+/**
+ * Localized labels and formatters for laboratory result entry and verification.
+ *
+ * Message keys are parity-checked across locales so missing translations fail tests.
+ */
 import { formatCivilDate } from '../../i18n/format';
 import type { Locale } from '../../i18n/messages';
 import { fillMessagePlaceholders } from '../duplicates/messagePlaceholders';

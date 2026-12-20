@@ -1,3 +1,8 @@
+/**
+ * Patient domain types and pure mapping/validation rules.
+ *
+ * Keeps wire-to-view mapping, validation and server-code mapping out of components.
+ */
 import type { Locale } from '../../i18n/messages';
 import { formatCivilDate } from '../../i18n/format';
 import { dobReasonKey, patientsText } from './messages';

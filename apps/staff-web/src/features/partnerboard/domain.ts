@@ -10,7 +10,7 @@
 /** Partner kinds whose interface health and backlog the board reports. */
 export type PartnerKind = 'lab' | 'imaging' | 'pharmacy';
 
-/** Observed interface health, from the partner delivery signal (OPS-05). */
+/** Observed interface health, reported by the partner delivery signal. */
 export type InterfaceHealth = 'healthy' | 'degraded' | 'down';
 
 /** Site-approved manual fallback when a partner interface is unavailable. */

@@ -1,3 +1,9 @@
+/**
+ * Tenant-scoped patient search and registration page.
+ *
+ * The page owns search/registration state for the active organization and
+ * renders shared loading, empty and error states through `ApiPage`.
+ */
 import { useRef, useState } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';
 import type { TransportError } from '../../api/transport';
@@ -107,11 +113,15 @@ function PatientsContent({ organizationId }: PatientsContentProps) {
   const [fieldErrors, setFieldErrors] = useState<RegistrationFieldErrors>({});
   const [registerError, setRegisterError] = useState<TransportError | undefined>(undefined);
   const [registeredName, setRegisteredName] = useState<string | undefined>(undefined);
+  // Incremented after a successful registration so ApiPage reloads results without
+  // changing the submitted query or leaking the new record into another tenant.
   const [reloadToken, setReloadToken] = useState(0);
   // A synchronous guard: a second rapid submit must not mint a second
-  // idempotency key and register a duplicate patient (IAM-03).
+  // idempotency key and register a duplicate patient. State alone is too late
+  // because React flushes asynchronously.
   const registering = useRef(false);
 
+  /** Validate and store the trimmed search term; invalid input stays local with no request. */
   function handleSearch() {
     const issue = searchError(searchInput);
     setSearchIssue(issue);
@@ -121,10 +131,12 @@ function PatientsContent({ organizationId }: PatientsContentProps) {
     setSubmitted(searchInput.trim());
   }
 
+  /** Update one draft field while preserving other in-progress values. */
   function handleFieldChange(field: RegistrationField, value: string) {
     setDraft((current) => ({ ...current, [field]: value }));
   }
 
+  /** Open the registration form and clear stale command feedback from a prior attempt. */
   function handleOpenRegister() {
     setRegisterOpen(true);
     setFieldErrors({});
@@ -132,12 +144,20 @@ function PatientsContent({ organizationId }: PatientsContentProps) {
     setRegisteredName(undefined);
   }
 
+  /** Close the registration form without discarding the last successful status message. */
   function handleCancelRegister() {
     setRegisterOpen(false);
     setFieldErrors({});
     setRegisterError(undefined);
   }
 
+  /**
+   * Validate and submit the registration draft.
+   *
+   * The ref guard prevents a double-submit from minting a second idempotency key.
+   * Server field errors are mapped back to inputs; other transport errors surface
+   * as a command-level state view.
+   */
   async function handleRegister() {
     if (registering.current) {
       return;
@@ -153,6 +173,8 @@ function PatientsContent({ organizationId }: PatientsContentProps) {
       }
       try {
         const created = await registerPatient(draft, organizationId);
+        // Clear the draft only after a confirmed create so a failed attempt keeps
+        // the clinician's input for correction or retry.
         setDraft(EMPTY_REGISTRATION);
         setFieldErrors({});
         setRegisteredName(created.displayName);
@@ -259,7 +281,14 @@ function PatientsContent({ organizationId }: PatientsContentProps) {
   );
 }
 
-/** API-backed patients page; the tenant key prevents cross-tenant state. */
+/**
+ * API-backed patients page for the active organization.
+ *
+ * The keyed remount forces a fresh local state tree when the tenant changes so
+ * drafts, results and errors from one organization can never appear under another.
+ *
+ * @returns The patients page bound to the current organization.
+ */
 export function PatientsPage() {
   const organizationId = useActiveOrganization();
   return <PatientsContent key={organizationId} organizationId={organizationId} />;

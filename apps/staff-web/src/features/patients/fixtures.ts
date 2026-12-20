@@ -1,12 +1,19 @@
+/**
+ * Synthetic patient fixtures for tests and local development.
+ *
+ * All values are invented and tenant-scoped; identical local MRNs across tenants
+ * exist on purpose so tests can prove isolation rather than accidental matches.
+ */
 import { defined } from '../../components/invariant';
 import { syntheticOrganizations } from '../../fixtures/synthetic';
 import type { PatientResponse, PatientViewResponse, RegistrationDraft } from './domain';
 
-/** The two synthetic tenants; their local MRNs intentionally collide. */
+/** Alpha tenant id used by patient fixtures to model one active organization context. */
 export const alphaOrganizationId = defined(syntheticOrganizations[0], 'alpha organization').id;
+/** Beta tenant id used by fixtures to prove cross-tenant isolation with colliding MRNs. */
 export const betaOrganizationId = defined(syntheticOrganizations[1], 'beta organization').id;
 
-/** Synthetic alpha patients with mixed-script and unknown-date identities. */
+/** Synthetic alpha-tenant patients covering mixed-script names and an unknown-date case. */
 export const syntheticAlphaPatients: readonly PatientResponse[] = [
   {
     id: 'patient-a1',
@@ -38,7 +45,7 @@ export const syntheticAlphaPatients: readonly PatientResponse[] = [
   },
 ];
 
-/** Synthetic beta patients reusing the same issuer-scoped MRN as alpha. */
+/** Synthetic beta-tenant patients that intentionally reuse alpha's issuer-scoped MRN. */
 export const syntheticBetaPatients: readonly PatientResponse[] = [
   {
     id: 'patient-b1',
@@ -56,25 +63,25 @@ export const syntheticBetaPatients: readonly PatientResponse[] = [
   },
 ];
 
-/** The Arabic-script patient used by the mixed-script rendering tests. */
+/** Arabic-script patient fixture used to assert mixed-script rendering and language tagging. */
 export const arabicPatientResponse: PatientResponse = defined(
   syntheticAlphaPatients[1],
   'second alpha patient',
 );
 
-/** A patient view whose likely-duplicate warning is present. */
+/** Patient view fixture that includes a likely-duplicate warning for review flows. */
 export const syntheticPatientView: PatientViewResponse = {
   patient: defined(syntheticAlphaPatients[0], 'alpha patient'),
   duplicates: [defined(syntheticAlphaPatients[1], 'second alpha patient')],
 };
 
-/** A patient view with no likely-duplicate warning. */
+/** Patient view fixture with no duplicate warnings for the no-warning path. */
 export const syntheticPatientViewNoDuplicates: PatientViewResponse = {
   patient: defined(syntheticAlphaPatients[0], 'alpha patient'),
   duplicates: [],
 };
 
-/** A valid registration draft used by the command tests. */
+/** Valid registration draft fixture for form submission and API command tests. */
 export const syntheticRegistrationDraft: RegistrationDraft = {
   displayName: 'Synthetic New Patient',
   mrn: 'MRN-2001',

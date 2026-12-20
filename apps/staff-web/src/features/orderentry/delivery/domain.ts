@@ -1,3 +1,8 @@
+/**
+ * Pure delivery-choice domain helpers and outcome types for order delivery.
+ *
+ * The UI uses these rules to decide which recovery actions are safe to show.
+ */
 import type { Locale } from '../../../i18n/messages';
 import type { DeliveryMode } from '../entry/domain';
 import type { DeliveryMessageKey } from './labels';
