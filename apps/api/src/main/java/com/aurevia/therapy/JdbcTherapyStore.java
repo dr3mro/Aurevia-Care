@@ -145,12 +145,21 @@ public class JdbcTherapyStore implements TherapyStore {
         this.transactions = transactions;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Optional<TherapyAggregate> find(String organizationId, String episodeId) {
         return transactions.execute(status -> jdbc.query(EPISODE_COLUMNS, episodeParams(organizationId, episodeId),
                 EPISODE_MAPPER).stream().findFirst().map(episode -> reconstruct(organizationId, episode)));
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The episode row is upserted by version/state and child facts are appended
+     * idempotently so a replay cannot rewrite signed clinical content.</p>
+     */
     @Override
     public void save(TherapyAggregate aggregate) {
         Episode episode = aggregate.episode();
@@ -337,6 +346,12 @@ public class JdbcTherapyStore implements TherapyStore {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The insert is guarded by the referral uniqueness constraint so concurrent
+     * accepts resolve to a single winner inside the database.</p>
+     */
     @Override
     public boolean trySaveNewEpisode(TherapyAggregate aggregate) {
         Episode episode = aggregate.episode();
@@ -374,6 +389,9 @@ public class JdbcTherapyStore implements TherapyStore {
         }));
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public boolean hasReferral(String organizationId, String referralId) {
         Boolean exists = transactions.execute(status -> jdbc.queryForObject("""
@@ -385,6 +403,9 @@ public class JdbcTherapyStore implements TherapyStore {
         return Boolean.TRUE.equals(exists);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Optional<OutcomeScale> scale(String organizationId, String key, int version) {
         return transactions.execute(status -> jdbc.query(SCALE_COLUMNS + " AND sc.version = :version",
@@ -392,12 +413,21 @@ public class JdbcTherapyStore implements TherapyStore {
                 .stream().findFirst());
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public List<OutcomeScale> scales(String organizationId, String key) {
         return transactions.execute(status -> jdbc.query(SCALE_COLUMNS + " ORDER BY sc.version",
                 scaleParams(organizationId, key), SCALE_MAPPER));
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The version row is locked/inserted atomically so two scale definitions
+     * cannot receive the same version number.</p>
+     */
     @Override
     public int allocateScaleVersion(String organizationId, String key) {
         Integer next = transactions.execute(status -> jdbc.queryForObject("""
@@ -410,6 +440,9 @@ public class JdbcTherapyStore implements TherapyStore {
         return Objects.requireNonNull(next, "scale version allocation returned no row");
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void saveScale(OutcomeScale scale) {
         transactions.executeWithoutResult(status -> jdbc.update("""
@@ -426,6 +459,9 @@ public class JdbcTherapyStore implements TherapyStore {
                         .addValue("approved", scale.approved()).addValue("approvedBy", scale.approvedBy())));
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public List<TherapyAuditEvent> audit(String organizationId) {
         return transactions.execute(status -> jdbc.query("""
@@ -437,6 +473,9 @@ public class JdbcTherapyStore implements TherapyStore {
                 """, new MapSqlParameterSource().addValue("organizationId", organizationId), AUDIT_MAPPER));
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void appendAudit(TherapyAuditEvent event) {
         transactions.executeWithoutResult(status -> jdbc.update("""

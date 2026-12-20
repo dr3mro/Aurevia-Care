@@ -294,8 +294,7 @@ public class StaffRepository {
      *
      * @param member effective staff projection
      * @param id     immutable user-identity id used as the cursor tie-break
-     * @return this record
-     */
+         */
     public record StaffRow(StaffMember member, String id) {
     }
 

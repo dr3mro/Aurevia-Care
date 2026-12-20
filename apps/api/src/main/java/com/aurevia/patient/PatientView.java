@@ -5,7 +5,6 @@ import java.util.List;
 /**
  * A patient together with synthetic likely-duplicate candidates (IAM-03).
  *
- * @return this record
  */
 public record PatientView(Patient patient, List<Patient> duplicates) {
 

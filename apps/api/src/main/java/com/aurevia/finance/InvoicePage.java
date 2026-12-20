@@ -11,7 +11,6 @@ import java.util.List;
  * immutable trails, so a page stays bounded. The list is frozen so a caller
  * cannot mutate a projection produced inside a protected transaction.</p>
  *
- * @return this record
  */
 public record InvoicePage(List<FinanceContract.View> items, String nextCursor) {
 

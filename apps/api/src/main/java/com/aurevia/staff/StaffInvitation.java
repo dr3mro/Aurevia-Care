@@ -18,7 +18,6 @@ import java.util.List;
  * @param expiresAt   ISO instant after which the token is unusable
  * @param status      {@code pending}, {@code revoked} or {@code consumed}
  * @param invitedBy   subject of the tenant administrator who issued the invitation
- * @return this record
  */
 public record StaffInvitation(String id, String subject, String displayName, String facilityId,
                               List<String> roles, String expiresAt, String status, String invitedBy) {

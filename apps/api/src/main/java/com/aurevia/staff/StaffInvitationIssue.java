@@ -14,7 +14,6 @@ import java.util.List;
  * @param token     one-time raw token, returned only here
  * @param expiresAt ISO instant when the invitation stops being usable
  * @param roles     bounded role keys that acceptance will grant
- * @return this record
  */
 public record StaffInvitationIssue(String id, String subject, String token, String expiresAt,
                                    List<String> roles) {

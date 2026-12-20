@@ -37,6 +37,12 @@ public class JdbcStaffInvitationStore implements StaffInvitationStore {
         this.jdbc = jdbc;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The raw token is hashed with {@code sha256} in SQL so the plaintext never
+     * reaches storage or logs.</p>
+     */
     @Override
     public int insert(String organizationId, String id, String subject, String displayName, String facilityId,
                       List<String> roles, String invitedBy, String token, Instant expiresAt) {
@@ -55,6 +61,9 @@ public class JdbcStaffInvitationStore implements StaffInvitationStore {
                         .addValue("expiresAt", expiresAt.toString()));
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public List<StaffInvitation> findPending() {
         return jdbc.query("""
@@ -66,6 +75,9 @@ public class JdbcStaffInvitationStore implements StaffInvitationStore {
                 """, new MapSqlParameterSource(), INVITATION_MAPPER);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Optional<StaffInvitation> revoke(String id) {
         return jdbc.query("""
@@ -78,6 +90,9 @@ public class JdbcStaffInvitationStore implements StaffInvitationStore {
                 """, new MapSqlParameterSource().addValue("id", id), INVITATION_MAPPER).stream().findFirst();
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Optional<String> accept(String token) {
         String subject = jdbc.queryForObject("SELECT public.accept_staff_invitation(:token)",

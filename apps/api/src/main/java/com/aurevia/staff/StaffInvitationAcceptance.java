@@ -9,7 +9,6 @@ package com.aurevia.staff;
  *
  * @param subject  subject whose membership was created
  * @param status   effective membership status
- * @return this record
  */
 public record StaffInvitationAcceptance(String subject, String status) {
 }
