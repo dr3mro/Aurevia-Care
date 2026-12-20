@@ -1,3 +1,7 @@
+/**
+ * Localized copy for duplicate-review screens. Keys are parity-checked across
+ * English and Arabic and placeholder filling leaves missing values visible.
+ */
 import { formatCivilDate } from '../../i18n/format';
 import type { Locale } from '../../i18n/messages';
 import type { ApprovalBlocker } from './domain';

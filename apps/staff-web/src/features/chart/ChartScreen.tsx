@@ -1,3 +1,8 @@
+/**
+ * Synthetic tenant-scoped chart workspace composing summary, note editing and
+ * document actions. Local chart state is reset on organization change so prior
+ * tenant revisions/documents are never shown.
+ */
 import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { useI18n } from '../../i18n/I18nProvider';

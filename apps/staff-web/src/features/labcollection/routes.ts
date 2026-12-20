@@ -1,3 +1,7 @@
+/**
+ * Lazy-loaded route table for the lab collection desk. Kept in the feature so
+ * lab workflow routing can evolve without editing the shared route registry.
+ */
 import { lazy } from 'react';
 import type { AppRoute } from '../../app/routes';
 

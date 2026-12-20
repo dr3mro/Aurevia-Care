@@ -1,3 +1,8 @@
+/**
+ * Tenant-scoped audit event list with optional synthetic hash-chain verdict.
+ * Renders a table on wider viewports and labeled cards on compact viewports so
+ * the same audit fields remain visible and readable.
+ */
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { MixedScriptText } from '../../components/MixedScriptText';
