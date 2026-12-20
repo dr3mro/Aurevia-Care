@@ -10,7 +10,7 @@ import jakarta.annotation.PostConstruct;
 
 /**
  * Fails startup closed when the {@code production} profile is combined with an
- * unsafe runtime configuration (WEB-01, WEB-05, ARC-01).
+ * unsafe runtime configuration.
  *
  * <p>A production process must never inherit the synthetic authentication
  * header, run without a database password, or open a non-TLS database

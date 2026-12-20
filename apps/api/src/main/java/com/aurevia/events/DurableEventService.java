@@ -30,7 +30,7 @@ import com.aurevia.events.DurableEventContract.ReviewRequest;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * ARC-05 durable delivery domain service.
+ * Durable event delivery domain service.
  *
  * <p>A publish commits the outbox event, its append-only audit fact and its
  * idempotency key together. Event ids are server-generated and immutable, and
@@ -47,7 +47,7 @@ import com.aurevia.tenant.TenantContext;
 @Service
 public class DurableEventService {
 
-    /** Purpose stamped on every ARC-05 audit fact. */
+    /** Purpose stamped on every durable-delivery audit fact. */
     public static final String PURPOSE = "DELIVERY";
 
     /** Maximum number of transmission attempts before dead-lettering. */
@@ -109,9 +109,12 @@ public class DurableEventService {
         Optional<OutboxEvent> existing = store.byIdempotencyKey(context.organizationId(), sender, eventType, key);
         if (existing.isPresent()) {
             OutboxEvent first = existing.orElseThrow();
+            // Same key with a different payload is never replayed: returning the original would hide a
+            // caller bug and reusing the key would duplicate or corrupt the effect.
             if (!first.payloadDigest().equals(digest)) {
                 throw deny(context, AuditAction.PUBLISH, first.eventId(), 409, "IDEMPOTENCY_CONFLICT");
             }
+            // Same key and same digest is a safe retry; report the original fact without a second write.
             append(context, AuditAction.PUBLISH, first.eventId(), Outcome.DUPLICATE);
             return first;
         }
@@ -280,6 +283,7 @@ public class DurableEventService {
         }
 
         OptionalInt highest = store.maxVersion(context.organizationId(), namespace, sender, eventType, aggregateId);
+        // A stale or equal version is held, not applied, so a late duplicate can never overwrite a newer fact.
         if (highest.isPresent() && highest.getAsInt() >= version) {
             return recordReceipt(context, externalId, namespace, sender, eventType, aggregateId, version,
                     orderId, patientId, ProcessingOutcome.HELD_OUT_OF_ORDER, "out_of_order", Outcome.HELD);
@@ -333,6 +337,8 @@ public class DurableEventService {
         authorize(context, AuditAction.LINK_EXTERNAL, externalId);
         ConsumerReceipt receipt = store.receiptById(context.organizationId(), externalId)
                 .orElseThrow(() -> deny(context, AuditAction.LINK_EXTERNAL, externalId, 404, "NOT_FOUND"));
+        // Link only when the receipt was accepted for the exact same external event and both target
+        // identifiers still exist in this tenant; otherwise conceal the resource to avoid oracle leaks.
         boolean confirmed = receipt.outcome() == ProcessingOutcome.ACCEPTED
                 && orderId.equals(receipt.orderId())
                 && patientId.equals(receipt.patientId())
