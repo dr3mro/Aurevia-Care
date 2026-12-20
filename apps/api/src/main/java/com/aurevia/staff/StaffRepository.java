@@ -26,9 +26,9 @@ import com.aurevia.tenant.TenantContext;
 @Repository
 public class StaffRepository {
 
-    /** Business purpose stamped on staff administration audit events (OPS-02). */
+    /** Business purpose stamped on staff administration audit events. */
     public static final String PURPOSE = "STAFF_ADMIN";
-    /** Audit resource scope for staff lifecycle events (OPS-02). */
+    /** Audit resource scope for staff lifecycle events. */
     public static final String SCOPE = "STAFF";
 
     private static final RowMapper<StaffMember> MEMBER_MAPPER = StaffRepository::mapMember;
@@ -257,7 +257,7 @@ public class StaffRepository {
     }
 
     /**
-     * Append one OPS-02 audit event inside the caller's transaction.
+     * Append one audit event inside the caller's transaction.
      *
      * @param context    active tenant context
      * @param action     staff action key
@@ -294,8 +294,7 @@ public class StaffRepository {
      *
      * @param member effective staff projection
      * @param id     immutable user-identity id used as the cursor tie-break
-     * @return this record
-     */
+         */
     public record StaffRow(StaffMember member, String id) {
     }
 

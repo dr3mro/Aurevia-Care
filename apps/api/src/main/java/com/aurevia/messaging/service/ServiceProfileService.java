@@ -24,7 +24,7 @@ import com.aurevia.messaging.service.ServiceProfileContract.SupervisorSnapshot;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * MSG-06 domain service for named-approved, versioned service profiles and
+ * Domain service for named-approved, versioned service profiles and
  * derived unit-supervisor counters.
  *
  * <p>Every protected method derives the organization and subject from the
@@ -35,7 +35,7 @@ import com.aurevia.tenant.TenantContext;
  * unrelated units are concealed with 404.</p>
  *
  * <p>Publish also enforces the site's approved urgent and downtime channels
- * (MSG-06): both values must appear in an effective, named-approved tenant
+ * : both values must appear in an effective, named-approved tenant
  * policy before a draft can be stored. A missing policy or an unapproved code
  * fails closed through the audited denial path.</p>
  */

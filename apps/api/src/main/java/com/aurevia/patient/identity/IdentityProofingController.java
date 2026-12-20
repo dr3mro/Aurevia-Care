@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Thin HTTP adapter for patient identity proofing (IAM-05).
+ * Thin HTTP adapter for patient identity proofing.
  *
  * <p>Invariants and authorization live in {@code IdentityProofingService}; this
  * adapter only binds inputs and maps outcomes. The authenticated subject is

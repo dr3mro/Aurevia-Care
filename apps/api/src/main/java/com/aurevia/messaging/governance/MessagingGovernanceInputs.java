@@ -10,7 +10,7 @@ import com.aurevia.messaging.governance.MessagingAuditContract.AuditAction;
 import com.aurevia.messaging.governance.MessagingAuditContract.Outcome;
 
 /**
- * Pure, total validation of every MSG-07 governance command field.
+ * Pure, total validation of every messaging governance command field.
  *
  * <p>Each method either returns a normalized value or raises a {@code 422}
  * before any domain or store call, so a malformed identifier cannot reach a
@@ -40,7 +40,7 @@ public final class MessagingGovernanceInputs {
      * commands (holds, exports, chart links, copy requests, retention, audit
      * review) are only performed by their dedicated endpoints; accepting them
      * through the recorder would fabricate a SUCCESS fact for work that never
-     * happened and weaken the OPS-02 audit guarantee.
+     * happened and weaken the audit guarantee.
      */
     private static final Set<AuditAction> WORKFLOW_ACTIONS = Set.of(
             AuditAction.OPEN, AuditAction.VIEW, AuditAction.SEND, AuditAction.ASSIGN,
@@ -108,7 +108,7 @@ public final class MessagingGovernanceInputs {
      * <p>Governance-command actions are deliberately excluded: each is
      * performed and audited only by its dedicated command, so a caller of the
      * recorder cannot self-report that a hold, export, chart link, copy
-     * request, retention run or audit review occurred (OPS-02).</p>
+     * request, retention run or audit review occurred.</p>
      *
      * @param value supplied action key
      * @return the validated workflow action

@@ -73,6 +73,13 @@ public final class S3ObjectStore implements ObjectStorePort, SignedAccessPort {
         this.bucket = bucket;
     }
 
+    /**
+     * Writes bytes to private S3 quarantine storage with derived checksum metadata.
+     *
+     * @param key tenant-scoped object key
+     * @param content payload bytes to store
+     * @return quarantined object metadata
+     */
     @Override
     public StoredObject putInQuarantine(ObjectKey key, byte[] content) {
         String checksum = FileSystemObjectStore.checksum(FileSystemObjectStore.DIGEST, content);
@@ -86,6 +93,14 @@ public final class S3ObjectStore implements ObjectStorePort, SignedAccessPort {
         return new StoredObject(key, checksum, content.length, ObjectState.QUARANTINED);
     }
 
+    /**
+     * Promotes a quarantined S3 object after the scanned checksum and ETag match.
+     *
+     * @param key tenant-scoped object key
+     * @param scannedChecksum checksum verified by the scan
+     * @return promoted object metadata
+     * @throws IllegalStateException when the object is unknown, not quarantined, or checksum-mismatched
+     */
     @Override
     public StoredObject promote(ObjectKey key, String scannedChecksum) {
         Described described = describe(key).orElseThrow(
@@ -110,6 +125,13 @@ public final class S3ObjectStore implements ObjectStorePort, SignedAccessPort {
         return new StoredObject(key, current.checksum(), current.sizeBytes(), ObjectState.PROMOTED);
     }
 
+    /**
+     * Reads a promoted S3 object only when metadata, ETag, and bytes verify.
+     *
+     * @param key tenant-scoped object key
+     * @param expectedChecksum checksum the caller expects
+     * @return verified bytes, or empty when the object is absent or not verifiably promoted
+     */
     @Override
     public Optional<byte[]> getVerified(ObjectKey key, String expectedChecksum) {
         Described described = describe(key).orElse(null);
@@ -128,6 +150,12 @@ public final class S3ObjectStore implements ObjectStorePort, SignedAccessPort {
         return Optional.of(content);
     }
 
+    /**
+     * Deletes an object from S3 when it exists.
+     *
+     * @param key tenant-scoped object key
+     * @return {@code true} when an object was removed
+     */
     @Override
     public boolean delete(ObjectKey key) {
         if (describe(key).isEmpty()) {
@@ -137,6 +165,12 @@ public final class S3ObjectStore implements ObjectStorePort, SignedAccessPort {
         return true;
     }
 
+    /**
+     * Expires a promoted S3 object so it is no longer readable.
+     *
+     * @param key tenant-scoped object key
+     * @return {@code true} when a promoted object was expired
+     */
     @Override
     public boolean expire(ObjectKey key) {
         Described described = describe(key).orElse(null);
@@ -147,6 +181,13 @@ public final class S3ObjectStore implements ObjectStorePort, SignedAccessPort {
         return true;
     }
 
+    /**
+     * Creates a short-lived mediated download URL for a verified promoted object.
+     *
+     * @param key tenant-scoped object key
+     * @param expectedChecksum checksum the caller expects
+     * @return signed download URL, or empty when the object is absent or not verifiably promoted
+     */
     @Override
     public Optional<URL> signedDownloadUrl(ObjectKey key, String expectedChecksum) {
         Described described = describe(key).orElse(null);

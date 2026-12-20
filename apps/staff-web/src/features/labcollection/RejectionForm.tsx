@@ -1,3 +1,7 @@
+/**
+ * Controlled specimen rejection form. Captures reason/detail/notification choice
+ * and emits a reject action when the desk allows it.
+ */
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';

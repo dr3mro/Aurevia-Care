@@ -1,3 +1,7 @@
+/**
+ * SOAP note editor for a chart revision. Renders draft fields and sign/amend/
+ * entered-in-error actions while delegating durable command handling to caller.
+ */
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Button } from '../../components/Button';

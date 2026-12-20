@@ -1,3 +1,7 @@
+/**
+ * Localized copy for lab collection screens. Provides parity-checked English and
+ * Arabic labels for lookup, verification, collection and rejection states.
+ */
 import type { Locale } from '../../i18n/messages';
 import type { AccessionState, LabelFieldKey, MismatchReason, RejectionReasonCode } from './domain';
 

@@ -1,3 +1,7 @@
+/**
+ * Alert banner for a signed revision marked entered in error. Shows actor,
+ * reason, affected recipients and recorded time without hiding clinical context.
+ */
 import { formatInstant } from '../../i18n/format';
 import type { Locale } from '../../i18n/messages';
 import { useTheme } from '../../theme/ThemeProvider';

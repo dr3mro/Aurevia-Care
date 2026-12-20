@@ -1,3 +1,7 @@
+/**
+ * Small bridge component that appends a resolved ApiPage page into accumulated
+ * list state after commit, avoiding duplicate row appends on re-render.
+ */
 import { useEffect } from 'react';
 
 /** Props for the invisible bridge between a loaded page and an accumulating list. */

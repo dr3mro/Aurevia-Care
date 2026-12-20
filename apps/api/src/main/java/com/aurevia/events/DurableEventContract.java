@@ -5,7 +5,7 @@ import java.time.Instant;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * Domain contract for ARC-05 durable delivery.
+ * Domain contract for durable event delivery.
  *
  * <p>Every record is tenant-owned and carries only non-sensitive delivery
  * metadata: opaque identifiers, server timestamps, stable wire keys and a
@@ -114,7 +114,7 @@ public final class DurableEventContract {
     }
 
     /**
-     * The complete ARC-05 action vocabulary.
+     * The complete durable-delivery action vocabulary.
      */
     public enum AuditAction {
         /** An outbox event was committed with its audit and deduplication key. */

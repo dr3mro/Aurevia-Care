@@ -2,7 +2,9 @@ import { useBreakpoint } from '../theme/useBreakpoint';
 
 /** Props for a bidirectional clinical label. */
 export interface MixedScriptTextProps {
+  /** Text to render; may contain mixed scripts and must be displayed as-is. */
   text: string;
+  /** BCP 47 language tag for the text run. */
   lang: string;
 }
 

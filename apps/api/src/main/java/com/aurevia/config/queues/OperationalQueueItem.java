@@ -7,7 +7,7 @@ import java.util.List;
 import com.aurevia.api.ApiException;
 
 /**
- * Immutable ADM-02 work item derived from one tenant-scoped operational queue.
+ * Immutable operational work item derived from one tenant-scoped queue projection.
  *
  * <p>Queues are projections of source facts, not stored queues: an item is
  * re-derived on every read, so a signed encounter or a fully staffed roster
@@ -16,22 +16,31 @@ import com.aurevia.api.ApiException;
  * organization id is carried on every item so a projection can never be merged
  * across tenants.</p>
  *
- * @param organizationId owning tenant
- * @param id             local item identifier (encounter or unit)
- * @param queue          stable queue name from the ADM-02 catalog
+ * @param organizationId owning tenant identifier
+ * @param id             local item identifier such as an encounter or unit
+ * @param queue          stable queue name from the operational queue catalog
  * @param createdAt      instant the source fact was first recorded
  * @param state          current lifecycle state
  * @param owner          named owner, or {@code null} while open
- * @param reason         reason for the latest action, or {@code null}
+ * @param reason         reason for the latest action, or {@code null} when none was recorded
  * @param actions        append-only operator action history
- * @return the immutable item
  */
 public record OperationalQueueItem(String organizationId, String id, String queue, Instant createdAt,
                                    OperationalWorkState state, String owner, String reason,
                                    List<QueueAction> actions) {
 
     /**
-     * Freeze the action history.
+     * Freeze the action history so the record cannot expose mutable internal state.
+     *
+     * @param organizationId owning tenant identifier
+     * @param id             local item identifier such as an encounter or unit
+     * @param queue          stable queue name from the operational queue catalog
+     * @param createdAt      instant the source fact was first recorded
+     * @param state          current lifecycle state
+     * @param owner          named owner, or {@code null} while open
+     * @param reason         reason for the latest action, or {@code null} when none was recorded
+     * @param actions        append-only operator action history to copy defensively
+     * @throws NullPointerException when {@code actions} is null or contains a null element
      */
     public OperationalQueueItem {
         actions = List.copyOf(actions);

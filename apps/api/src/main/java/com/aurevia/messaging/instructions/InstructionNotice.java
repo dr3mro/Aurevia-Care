@@ -13,7 +13,6 @@ package com.aurevia.messaging.instructions;
  * @param title    fixed generic title
  * @param body     fixed generic body without numbers or identifiers
  * @param deepLink fixed in-app route containing no resource identifier
- * @return this record
  */
 public record InstructionNotice(String title, String body, String deepLink) {
 

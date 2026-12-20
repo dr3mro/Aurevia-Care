@@ -14,7 +14,7 @@ import com.aurevia.api.ApiException;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * Patient-facing authorization for released report revisions (PAT-02, ARC-02, OPS-02).
+ * Patient-facing authorization for released report revisions with tenant isolation and access audit.
  *
  * <p>Every list and download re-derives the active tenant and the verified chart link, then checks the
  * release status, effective date and current revision before returning a document reference. A
@@ -36,9 +36,9 @@ public final class ReleasedReportService {
     public static final String ACTION_LIST = "REPORT_LIST";
     /** Audit action for an authorized or attempted report download. */
     public static final String ACTION_DOWNLOAD = "REPORT_DOWNLOAD";
-    /** Business purpose recorded on patient report access audit facts (OPS-02). */
+    /** Business purpose recorded on patient report access audit facts. */
     public static final String PURPOSE = "PATIENT_REPORT_ACCESS";
-    /** Scope recorded on patient report access audit facts (OPS-02). */
+    /** Scope recorded on patient report access audit facts. */
     public static final String SCOPE = "PATIENT_REPORT";
 
     private static final Pattern ID_PATTERN = Pattern.compile("[A-Za-z0-9_.:-]{2,64}");
@@ -162,7 +162,7 @@ public final class ReleasedReportService {
     }
 
     /**
-     * Audit fact for one patient report access (OPS-02).
+     * Audit fact for one patient report access.
      *
      * @param action         list or download action key
      * @param resourceId     addressed patient or report identifier
@@ -170,10 +170,9 @@ public final class ReleasedReportService {
      * @param subject        authenticated subject
      * @param organizationId active tenant
      * @param correlationId  request correlation identifier
-     * @param purpose        business purpose of the access (OPS-02)
-     * @param scope          audited scope of the access (OPS-02)
-     * @param occurredAt     instant of the decision, from the injected clock (OPS-02)
-     * @return the immutable audit fact
+     * @param purpose        business purpose of the access
+     * @param scope          audited scope of the access
+     * @param occurredAt     instant of the decision, from the injected clock
      */
     public record AuditRecord(String action, String resourceId, String outcome, String subject,
                               String organizationId, String correlationId, String purpose,
@@ -196,6 +195,11 @@ public final class ReleasedReportService {
     public static final class InMemoryAuditSink implements AuditSink {
         private final List<AuditRecord> events = new java.util.concurrent.CopyOnWriteArrayList<>();
 
+        /**
+         * Append one audit fact to the in-memory sink.
+         *
+         * @param event audit fact to append
+         */
         @Override
         public void record(AuditRecord event) {
             events.add(event);
@@ -219,14 +223,13 @@ public final class ReleasedReportService {
      * @param documentId opaque rendered artifact identifier
      * @param checksum   artifact checksum for integrity verification
      * @param language   document language
-     * @return the authorized document reference
      */
     public record ReportDownload(String reportId, int revision, String documentId, String checksum,
                                  String language) {
     }
 
     /**
-     * The patient-visible projection of one released revision (PAT-02).
+     * The patient-visible projection of one released revision.
      *
      * @param reportId            report identifier
      * @param revision            released revision shown on screen
@@ -235,7 +238,6 @@ public final class ReleasedReportService {
      * @param language            document language
      * @param correctionReason    reason shown for a correction, or {@code null}
      * @param supersedesRevision  revision replaced by this correction, or {@code null}
-     * @return the patient-visible projection
      */
     public record ReleasedReportView(String reportId, int revision, String issuingOrganization,
                                      String effectiveDate, String language, String correctionReason,
@@ -244,7 +246,7 @@ public final class ReleasedReportService {
         /**
          * Project one released revision, exposing correction context without the document reference.
          *
-         * Project one released revision.
+         * @param report released revision to project
          * @return the patient-visible view
          */
         static ReleasedReportView from(ReleasedReport report) {

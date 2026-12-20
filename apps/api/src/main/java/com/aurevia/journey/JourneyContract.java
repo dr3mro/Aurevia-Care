@@ -81,11 +81,11 @@ public final class JourneyContract {
 
     /** The kind of item whose journey is projected. */
     public enum JourneyItemType {
-        /** A controlled prescription transmission (RX-02). */
+        /** A controlled prescription transmission. */
         PRESCRIPTION("prescription"),
-        /** A laboratory order (LAB-01). */
+        /** A laboratory order. */
         LAB_ORDER("lab_order"),
-        /** An imaging order (RAD-01). */
+        /** An imaging order. */
         IMAGING_ORDER("imaging_order"),
         /** A specialty referral. */
         REFERRAL("referral");
@@ -267,7 +267,6 @@ public final class JourneyContract {
      * @param actorType         class of actor that produced the fact
      * @param occurredAt        server occurrence instant of the fact
      * @param releasedToPatient whether the fact is visible in a patient view
-     * @return the immutable fact
      */
     public record JourneyEvent(String eventId, String organizationId, String itemId, JourneyItemType itemType,
                                String source, JourneyStep step, ActorType actorType, Instant occurredAt,
@@ -283,7 +282,6 @@ public final class JourneyContract {
      * @param source      emitting workflow, or {@code null} when pending
      * @param actorType   class of actor, or {@code null} when pending
      * @param occurredAt  occurrence instant, or {@code null} when pending
-     * @return the immutable step view
      */
     public record StepView(JourneyStep step, StepStatus status, String source, ActorType actorType,
                            Instant occurredAt) {
@@ -300,13 +298,22 @@ public final class JourneyContract {
      * @param steps            every canonical step in order, complete or pending
      * @param nextExpectedStep first pending step, or {@code null} when the journey is complete
      * @param nextExpectedAge  time the next expected step has been awaited, never negative
-     * @return the immutable view
      */
     public record JourneyView(String organizationId, String itemId, JourneyItemType itemType, Viewer viewer,
                               Instant evaluatedAt, List<StepView> steps, JourneyStep nextExpectedStep,
                               Duration nextExpectedAge) {
         /**
          * Freeze the supplied step list so a caller cannot mutate the projection.
+         *
+         * @param organizationId   tenant this view was built for
+         * @param itemId           item whose journey was projected
+         * @param itemType         kind of the item
+         * @param viewer           audience the view was built for
+         * @param evaluatedAt      instant used to compute the age of the next expected step
+         * @param steps            every canonical step in order, complete or pending
+         * @param nextExpectedStep first pending step, or {@code null} when the journey is complete
+         * @param nextExpectedAge  time the next expected step has been awaited, never negative
+         * @throws NullPointerException when {@code steps} is null or contains a null element
          */
         public JourneyView {
             steps = List.copyOf(steps);

@@ -10,10 +10,15 @@ const focusableSelector =
 
 /** Props for a labelled modal that adapts to the available inline space. */
 export interface DialogProps {
+  /** Whether the dialog is rendered and modal. */
   open: boolean;
+  /** Dialog title announced via `aria-labelledby`. */
   title: string;
+  /** Accessible label/text for the close action. */
   closeLabel: string;
+  /** Called when the user dismisses the dialog (close button or Escape). */
   onClose: () => void;
+  /** Dialog body content. */
   children: ReactNode;
 }
 

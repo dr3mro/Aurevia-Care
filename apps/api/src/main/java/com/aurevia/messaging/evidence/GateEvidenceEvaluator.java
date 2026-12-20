@@ -25,7 +25,7 @@ import com.aurevia.messaging.evidence.GateEvidenceContract.Snapshot;
 import com.aurevia.messaging.evidence.GateEvidenceContract.Verdict;
 
 /**
- * Pure evaluators that convert synthetic G3 measurements into evidence records.
+ * Pure evaluators that convert synthetic measurements into evidence records.
  *
  * <p>Each method returns one {@link com.aurevia.messaging.evidence.GateEvidenceContract.EvidenceRecord} carrying a PASS/FAIL verdict
  * and a deterministic detail string: a short metric summary on success or the
@@ -43,7 +43,7 @@ public final class GateEvidenceEvaluator {
     private static final List<String> REQUIRED_A11Y_CRITERIA = List.of("LABEL", "ROLE", "SCREEN_READER", "RTL");
 
     /**
-     * Evaluate restore and reconciliation evidence (OPS-04, ARC-05).
+     * Evaluate restore and reconciliation evidence.
      *
      * @param snapshot snapshot metadata
      * @param journal  immutable journal events
@@ -106,7 +106,7 @@ public final class GateEvidenceEvaluator {
     }
 
     /**
-     * Evaluate downtime runbook and recovery-replay evidence (OPS-05, ARC-05).
+     * Evaluate downtime runbook and recovery-replay evidence.
      *
      * @param runbook  required downtime procedures
      * @param commands originally submitted idempotent commands
@@ -142,7 +142,7 @@ public final class GateEvidenceEvaluator {
         Set<String> effectKeys = new HashSet<>();
         for (IdempotentCommand effect : effects) {
             effectKeys.add(effect.key());
-            // ARC-05/ARC-03: the same key must carry the original payload. A
+            // /: the same key must carry the original payload. A
             // replay effect whose key matches but whose digest differs is a
             // conflicting command, not a successful idempotent recovery.
             if (commandsByKey.containsKey(effect.key())
@@ -167,7 +167,7 @@ public final class GateEvidenceEvaluator {
     }
 
     /**
-     * Evaluate load and capacity evidence (OPS-03).
+     * Evaluate load and capacity evidence.
      *
      * @param profile      profile under test
      * @param samples      measured latencies
@@ -213,7 +213,7 @@ public final class GateEvidenceEvaluator {
     }
 
     /**
-     * Evaluate UX-01 accessibility evidence for both supported locales.
+     * Evaluate accessibility evidence for both supported locales.
      *
      * @param checks accessibility checks
      * @return the accessibility evidence record
@@ -262,7 +262,7 @@ public final class GateEvidenceEvaluator {
     }
 
     /**
-     * Evaluate audit completeness and evidence-chain validity (OPS-02).
+     * Evaluate audit completeness and evidence-chain validity.
      *
      * @param events    audit events to inspect
      * @param chainValid whether the append-only evidence chain verified

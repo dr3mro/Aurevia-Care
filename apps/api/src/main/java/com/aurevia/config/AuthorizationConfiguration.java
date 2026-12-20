@@ -11,7 +11,7 @@ import com.aurevia.api.authorization.CommandAuthorization.DecisionSink;
 import com.aurevia.api.authorization.JdbcDecisionSink;
 
 /**
- * Production wiring for the OPS-02 authorization decision ledger (ARC-04).
+ * Production wiring for the authorization decision ledger.
  *
  * <p>The command gate receives its sink by injection; supplying the bean here
  * keeps the synthetic in-memory sink available to unit tests without a Spring

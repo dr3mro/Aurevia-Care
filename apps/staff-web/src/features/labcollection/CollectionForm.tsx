@@ -1,3 +1,7 @@
+/**
+ * Controlled specimen collection form. Captures collection details and emits a
+ * submit action; durable persistence is owned by the page.
+ */
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
 import { useI18n } from '../../i18n/I18nProvider';

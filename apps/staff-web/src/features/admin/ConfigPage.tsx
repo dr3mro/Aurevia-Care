@@ -1,3 +1,8 @@
+/**
+ * API-backed configuration/catalog administration page. Loads a selected config
+ * key history and catalog family, and wires propose/approve/define commands for
+ * the active organization.
+ */
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';
