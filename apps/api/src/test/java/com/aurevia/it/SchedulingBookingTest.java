@@ -690,8 +690,65 @@ class SchedulingBookingTest {
     }
 
     @Test
+    void rescheduleRejectsSlotsOutsideConfiguredBookingWindow() {
+        String minNotice = "{\"key\":\"booking.min_notice_minutes\",\"value\":\"10080\"}";
+        String maxAdvance = "{\"key\":\"booking.max_advance_days\",\"value\":\"9\"}";
+        assertEquals(HttpStatus.CREATED, send(HttpMethod.POST, "/api/v1/configuration", minNotice,
+                "admin-b", ORG_B).getStatusCode());
+        assertEquals(HttpStatus.OK, send(HttpMethod.POST,
+                "/api/v1/configuration/booking.min_notice_minutes/versions/1/approve", "{}",
+                "admin-b", ORG_B).getStatusCode());
+        assertEquals(HttpStatus.CREATED, send(HttpMethod.POST, "/api/v1/configuration", maxAdvance,
+                "admin-b", ORG_B).getStatusCode());
+        assertEquals(HttpStatus.OK, send(HttpMethod.POST,
+                "/api/v1/configuration/booking.max_advance_days/versions/1/approve", "{}",
+                "admin-b", ORG_B).getStatusCode());
+
+        Instant original = utcInDays(8);
+        ResponseEntity<String> created = book("DR-A", "ROOM-1", original, "reception-b", ORG_B);
+        assertEquals(HttpStatus.CREATED, created.getStatusCode(), created.getBody());
+        String id = text(created, "/id");
+
+        Instant tooSoon = utcInDays(2);
+        ResponseEntity<String> min = send(HttpMethod.POST, "/api/v1/appointments/" + id + "/reschedule",
+                "{\"startsAt\":\"" + iso(tooSoon) + "\"}", "reception-b", ORG_B, Map.of("If-Match", "1"));
+        assertEquals(422, min.getStatusCode().value(), min.getBody());
+        assertEquals("MIN_NOTICE_NOT_MET", text(min, "/code"));
+
+        ResponseEntity<String> afterMin = send(HttpMethod.GET, "/api/v1/appointments/" + id, null,
+                "reception-b", ORG_B);
+        assertEquals(HttpStatus.OK, afterMin.getStatusCode(), afterMin.getBody());
+        assertEquals(original, Instant.parse(text(afterMin, "/appointment/startsAt")));
+        assertEquals("1", text(afterMin, "/appointment/version"));
+        assertEquals(1, json(afterMin).at("/history").size());
+        assertEquals("booked", text(afterMin, "/appointment/state"));
+
+        Instant tooFar = utcInDays(15);
+        ResponseEntity<String> max = send(HttpMethod.POST, "/api/v1/appointments/" + id + "/reschedule",
+                "{\"startsAt\":\"" + iso(tooFar) + "\"}", "reception-b", ORG_B, Map.of("If-Match", "1"));
+        assertEquals(422, max.getStatusCode().value(), max.getBody());
+        assertEquals("MAX_ADVANCE_EXCEEDED", text(max, "/code"));
+
+        ResponseEntity<String> afterMax = send(HttpMethod.GET, "/api/v1/appointments/" + id, null,
+                "reception-b", ORG_B);
+        assertEquals(HttpStatus.OK, afterMax.getStatusCode(), afterMax.getBody());
+        assertEquals(original, Instant.parse(text(afterMax, "/appointment/startsAt")));
+        assertEquals("1", text(afterMax, "/appointment/version"));
+        assertEquals(1, json(afterMax).at("/history").size());
+        assertEquals("booked", text(afterMax, "/appointment/state"));
+
+        Instant inWindow = utcInDays(8).plusSeconds(3600);
+        ResponseEntity<String> moved = send(HttpMethod.POST, "/api/v1/appointments/" + id + "/reschedule",
+                "{\"startsAt\":\"" + iso(inWindow) + "\"}", "reception-b", ORG_B, Map.of("If-Match", "1"));
+        assertEquals(HttpStatus.OK, moved.getStatusCode(), moved.getBody());
+        assertEquals(inWindow, Instant.parse(text(moved, "/startsAt")));
+        assertEquals("2", text(moved, "/version"));
+        assertEquals("booked", text(moved, "/state"));
+    }
+
+    @Test
     void tenantsWithIdenticalIdentifiersStayIsolated() {
-        Instant start = utcDay(1, 10, 0);
+        Instant start = utcInDays(8).plusSeconds(7200);
         ResponseEntity<String> beta = book("DR-A", "ROOM-1", start, "reception-b", ORG_B);
         assertEquals(HttpStatus.CREATED, beta.getStatusCode(), beta.getBody());
         String id = text(beta, "/id");
