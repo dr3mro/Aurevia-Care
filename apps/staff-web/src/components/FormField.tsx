@@ -3,12 +3,19 @@ import { useBreakpoint, usePointerCoarse } from '../theme/useBreakpoint';
 
 /** Props for a labeled input with an optional accessible error message. */
 export interface FormFieldProps {
+  /** Stable input id used to bind label and error text. */
   id: string;
+  /** Visible label text. */
   label: string;
+  /** Controlled input value. */
   value: string;
+  /** Called with the next value when the user edits the field. */
   onChange: (value: string) => void;
+  /** Optional validation/error message; when present it is announced and linked. */
   error?: string;
+  /** Native input type. */
   type?: 'text' | 'email' | 'password';
+  /** Optional placeholder hint (not a label replacement). */
   placeholder?: string;
 }
 

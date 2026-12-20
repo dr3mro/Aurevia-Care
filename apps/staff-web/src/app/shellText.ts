@@ -1,3 +1,7 @@
+/**
+ * Localized shell chrome labels that are owned by the app shell rather than the
+ * shared i18n message bundle (keeps shell copy close to shell behavior).
+ */
 import type { Locale } from '../i18n/messages';
 
 /** Strings owned by the application shell and its placeholder routes. */
