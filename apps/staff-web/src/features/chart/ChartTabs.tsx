@@ -1,3 +1,7 @@
+/**
+ * Chart section tab row for the synthetic chart preview. Selection is local UI
+ * state only and does not change clinical data.
+ */
 import { useState } from 'react';
 import type { Locale } from '../../i18n/messages';
 import { useTheme } from '../../theme/ThemeProvider';

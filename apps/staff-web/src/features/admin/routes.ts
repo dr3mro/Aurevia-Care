@@ -1,3 +1,8 @@
+/**
+ * Lazy-loaded route table for tenant administration screens (facilities, staff,
+ * configuration/catalogs and audit). Kept in the feature so admin navigation can
+ * evolve without editing the shared route registry.
+ */
 import { lazy } from 'react';
 import type { AppRoute } from '../../app/routes';
 

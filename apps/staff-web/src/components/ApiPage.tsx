@@ -12,14 +12,19 @@ import type { StateViewActions } from './StateViews';
 export interface ApiResource<T> {
   /** Accessible region name; callers pass a message in the active locale. */
   label: string;
+  /** Request loader passed to `useApi`; receives an abort signal. */
   load: ApiLoader<T>;
+  /** Dependency values that identify the request and trigger refetch when changed. */
   deps: readonly unknown[];
 }
 
 /** Props for the shared data-loading page wrapper. */
 export interface ApiPageProps<T> {
+  /** Resource definition (label, loader, deps) for the page. */
   resource: ApiResource<T>;
+  /** Renders ready data. */
   children: (data: T) => ReactNode;
+  /** Optional predicate that selects the empty state for ready data. */
   isEmpty?: ((data: T) => boolean) | undefined;
   /** Owning recovery actions for the mapped error state, when the screen defines them. */
   actions?: StateViewActions | undefined;

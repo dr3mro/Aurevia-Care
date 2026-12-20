@@ -1,3 +1,8 @@
+/**
+ * Synthetic chart fixtures (patients, coded entries, vitals, notes, documents
+ * and follow-up suggestions). Data is deterministic and tenant-scoped so chart
+ * isolation, rendering and command flows can be tested without real PHI.
+ */
 import { defined } from '../../components/invariant';
 import { syntheticOrganizations } from '../../fixtures/synthetic';
 import type { PersonName } from '../../i18n/format';
@@ -12,8 +17,9 @@ import type {
   Vital,
 } from './domain';
 
-/** The two synthetic tenants; their local identifiers intentionally collide. */
+/** Alpha tenant used by chart fixtures; shares local ids with beta on purpose. */
 export const alphaOrganizationId = defined(syntheticOrganizations[0], 'alpha organization').id;
+/** Beta tenant used by chart fixtures to prove tenant-scoped isolation. */
 export const betaOrganizationId = defined(syntheticOrganizations[1], 'beta organization').id;
 
 /** Both tenants deliberately own a chart with this same local identifier. */

@@ -16,7 +16,7 @@ import com.aurevia.patient.Patient;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * The single SQL boundary for same-tenant duplicate review and consolidation (IAM-04).
+ * The single SQL boundary for same-tenant duplicate review and consolidation.
  *
  * <p>V9 applies forced RLS, append-only triggers and version folds to every table
  * here. Writes are INSERTs through the tenant-guarded transaction; the pair lock
@@ -25,9 +25,9 @@ import com.aurevia.tenant.TenantContext;
 @Repository
 public class DuplicateRepository {
 
-    /** Business purpose stamped on identity-administration audit events (OPS-02). */
+    /** Business purpose stamped on identity-administration audit events. */
     public static final String PURPOSE = "IDENTITY_ADMIN";
-    /** Audit scope for patient identity events (OPS-02). */
+    /** Audit scope for patient identity events. */
     public static final String SCOPE = "PATIENT";
 
     private static final RowMapper<Patient> PATIENT_MAPPER = DuplicateRepository::mapPatient;
@@ -332,7 +332,7 @@ public class DuplicateRepository {
     }
 
     /**
-     * Append one OPS-02 audit event inside the caller's transaction.
+     * Append one audit event inside the caller's transaction.
      *
      * @param context    active tenant context
      * @param action     identity action key

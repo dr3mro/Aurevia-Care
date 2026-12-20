@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>The factory is a Spring bean so the JDBC adapter can hash opaque invitation
  * codes and access tokens before persisting them. It is also the extension point
- * used by the service to digest site-verified facts (IAM-05).</p>
+ * used by the service to digest site-verified facts.</p>
  */
 @Component
 public final class Sha256DigestFactory implements PatientAccessService.DigestFactory {

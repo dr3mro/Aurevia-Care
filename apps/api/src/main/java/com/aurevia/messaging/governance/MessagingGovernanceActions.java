@@ -5,7 +5,7 @@ import org.springframework.stereotype.Component;
 import com.aurevia.messaging.governance.MessagingAuditContract.AuditAction;
 
 /**
- * Bounded action matrix for MSG-07 governance.
+ * Bounded action matrix for messaging governance.
  *
  * <p>Audit review, retention, legal holds and exports belong to privacy and
  * administrative roles. Filing, correcting and linking clinical material to a

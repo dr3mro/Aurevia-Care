@@ -1,7 +1,7 @@
 package com.aurevia.patient.consolidation;
 
 /**
- * An immutable consolidation event and its optional correction (IAM-04).
+ * An immutable consolidation event and its optional correction.
  *
  * <p>Version 1 records the approval by the second reviewer. A later version with
  * status {@code CORRECTED} is appended by the audited support workflow; the prior
@@ -17,7 +17,6 @@ package com.aurevia.patient.consolidation;
  * @param openedBySubject  original reviewer, retained as provenance
  * @param reason           reason for the consolidation
  * @param correctionReason reason for a correction, or {@code null}
- * @return this record
  */
 public record Consolidation(String id, String reviewId, String survivorId, String duplicateId,
                             int version, String status, String approverSubject, String openedBySubject,

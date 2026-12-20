@@ -1,3 +1,9 @@
+/**
+ * Localized copy for the administration and audit-review feature. Keys are kept
+ * in one parity-checked list so English and Arabic bundles cannot drift; the
+ * lookup helpers below fall back to the key name only as a defensive developer
+ * signal, never as clinical content.
+ */
 import type { Locale } from '../../i18n/messages';
 import { fillMessagePlaceholders } from '../duplicates/messagePlaceholders';
 import type { AccessState, AuditOutcome } from './domain';

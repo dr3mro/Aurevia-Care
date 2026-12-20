@@ -36,11 +36,11 @@ import com.aurevia.messaging.enrollment.EnrollmentContract.SupportCase;
 import com.aurevia.messaging.enrollment.EnrollmentContract.SupportKind;
 
 /**
- * PAT-03 privacy-safe patient access workflow.
+ * privacy-safe patient access workflow.
  *
  * <p>Enrollment requires a site-verified, single-use, expiring invitation bound
  * to a care relationship; no demographic field can link a chart or an account
- * on its own (IAM-05). Recovery requires a fresh single-use code plus
+ * on its own. Recovery requires a fresh single-use code plus
  * re-verification. Repeated verification failures lock the account until a
  * privacy officer clears the lock or a successful recovery restores it.
  * Sensitive changes require short-lived, purpose-bound renewed authentication.
@@ -49,7 +49,7 @@ import com.aurevia.messaging.enrollment.EnrollmentContract.SupportKind;
  *
  * <p>Every command authorizes against the supplied actor snapshot, writes its
  * state change and append-only access fact in one store call, and emits only a
- * generic notification that cannot carry clinical detail (PAT-01, OPS-02).</p>
+ * generic notification that cannot carry clinical detail.</p>
  */
 @Service
 public final class PatientAccessService {
@@ -508,7 +508,7 @@ public final class PatientAccessService {
      * <p>Role authorization and token subject binding are not object
      * authorization: without this guard a patient holding a valid token could
      * pass a peer patient's account identifier in the same tenant. Conceal the
-     * account with 404, as for a cross-tenant lookup (PRD-03, IAM-01, ARC-04).
+     * account with 404, as for a cross-tenant lookup.
      * Staff commands that legitimately act on another subject's account keep
      * using {@code requireAccount}.</p>
      *

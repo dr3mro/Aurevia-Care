@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Thin HTTP adapter for staff invitation administration (IAM-02).
+ * Thin HTTP adapter for staff invitation administration.
  *
  * <p>All authorization, validation and atomicity live in the invitation domain
  * service and its database boundary. This adapter only maps outcomes to status

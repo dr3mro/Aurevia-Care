@@ -15,7 +15,7 @@ import com.aurevia.messaging.enrollment.EnrollmentContract.SupportCase;
  *
  * <p>Every operation is tenant scoped: the organization identifier is part of
  * the key, so two tenants with identical local identifiers remain isolated
- * across invitations, accounts, links, cases, notifications and audit (ARC-02).
+ * across invitations, accounts, links, cases, notifications and audit.
  * A follow-up story can bind the same domain service to a real PostgreSQL
  * repository without changing domain logic.</p>
  */
@@ -50,7 +50,7 @@ public interface PatientAccessStore {
     /**
      * Atomically consume one pending, unexpired invitation. Exactly one caller
      * may win even when two redemption requests race, so an account is created
-     * at most once per invitation (PAT-03, IAM-05).
+     * at most once per invitation.
      *
      * @param organizationId active organization
      * @param code           opaque invitation code
@@ -60,7 +60,7 @@ public interface PatientAccessStore {
 
     /**
      * Persist a failed verification attempt on a pending invitation without
-     * changing its state or re-storing the presented code (IAM-05).
+     * changing its state or re-storing the presented code.
      *
      * @param organizationId active organization
      * @param code           opaque invitation code

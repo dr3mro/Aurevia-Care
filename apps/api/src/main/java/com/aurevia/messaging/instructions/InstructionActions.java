@@ -3,7 +3,7 @@ package com.aurevia.messaging.instructions;
 import org.springframework.stereotype.Component;
 
 /**
- * Bounded action matrix for MSG-04.
+ * Bounded action matrix for patient instruction commands.
  *
  * <p>Only staff can author instructions; patients read them through their
  * verified connection. Free text and clinical templates require a clinician,

@@ -1,3 +1,8 @@
+/**
+ * Synthetic duplicate-review fixtures for IAM-04 flows. The two tenants reuse
+ * local identifiers on purpose so worklist/detail rendering and approval rules
+ * can prove tenant isolation without real patient data.
+ */
 import { defined } from '../../components/invariant';
 import { syntheticOrganizations } from '../../fixtures/synthetic';
 import type {
@@ -10,15 +15,17 @@ import type {
   ReviewWire,
 } from './domain';
 
-/** The two synthetic tenants; their local MRNs intentionally collide. */
+/** Alpha tenant used by duplicate-review fixtures. */
 export const alphaOrganizationId = defined(syntheticOrganizations[0], 'alpha organization').id;
+/** Beta tenant used by duplicate-review fixtures to prove isolation. */
 export const betaOrganizationId = defined(syntheticOrganizations[1], 'beta organization').id;
 
-/** Synthetic subjects; the opener and the second reviewer are different people. */
+/** Synthetic reviewer who opened the duplicate review ticket. */
 export const openerSubject = 'synthetic.reviewer.first';
+/** Synthetic second reviewer who may approve a ticket opened by `openerSubject`. */
 export const secondReviewerSubject = 'synthetic.reviewer.second';
 
-/** The survivor and its suspected duplicate; names intentionally differ in script. */
+/** Survivor patient record; intentionally differs in script/name from duplicate. */
 export const survivorPatient: PatientWire = {
   id: 'patient-survivor',
   version: 3,
@@ -30,6 +37,7 @@ export const survivorPatient: PatientWire = {
   language: 'en',
 };
 
+/** Suspected duplicate record with a conflicting/missing DOB for review. */
 export const duplicatePatient: PatientWire = {
   id: 'patient-duplicate',
   version: 7,

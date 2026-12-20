@@ -12,7 +12,7 @@ import com.aurevia.events.DurableEventContract.OutboxEvent;
 import com.aurevia.events.DurableEventContract.ReplayRecord;
 
 /**
- * Persistence boundary for ARC-05 delivery facts.
+ * Persistence boundary for durable delivery facts.
  *
  * <p>Every method carries the active organization explicitly, so two tenants
  * with identical local identifiers remain isolated. A production adapter must

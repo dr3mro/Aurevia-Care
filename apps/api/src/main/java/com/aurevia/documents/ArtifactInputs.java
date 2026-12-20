@@ -8,7 +8,7 @@ import com.aurevia.documents.DocumentContract.MediaType;
 import com.aurevia.documents.DocumentContract.ScanVerdict;
 
 /**
- * Pure, total validation of every X-03 document-artifact command field (ARC-06).
+ * Pure, total validation of every document-artifact command field.
  *
  * <p>Every method either returns a normalized value or raises a stable
  * {@code 422} before durable state changes, so a malformed type, size,

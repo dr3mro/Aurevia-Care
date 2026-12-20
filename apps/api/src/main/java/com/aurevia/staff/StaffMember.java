@@ -5,7 +5,6 @@ import java.util.List;
 /**
  * Current effective projection of one staff member in the active organization.
  *
- * @return this record
  */
 public record StaffMember(String subject, String displayName, String status, List<String> roles) {
 

@@ -1,3 +1,7 @@
+/**
+ * Route page for duplicate-review workflow. Loads same-tenant worklist/detail
+ * data and wires open/approve commands while keeping review state tenant-scoped.
+ */
 import { useRef, useState } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';
 import type { TransportError } from '../../api/transport';

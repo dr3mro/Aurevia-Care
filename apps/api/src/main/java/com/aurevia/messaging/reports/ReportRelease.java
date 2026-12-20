@@ -3,7 +3,7 @@ package com.aurevia.messaging.reports;
 import java.time.Instant;
 
 /**
- * One immutable release decision for a report revision (XCH-06, PAT-02).
+ * One immutable release decision for a report revision.
  *
  * <p>The revision itself is the immutable artifact identity; the decision adds the
  * release policy version it was made under, the time from which it takes effect and,
@@ -16,7 +16,6 @@ import java.time.Instant;
  * @param holdReason    non-sensitive hold reason, or {@code null} for no hold
  * @param holdExpiresAt hold review expiry, or {@code null} for no hold
  * @param recordedAt    instant at which the decision was recorded
- * @return this immutable fact
  */
 public record ReportRelease(ReleasedReport revision, int policyVersion, Instant effectiveTime,
                             String holdReason, Instant holdExpiresAt, Instant recordedAt) {

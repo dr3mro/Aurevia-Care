@@ -1,3 +1,8 @@
+/**
+ * Tenant-scoped data-loading hook for staff screens. It keys requests by active
+ * organization and caller dependencies, clears stale data during render on change,
+ * aborts superseded requests, and exposes a typed loading/ready/error result.
+ */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useActiveOrganization } from './activeOrganization';
 import { TransportError } from './transport';
