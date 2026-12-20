@@ -28,18 +28,18 @@ import com.aurevia.events.DurableEventContract.ReplayRecord;
 import com.aurevia.events.DurableEventContract.Resolution;
 
 /**
- * PostgreSQL-backed persistence boundary for ARC-05 delivery facts.
+ * PostgreSQL-backed persistence boundary for durable delivery facts.
  *
- * <p>V55 owns the six tenant tables and their forced row-level security. Reads
+ * <p>The database schema owns the tenant delivery tables and their forced row-level security. Reads
  * add no manual organization predicate: the tenant-guarded transaction binds
  * {@code app.current_org()} and {@code app.actor}, so forced RLS confines every
  * statement to the active organization and the insert triggers derive
  * authorship from the same transaction. The {@code organizationId} argument on
  * each method identifies that same active tenant; membership and role folds
- * take their tenant scope from the bound GUC, so the argument is not rebound in
+ * take their tenant scope from the bound database context, so the argument is not rebound in
  * those two queries. Each operation runs in one guarded transaction, and the
  * idempotent outbox insert commits its audit fact in the same transaction in
- * {@code publishAtomically}.</p>
+ * {@link com.aurevia.events.JdbcDeliveryStore#publishAtomically(java.lang.String, com.aurevia.events.DurableEventContract.OutboxEvent, com.aurevia.events.DurableEventContract.DeliveryAuditEvent)}.</p>
  *
  * <p>Every record carries only non-sensitive delivery metadata: opaque ids,
  * server instants, stable wire keys and a payload digest. No clinical payload
@@ -86,6 +86,16 @@ public class JdbcDeliveryStore implements DeliveryStore {
         this.transactions = transactions;
     }
 
+    /**
+     * Check active membership through the tenant-bound database fold.
+     *
+     * <p>The organization scope comes from the guarded transaction context, not from a SQL predicate,
+     * so the caller must invoke this inside the tenant-guarded transaction.</p>
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @param subject        authenticated subject to evaluate
+     * @return {@code true} when the subject has an active membership in the bound tenant
+     */
     @Override
     public boolean hasActiveMembership(String organizationId, String subject) {
         return transactions.execute(status -> {
@@ -96,6 +106,13 @@ public class JdbcDeliveryStore implements DeliveryStore {
         });
     }
 
+    /**
+     * List active role keys through the tenant-bound database fold.
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @param subject        authenticated subject to evaluate
+     * @return distinct active role keys; empty when the subject has no active role
+     */
     @Override
     public List<String> activeRoles(String organizationId, String subject) {
         return transactions.execute(status -> jdbc.queryForList(
@@ -103,6 +120,13 @@ public class JdbcDeliveryStore implements DeliveryStore {
                 new MapSqlParameterSource().addValue("subject", subject), String.class));
     }
 
+    /**
+     * Find one outbox event by immutable event id within the bound tenant.
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @param eventId        immutable event identifier
+     * @return the matching event, or empty when no row is visible in the bound tenant
+     */
     @Override
     public Optional<OutboxEvent> outboxEvent(String organizationId, String eventId) {
         return transactions.execute(status -> jdbc.query("SELECT " + OUTBOX_COLUMNS
@@ -111,6 +135,15 @@ public class JdbcDeliveryStore implements DeliveryStore {
                 .stream().findFirst());
     }
 
+    /**
+     * Find the original outbox event committed for a sender/type idempotency key.
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @param sender         emitting sender key
+     * @param eventType      event type key
+     * @param key            idempotency key scoped to tenant, sender and type
+     * @return the original event, or empty when the key has not been committed
+     */
     @Override
     public Optional<OutboxEvent> byIdempotencyKey(String organizationId, String sender,
                                                    String eventType, String key) {
@@ -122,6 +155,18 @@ public class JdbcDeliveryStore implements DeliveryStore {
                 .stream().findFirst());
     }
 
+    /**
+     * Atomically commit an outbox event and its audit fact, or return the original on a key conflict.
+     *
+     * <p>The insert uses a conflict-no-op with {@code RETURNING} so a concurrent retry either inserts
+     * the event or observes the original without a second side effect. The audit row is appended only
+     * when this call performed the insert, keeping the outbox and audit trail in one transaction.</p>
+     *
+     * @param organizationId active tenant that owns the event
+     * @param event          event to persist
+     * @param audit          audit fact to persist with a newly inserted event
+     * @return the inserted event, or the original event already committed for the same idempotency key
+     */
     @Override
     public OutboxEvent publishAtomically(String organizationId, OutboxEvent event,
                                          DeliveryAuditEvent audit) {
@@ -146,6 +191,12 @@ public class JdbcDeliveryStore implements DeliveryStore {
         });
     }
 
+    /**
+     * Persist a new state snapshot for an existing outbox event.
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @param event          updated snapshot sharing the original immutable event id
+     */
     @Override
     public void putOutboxEvent(String organizationId, OutboxEvent event) {
         transactions.executeWithoutResult(status -> jdbc.update("""
@@ -156,6 +207,12 @@ public class JdbcDeliveryStore implements DeliveryStore {
                 """, outboxParameters(event)));
     }
 
+    /**
+     * Append one immutable delivery audit fact.
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @param audit          audit fact to append
+     */
     @Override
     public void appendAudit(String organizationId, DeliveryAuditEvent audit) {
         transactions.executeWithoutResult(status -> jdbc.update("""
@@ -174,12 +231,28 @@ public class JdbcDeliveryStore implements DeliveryStore {
                         .addValue("occurredAt", dateTime(audit.occurredAt()))));
     }
 
+    /**
+     * Read the tenant's append-only delivery audit trail in deterministic order.
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @return audit facts ordered by occurrence instant and identifier
+     */
     @Override
     public List<DeliveryAuditEvent> auditEvents(String organizationId) {
         return transactions.execute(status -> jdbc.query("SELECT " + AUDIT_COLUMNS
                 + "FROM public.delivery_audit ORDER BY occurred_at, id", AUDIT_MAPPER));
     }
 
+    /**
+     * Find a processing receipt inside a sender/type namespace.
+     *
+     * @param organizationId  active tenant identifier for the guarded transaction
+     * @param namespace       deduplication namespace
+     * @param sender          partner sender key
+     * @param eventType       partner event type key
+     * @param externalEventId partner event identifier
+     * @return the matching receipt, or empty when the event was not recorded in that namespace
+     */
     @Override
     public Optional<ConsumerReceipt> receipt(String organizationId, String namespace, String sender,
                                              String eventType, String externalEventId) {
@@ -193,6 +266,13 @@ public class JdbcDeliveryStore implements DeliveryStore {
                 .stream().findFirst());
     }
 
+    /**
+     * Find a processing receipt by external event id within the bound tenant.
+     *
+     * @param organizationId  active tenant identifier for the guarded transaction
+     * @param externalEventId partner event identifier
+     * @return the matching receipt, or empty when no receipt is visible
+     */
     @Override
     public Optional<ConsumerReceipt> receiptById(String organizationId, String externalEventId) {
         return transactions.execute(status -> jdbc.query("SELECT " + RECEIPT_COLUMNS
@@ -201,6 +281,16 @@ public class JdbcDeliveryStore implements DeliveryStore {
                 .stream().findFirst());
     }
 
+    /**
+     * Return the highest aggregate version already processed for an external event family.
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @param namespace      deduplication namespace
+     * @param sender         partner sender key
+     * @param eventType      partner event type key
+     * @param aggregateId    local aggregate identifier
+     * @return highest processed version, or empty when no receipt exists
+     */
     @Override
     public OptionalInt maxVersion(String organizationId, String namespace, String sender,
                                   String eventType, String aggregateId) {
@@ -216,6 +306,12 @@ public class JdbcDeliveryStore implements DeliveryStore {
         });
     }
 
+    /**
+     * Persist one processing receipt, ignoring a duplicate insert for the same external event key.
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @param receipt        processing receipt to persist
+     */
     @Override
     public void putReceipt(String organizationId, ConsumerReceipt receipt) {
         transactions.executeWithoutResult(status -> jdbc.update("""
@@ -243,6 +339,15 @@ public class JdbcDeliveryStore implements DeliveryStore {
                         .addValue("processedAt", dateTime(receipt.processedAt()))));
     }
 
+    /**
+     * Persist or update a dead-letter entry for review.
+     *
+     * <p>The insert conflicts on the original event id so a review can record resolution without
+     * creating a second dead-letter row for the same event.</p>
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @param entry          dead-letter entry to persist
+     */
     @Override
     public void putDeadLetter(String organizationId, DeadLetterEntry entry) {
         transactions.executeWithoutResult(status -> jdbc.update("""
@@ -270,6 +375,13 @@ public class JdbcDeliveryStore implements DeliveryStore {
                         .addValue("reviewReason", entry.reviewReason())));
     }
 
+    /**
+     * Find one dead-letter entry by original event id.
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @param eventId        original immutable event identifier
+     * @return the dead-letter entry, or empty when none is visible
+     */
     @Override
     public Optional<DeadLetterEntry> deadLetter(String organizationId, String eventId) {
         return transactions.execute(status -> jdbc.query("SELECT " + DEAD_LETTER_COLUMNS
@@ -278,12 +390,24 @@ public class JdbcDeliveryStore implements DeliveryStore {
                 .stream().findFirst());
     }
 
+    /**
+     * List dead-letter entries in deterministic review order.
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @return dead-letter entries ordered by failure instant and event identifier
+     */
     @Override
     public List<DeadLetterEntry> deadLetters(String organizationId) {
         return transactions.execute(status -> jdbc.query("SELECT " + DEAD_LETTER_COLUMNS
                 + "FROM public.delivery_dead_letter ORDER BY failed_at, event_id", DEAD_LETTER_MAPPER));
     }
 
+    /**
+     * Persist one authorized replay fact.
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @param replay         replay fact to persist
+     */
     @Override
     public void putReplay(String organizationId, ReplayRecord replay) {
         transactions.executeWithoutResult(status -> jdbc.update("""
@@ -301,6 +425,12 @@ public class JdbcDeliveryStore implements DeliveryStore {
                         .addValue("replayedAt", dateTime(replay.replayedAt()))));
     }
 
+    /**
+     * Persist one external-link provenance fact.
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @param link           provenance link to persist
+     */
     @Override
     public void putLink(String organizationId, ExternalLink link) {
         transactions.executeWithoutResult(status -> jdbc.update("""
@@ -321,6 +451,13 @@ public class JdbcDeliveryStore implements DeliveryStore {
                         .addValue("linkedAt", dateTime(link.linkedAt()))));
     }
 
+    /**
+     * Confirm an exchange order exists in the bound tenant.
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @param orderId        order identifier to confirm
+     * @return {@code true} when the order is visible in the bound tenant
+     */
     @Override
     public boolean orderExists(String organizationId, String orderId) {
         return transactions.execute(status -> {
@@ -331,6 +468,13 @@ public class JdbcDeliveryStore implements DeliveryStore {
         });
     }
 
+    /**
+     * Confirm a patient record exists in the bound tenant.
+     *
+     * @param organizationId active tenant identifier for the guarded transaction
+     * @param patientId      patient identifier to confirm
+     * @return {@code true} when the patient record is visible in the bound tenant
+     */
     @Override
     public boolean patientExists(String organizationId, String patientId) {
         return transactions.execute(status -> {

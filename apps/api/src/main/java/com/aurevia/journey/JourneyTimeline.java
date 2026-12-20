@@ -18,8 +18,7 @@ import com.aurevia.journey.JourneyContract.StepView;
 import com.aurevia.journey.JourneyContract.Viewer;
 
 /**
- * Projects normalized workflow facts into one ordered journey timeline (XCH-03,
- * RX-02, LAB-01, RAD-01).
+ * Projects normalized workflow facts into one ordered journey timeline.
  *
  * <p>The projector is a pure read model: it owns no state, stores no facts and
  * performs no I/O. A caller gathers immutable facts from the source ledgers and
@@ -65,6 +64,7 @@ public final class JourneyTimeline {
         Instant evaluatedAt = clock.instant();
         Map<JourneyStep, JourneyEvent> chosen = new EnumMap<>(JourneyStep.class);
         for (JourneyEvent event : events) {
+            // Re-apply tenant and item scope so a mixed fact collection cannot leak another tenant's data.
             if (!organizationId.equals(event.organizationId())) {
                 continue;
             }
@@ -74,6 +74,7 @@ public final class JourneyTimeline {
             if (itemType != event.itemType()) {
                 continue;
             }
+            // Patient views expose only facts explicitly released to the patient.
             if (viewer == Viewer.PATIENT && !event.releasedToPatient()) {
                 continue;
             }

@@ -22,7 +22,7 @@ import com.aurevia.finance.FinanceContract.InvoiceState;
 import com.aurevia.finance.FinanceContract.LedgerEntry;
 
 /**
- * The single SQL boundary for FIN-01 finance records.
+ * The single SQL boundary for finance records.
  *
  * <p>Every statement runs inside the tenant-guarded transaction, so forced row
  * level security confines it to the active organization. The ledger and item

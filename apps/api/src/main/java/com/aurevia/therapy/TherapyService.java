@@ -36,12 +36,12 @@ import com.aurevia.therapy.TherapyContract.TherapyAggregate;
 import com.aurevia.therapy.TherapyContract.TherapyAuditEvent;
 
 /**
- * Domain service for PT-01 physical-therapy episodes.
+ * Domain service for physical-therapy episodes.
  *
  * <p>Every command is authorized against the supplied {@code Actor} snapshot and
  * appends an append-only audit fact in the same operation. The integrating
  * caller must supply an actor freshly derived from active membership on every
- * request (IAM-01). All state changes require the caller's {@code expectedVersion}
+ * request. All state changes require the caller's {@code expectedVersion}
  * as an {@code If-Match} precondition (412 on mismatch). A patient id supplied
  * with a clinical command is checked against the episode's owning patient, and
  * signed notes are immutable.</p>
@@ -80,7 +80,7 @@ public class TherapyService {
     private static final String OUTCOME_INVALID = "INVALID";
 
     /**
-     * Declarative server-side action policy (IAM-01). Unknown actions resolve to
+     * Declarative server-side action policy. Unknown actions resolve to
      * an empty role set, so authorization always fails closed. Clinical reads are
      * restricted to PT staff; scale reads additionally allow governance and admin.
      */
@@ -566,7 +566,7 @@ public class TherapyService {
     }
 
     /**
-     * Read the tenant's append-only PT-01 audit trail.
+     * Read the tenant's append-only therapy audit trail.
      *
      * @param actor caller identity
      * @return immutable audit facts

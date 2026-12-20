@@ -19,7 +19,7 @@ import com.aurevia.authz.ActionPolicy;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * Patient registration invariants (IAM-03).
+ * Patient registration invariants.
  *
  * <p>Names are normalized only for search; original spelling is preserved.
  * A likely-duplicate warning is computed from normalized name and date of birth

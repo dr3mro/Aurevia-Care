@@ -1,3 +1,7 @@
+/**
+ * Form-level validation summary that announces submit errors and links each
+ * message to its field for keyboard/screen-reader navigation.
+ */
 import { useTheme } from '../../theme/ThemeProvider';
 import { useBreakpoint, usePointerCoarse } from '../../theme/useBreakpoint';
 

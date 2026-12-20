@@ -1,3 +1,8 @@
+/**
+ * API-backed audit search page. Owns filter form state, cursor paging and
+ * tenant-scoped event loading; rendering of rows/cards is delegated to
+ * AuditEventList.
+ */
 import { useCallback, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';

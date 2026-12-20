@@ -10,7 +10,9 @@ export type RouteParams = Record<string, string>;
 
 /** The current location and the parameters bound to it. */
 export interface Route {
+  /** Current pathname (for example `/patients/p1`). */
   path: string;
+  /** Named parameters extracted from the matched pattern. */
   params: RouteParams;
 }
 
@@ -64,6 +66,7 @@ export function navigate(path: string): void {
 
 /** Props for the router provider mounted once at the application root. */
 export interface RouterProviderProps {
+  /** Application content that reads route state. */
   children: ReactNode;
   /** Registered patterns, used to bind `useRoute().params`. */
   patterns?: readonly string[] | undefined;
@@ -113,9 +116,13 @@ export function useRoute(): Route {
 
 /** Props for an in-application link that never reloads the document. */
 export interface LinkProps {
+  /** Destination path within the application. */
   to: string;
+  /** Visible/clickable link content. */
   children: ReactNode;
+  /** Optional target; non-`_self` targets keep default browser navigation. */
   target?: string | undefined;
+  /** Marks the active navigation link for assistive technology. */
   ariaCurrent?: 'page' | undefined;
 }
 

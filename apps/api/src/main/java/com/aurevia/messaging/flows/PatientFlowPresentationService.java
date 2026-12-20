@@ -16,7 +16,7 @@ import com.aurevia.tenant.TenantContext;
 
 /**
  * Server-authoritative presentation policy for accessible patient flows on
- * iOS and Android (PAT-01–03, MSG-01–07, UX-01).
+ * iOS and Android.
  *
  * <p>Every protected method derives the organization and subject from the
  * request context and re-checks active membership, so a deactivation denies
@@ -106,7 +106,7 @@ public class PatientFlowPresentationService {
         if (context == null) {
             // No organization or subject exists to key a tenant-scoped audit
             // row; the authentication interceptor records unauthenticated
-            // attempts upstream (OPS-02).
+            // attempts upstream.
             throw new ApiException(401, "UNAUTHENTICATED", "authentication required");
         }
         return context;

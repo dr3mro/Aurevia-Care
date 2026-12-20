@@ -1,3 +1,7 @@
+/**
+ * Route page for lab collection desk. Loads tenant-scoped accessions and wires
+ * collect/print/reject commands while keeping selection/draft state local.
+ */
 import { useCallback, useMemo, useState } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';
 import { TransportError } from '../../api/transport';

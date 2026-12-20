@@ -1,3 +1,7 @@
+/**
+ * Printable specimen label sheet view. Renders label fields for the collected
+ * accession without performing print side effects itself.
+ */
 import { MixedScriptText } from '../../components/MixedScriptText';
 import { formatInstant } from '../../i18n/format';
 import { useI18n } from '../../i18n/I18nProvider';

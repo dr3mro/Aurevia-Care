@@ -3,7 +3,7 @@ package com.aurevia.messaging.units;
 import org.springframework.stereotype.Component;
 
 /**
- * Bounded action matrix for the MSG-01 / ARC-07 messaging foundation.
+ * Bounded action matrix for the care-unit directory and connection foundation.
  *
  * <p>Patient self-service actions are deliberately separated from staff
  * administration: a tenant administrator may review the directory and revoke a

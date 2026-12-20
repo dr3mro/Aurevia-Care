@@ -24,15 +24,21 @@ function keyRows(
 
 /** A visible column definition for the synthetic table. */
 export interface DataTableColumn {
+  /** Row object key to render in this column. */
   key: string;
+  /** Visible column header text. */
   header: string;
 }
 
 /** Props for the small accessible table primitive. */
 export interface DataTableProps {
+  /** Table caption announced to assistive technology and shown visually. */
   caption: string;
+  /** Column definitions in display order; order is preserved at every breakpoint. */
   columns: DataTableColumn[];
+  /** Row data keyed by column key; values are rendered as text. */
   rows: Record<string, string>[];
+  /** Empty-state message shown when there are no rows. */
   emptyLabel: string;
 }
 
