@@ -101,6 +101,7 @@ public class JdbcPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public boolean chartExists(String organizationId, String chartId) {
         return transactions.execute(status -> Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM public.patient_record WHERE id = CAST(:chartId AS uuid))
@@ -108,6 +109,7 @@ public class JdbcPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public Optional<Invitation> invitation(String organizationId, String code) {
         return transactions.execute(status -> jdbc.query("SELECT " + INVITATION_COLUMNS
                 + "FROM public.patient_access_invitation WHERE code_hash = :codeHash",
@@ -116,6 +118,7 @@ public class JdbcPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putInvitation(String organizationId, Invitation invitation) {
         String codeHash = hash(invitation.code());
         transactions.executeWithoutResult(status -> jdbc.update("""
@@ -142,6 +145,7 @@ public class JdbcPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public boolean consumeInvitation(String organizationId, String code) {
         // organizationId is intentionally unused: the guarded transaction binds
         // the active tenant and forced RLS confines the database function to it.
@@ -151,6 +155,7 @@ public class JdbcPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public void recordInvitationFailure(String organizationId, String code, int failedAttempts) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 UPDATE public.patient_access_invitation
@@ -162,6 +167,7 @@ public class JdbcPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public Optional<PatientAccount> account(String organizationId, String accountId) {
         return transactions.execute(status -> jdbc.query("SELECT " + ACCOUNT_COLUMNS
                 + "FROM public.patient_access_account WHERE id = CAST(:accountId AS uuid)",
@@ -170,6 +176,7 @@ public class JdbcPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public Optional<PatientAccount> accountBySubject(String organizationId, String subject) {
         return transactions.execute(status -> jdbc.query("SELECT " + ACCOUNT_COLUMNS
                 + "FROM public.patient_access_account WHERE subject = :subject",
@@ -178,6 +185,7 @@ public class JdbcPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putAccount(String organizationId, PatientAccount account) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.patient_access_account
@@ -204,6 +212,7 @@ public class JdbcPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public Optional<AccessToken> token(String organizationId, String token) {
         return transactions.execute(status -> jdbc.query("SELECT " + TOKEN_COLUMNS
                 + "FROM public.patient_access_token WHERE token_hash = :tokenHash",
@@ -212,6 +221,7 @@ public class JdbcPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putToken(String organizationId, AccessToken accessToken) {
         String tokenHash = hash(accessToken.token());
         transactions.executeWithoutResult(status -> jdbc.update("""
@@ -231,6 +241,7 @@ public class JdbcPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public boolean consumeToken(String organizationId, String token) {
         return transactions.execute(status -> jdbc.update("""
                 UPDATE public.patient_access_token SET used = true
@@ -239,6 +250,7 @@ public class JdbcPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public Optional<SupportCase> supportCase(String organizationId, String caseId) {
         return transactions.execute(status -> jdbc.query("SELECT " + CASE_COLUMNS
                 + "FROM public.patient_access_support_case WHERE id = CAST(:caseId AS uuid)",
@@ -247,6 +259,7 @@ public class JdbcPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putSupportCase(String organizationId, SupportCase supportCase) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.patient_access_support_case
@@ -269,18 +282,21 @@ public class JdbcPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<SupportCase> supportCases(String organizationId) {
         return transactions.execute(status -> jdbc.query("SELECT " + CASE_COLUMNS
                 + "FROM public.patient_access_support_case ORDER BY opened_at, id", CASE_MAPPER));
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<AccessEvent> audit(String organizationId) {
         return transactions.execute(status -> jdbc.query("SELECT " + EVENT_COLUMNS
                 + "FROM public.patient_access_event ORDER BY seq", EVENT_MAPPER));
     }
 
     @Override
+    /** {@inheritDoc} */
     public void appendAudit(AccessEvent event) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.patient_access_event
@@ -299,12 +315,14 @@ public class JdbcPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<GenericNotification> notifications(String organizationId) {
         return transactions.execute(status -> jdbc.query("SELECT " + NOTIFICATION_COLUMNS
                 + "FROM public.patient_access_notification ORDER BY seq", NOTIFICATION_MAPPER));
     }
 
     @Override
+    /** {@inheritDoc} */
     public void appendNotification(GenericNotification notification) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.patient_access_notification (organization_id, subject, event_type, occurred_at)

@@ -56,6 +56,7 @@ public class JdbcFlowPolicyStore implements FlowPolicyStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public boolean hasActiveMembership(String organizationId, String subject) {
         // organizationId is intentionally unused: the guarded transaction binds
         // the active tenant, and the fold is tenant-scoped by RLS. Passing the
@@ -68,6 +69,7 @@ public class JdbcFlowPolicyStore implements FlowPolicyStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public Integer policyVersion(String organizationId, AppLocale locale, AppPlatform platform) {
         // MAX returns one row even when no policy exists; its SQL NULL maps to a
         // null Integer, matching the interface's "no published version" contract
@@ -82,6 +84,7 @@ public class JdbcFlowPolicyStore implements FlowPolicyStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<NoticeKind> approvedNotices(String organizationId) {
         return transactions.execute(status -> jdbc.queryForList("""
                 SELECT notice_kind FROM public.flow_approved_notice
@@ -92,6 +95,7 @@ public class JdbcFlowPolicyStore implements FlowPolicyStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public void appendAudit(FlowAudit audit) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.flow_access_audit
@@ -109,6 +113,7 @@ public class JdbcFlowPolicyStore implements FlowPolicyStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<FlowAudit> auditEvents(String organizationId) {
         return transactions.execute(status -> jdbc.query("""
                 SELECT organization_id::text, subject, purpose, action, correlation_id,

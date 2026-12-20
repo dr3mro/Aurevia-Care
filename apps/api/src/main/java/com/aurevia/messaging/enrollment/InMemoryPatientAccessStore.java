@@ -44,21 +44,25 @@ public final class InMemoryPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public boolean chartExists(String organizationId, String chartId) {
         return charts.getOrDefault(organizationId, Set.of()).contains(chartId);
     }
 
     @Override
+    /** {@inheritDoc} */
     public Optional<Invitation> invitation(String organizationId, String code) {
         return Optional.ofNullable(invitations.get(key(organizationId, code)));
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putInvitation(String organizationId, Invitation invitation) {
         invitations.put(key(organizationId, invitation.code()), invitation);
     }
 
     @Override
+    /** {@inheritDoc} */
     public boolean consumeInvitation(String organizationId, String code) {
         boolean[] consumed = { false };
         invitations.computeIfPresent(key(organizationId, code), (unused, current) -> {
@@ -74,6 +78,7 @@ public final class InMemoryPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public void recordInvitationFailure(String organizationId, String code, int failedAttempts) {
         invitations.computeIfPresent(key(organizationId, code), (unused, current) -> {
             if (current.state() != InvitationState.PENDING) {
@@ -86,11 +91,13 @@ public final class InMemoryPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public Optional<PatientAccount> account(String organizationId, String accountId) {
         return Optional.ofNullable(accounts.get(key(organizationId, accountId)));
     }
 
     @Override
+    /** {@inheritDoc} */
     public Optional<PatientAccount> accountBySubject(String organizationId, String subject) {
         return accounts.values().stream()
                 .filter(account -> organizationId.equals(account.organizationId()) && account.subject().equals(subject))
@@ -98,21 +105,25 @@ public final class InMemoryPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putAccount(String organizationId, PatientAccount account) {
         accounts.put(key(organizationId, account.id()), account);
     }
 
     @Override
+    /** {@inheritDoc} */
     public Optional<AccessToken> token(String organizationId, String token) {
         return Optional.ofNullable(tokens.get(key(organizationId, token)));
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putToken(String organizationId, AccessToken accessToken) {
         tokens.put(key(organizationId, accessToken.token()), accessToken);
     }
 
     @Override
+    /** {@inheritDoc} */
     public boolean consumeToken(String organizationId, String token) {
         boolean[] consumed = { false };
         tokens.computeIfPresent(key(organizationId, token), (unused, current) -> {
@@ -127,16 +138,19 @@ public final class InMemoryPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public Optional<SupportCase> supportCase(String organizationId, String caseId) {
         return Optional.ofNullable(cases.get(key(organizationId, caseId)));
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putSupportCase(String organizationId, SupportCase supportCase) {
         cases.put(key(organizationId, supportCase.id()), supportCase);
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<SupportCase> supportCases(String organizationId) {
         return cases.values().stream()
                 .filter(supportCase -> organizationId.equals(supportCase.organizationId()))
@@ -144,21 +158,25 @@ public final class InMemoryPatientAccessStore implements PatientAccessStore {
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<AccessEvent> audit(String organizationId) {
         return List.copyOf(audit.getOrDefault(organizationId, new CopyOnWriteArrayList<>()));
     }
 
     @Override
+    /** {@inheritDoc} */
     public void appendAudit(AccessEvent event) {
         audit.computeIfAbsent(event.organizationId(), unused -> new CopyOnWriteArrayList<>()).add(event);
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<GenericNotification> notifications(String organizationId) {
         return List.copyOf(notifications.getOrDefault(organizationId, new CopyOnWriteArrayList<>()));
     }
 
     @Override
+    /** {@inheritDoc} */
     public void appendNotification(GenericNotification notification) {
         notifications.computeIfAbsent(notification.organizationId(), unused -> new CopyOnWriteArrayList<>())
                 .add(notification);

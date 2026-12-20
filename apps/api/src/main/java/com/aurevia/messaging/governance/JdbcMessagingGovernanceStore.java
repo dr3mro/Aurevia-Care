@@ -82,6 +82,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public boolean hasActiveMembership(String organizationId, String subject) {
         // organizationId is intentionally unused: the guarded transaction binds
         // the active tenant and the fold is tenant-scoped by RLS.
@@ -91,6 +92,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<String> activeRoles(String organizationId, String subject) {
         // The fold returns every role currently in force for an active member;
         // DISTINCT and validity filtering are owned by the tenancy module.
@@ -100,6 +102,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public void appendAudit(AuditEvent event) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.messaging_audit_event
@@ -121,6 +124,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<AuditEvent> auditEvents(String organizationId) {
         return transactions.execute(status -> jdbc.query("""
                 SELECT id::text, organization_id::text, subject, purpose, action, resource_id,
@@ -132,6 +136,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<AuditEvent> auditEvents(String organizationId, String resourceId) {
         return transactions.execute(status -> jdbc.query("""
                 SELECT id::text, organization_id::text, subject, purpose, action, resource_id,
@@ -144,6 +149,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putRetentionPolicy(String organizationId, RetentionPolicy policy) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.messaging_retention_policy
@@ -157,6 +163,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public Optional<RetentionPolicy> retentionPolicy(String organizationId, String resourceType) {
         return transactions.execute(status -> jdbc.query("""
                 SELECT organization_id::text, resource_type, retention_days
@@ -168,6 +175,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<MessagingResource> resources(String organizationId) {
         return transactions.execute(status -> jdbc.query("""
                 SELECT id::text, organization_id::text, resource_type, created_at
@@ -223,6 +231,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putRetentionDuty(String organizationId, RetentionDuty duty) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.messaging_retention_duty
@@ -238,6 +247,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public Optional<RetentionDuty> retentionDuty(String organizationId, String resourceId) {
         return transactions.execute(status -> jdbc.query("""
                 SELECT organization_id::text, resource_id, sender_retention_days, recipient_retention_days
@@ -249,6 +259,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putLegalHold(String organizationId, LegalHold hold) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.messaging_legal_hold
@@ -275,6 +286,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public Optional<LegalHold> legalHold(String organizationId, String holdId) {
         return transactions.execute(status -> jdbc.query("""
                 SELECT id::text, organization_id::text, resource_id, reason, placed_by, placed_at,
@@ -287,6 +299,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<LegalHold> legalHolds(String organizationId) {
         return transactions.execute(status -> jdbc.query("""
                 SELECT id::text, organization_id::text, resource_id, reason, placed_by, placed_at,
@@ -298,6 +311,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putRecordAccessPolicy(String organizationId, RecordAccessPolicy policy) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.messaging_record_access_policy
@@ -312,6 +326,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public RecordAccessPolicy recordAccessPolicy(String organizationId) {
         return transactions.execute(status -> jdbc.query("""
                 SELECT organization_id::text, prior_conversations_readable, policy_version
@@ -323,6 +338,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public void addConnection(String organizationId, ConnectionReference connection) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.messaging_connection
@@ -341,6 +357,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<ConnectionReference> allConnections(String organizationId) {
         return transactions.execute(status -> jdbc.query("""
                 SELECT id::text, organization_id::text, unit_id, patient_id, revoked_at
@@ -351,6 +368,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public Optional<ConnectionReference> connection(String organizationId, String connectionId) {
         return transactions.execute(status -> jdbc.query("""
                 SELECT id::text, organization_id::text, unit_id, patient_id, revoked_at
@@ -362,6 +380,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putProvenanceLink(String organizationId, ProvenanceLink link) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.messaging_provenance_link
@@ -385,6 +404,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<ProvenanceLink> provenanceLinks(String organizationId, String messageId) {
         return transactions.execute(status -> jdbc.query("""
                 SELECT id::text, organization_id::text, conversation_id, message_id, patient_id,
@@ -397,6 +417,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putExport(String organizationId, ExportRecord export) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.messaging_export
@@ -418,6 +439,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public Optional<ExportRecord> export(String organizationId, String exportId) {
         return transactions.execute(status -> jdbc.query("""
                 SELECT id::text, organization_id::text, scope, created_by, created_at, expires_at,
@@ -430,6 +452,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putCopyRequest(String organizationId, CopyRequest request) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.messaging_copy_request
@@ -446,6 +469,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<CopyRequest> copyRequests(String organizationId) {
         return transactions.execute(status -> jdbc.query("""
                 SELECT id::text, organization_id::text, resource_id, requested_by, purpose, status, created_at
@@ -456,6 +480,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public void putRevocationEffect(String organizationId, RevocationEffect effect) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.messaging_revocation_effect
@@ -475,6 +500,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<RevocationEffect> revocationEffects(String organizationId, String connectionId) {
         return transactions.execute(status -> jdbc.query("""
                 SELECT id::text, organization_id::text, connection_id, messaging_blocked,
@@ -488,6 +514,7 @@ public class JdbcMessagingGovernanceStore implements MessagingGovernanceStore, M
     }
 
     @Override
+    /** {@inheritDoc} */
     public List<DeletionEvidence> deletionEvidence(String organizationId, Cursor cursor, int limit) {
         return transactions.execute(status -> {
             MapSqlParameterSource params = new MapSqlParameterSource()
