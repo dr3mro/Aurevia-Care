@@ -6,7 +6,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Domain contract for the X-03 document artifact slice (ARC-06).
+ * Domain contract for the document artifact workflow.
  *
  * <p>The types here carry no persistence, transport or UI concerns. A payload
  * starts in private quarantine, receives an independent scan verdict and a
