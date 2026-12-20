@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Domain vocabulary for synthetic G3 gate evidence.
+ * Domain vocabulary for synthetic gate evidence.
  *
  * <p>The types here are pure values: they carry no transport or persistence
  * concerns. Every collection-bearing record freezes its list in the compact
@@ -17,18 +17,18 @@ public final class GateEvidenceContract {
     }
 
     /**
-     * The five G3 evidence categories required by the specification gates.
+     * The five evidence categories required by the specification gates.
      */
     public enum Category {
-        /** Restore and reconciliation evidence (OPS-04, ARC-05). */
+        /** Restore and reconciliation evidence. */
         RESTORE("restore"),
-        /** Downtime, runbook and replay evidence (OPS-05). */
+        /** Downtime, runbook and replay evidence. */
         DOWNTIME("downtime"),
-        /** Load and capacity evidence (OPS-03). */
+        /** Load and capacity evidence. */
         LOAD("load"),
-        /** Accessibility and localization evidence (UX-01). */
+        /** Accessibility and localization evidence. */
         ACCESSIBILITY("accessibility"),
-        /** Audit completeness and chain evidence (OPS-02). */
+        /** Audit completeness and chain evidence. */
         AUDIT("audit");
 
         private final String wire;

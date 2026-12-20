@@ -33,7 +33,7 @@ import com.aurevia.messaging.enrollment.EnrollmentContract.SupportKind;
 
 /**
  * PostgreSQL-backed persistence boundary for privacy-safe patient access
- * (PAT-03, IAM-05, ARC-02).
+ *.
  *
  * <p>V83 owns the six tenant tables and their forced row-level security. Every
  * operation runs in the tenant-guarded transaction, which binds

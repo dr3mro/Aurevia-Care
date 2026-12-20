@@ -36,7 +36,7 @@ import com.aurevia.api.contract.Cursor;
 import com.aurevia.api.contract.PageRequest;
 
 /**
- * MSG-07 governance domain service.
+ * Messaging governance domain service.
  *
  * <p>Every protected method derives the organization and subject from the
  * request context, re-checks active membership and role, and appends a separate
@@ -49,7 +49,7 @@ import com.aurevia.api.contract.PageRequest;
 @Service
 public class MessagingGovernanceService {
 
-    /** Purpose stamped on every MSG-07 audit fact. */
+    /** Purpose stamped on every governance audit fact. */
     public static final String PURPOSE = "MSG_GOVERNANCE";
 
     private static final long DEFAULT_TTL_SECONDS = 3600L;

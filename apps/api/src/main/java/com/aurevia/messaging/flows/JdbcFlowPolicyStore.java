@@ -20,7 +20,7 @@ import com.aurevia.messaging.flows.PatientFlowContract.NoticeKind;
 
 /**
  * PostgreSQL-backed persistence boundary for the patient-flow presentation
- * policy (ARC-01, ARC-02, OPS-02).
+ * policy.
  *
  * <p>V61 owns the three tenant tables and their forced row-level security. Every
  * operation runs in the tenant-guarded transaction, which binds

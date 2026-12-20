@@ -33,8 +33,8 @@ import com.aurevia.messaging.governance.MessagingAuditContract.RetentionDuty;
 import com.aurevia.messaging.governance.MessagingAuditContract.RetentionPolicy;
 
 /**
- * PostgreSQL-backed persistence boundary for MSG-07 messaging governance
- * (ARC-01, ARC-02, OPS-02).
+ * PostgreSQL-backed persistence boundary for messaging governance
+ *.
  *
  * <p>V62 owns the eleven tenant tables and their forced row-level security.
  * Every operation runs in the tenant-guarded transaction, which binds

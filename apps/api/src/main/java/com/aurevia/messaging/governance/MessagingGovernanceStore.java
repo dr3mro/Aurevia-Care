@@ -19,7 +19,7 @@ import com.aurevia.messaging.governance.MessagingAuditContract.DeletionEvidence;
 import com.aurevia.messaging.governance.MessagingAuditContract.RetentionPolicy;
 
 /**
- * Persistence boundary for MSG-07 governance facts.
+ * Persistence boundary for messaging governance facts.
  *
  * <p>Every operation carries the active organization explicitly, so two tenants
  * with identical local identifiers remain isolated across audit, holds,
