@@ -119,6 +119,8 @@ public final class ServiceProfileContract {
     /**
      * One approved piece of guidance copy in a supported language.
      *
+     * @param language language code for the text
+     * @param value    localized guidance text
      */
     public record LocalizedText(String language, String value) {
     }
@@ -128,6 +130,9 @@ public final class ServiceProfileContract {
      * time means the window wraps into the next local day; equal times are
      * rejected by validation so "24/7" can never be implied accidentally.
      *
+     * @param day   local day of week the window applies to
+     * @param start local start time (inclusive)
+     * @param end   local end time; not after start means the window wraps past midnight
      */
     public record ServiceWindow(DayOfWeek day, LocalTime start, LocalTime end) {
 
@@ -144,6 +149,8 @@ public final class ServiceProfileContract {
     /**
      * Service hours in the unit's IANA time zone.
      *
+     * @param zone    IANA time zone used to interpret the windows
+     * @param windows local service windows; defensively copied
      */
     public record ServiceHours(ZoneId zone, List<ServiceWindow> windows) {
 
@@ -159,7 +166,9 @@ public final class ServiceProfileContract {
     /**
      * Availability projection computed from service hours at one instant.
      *
-     *         when the unit is open or publishes no windows
+     * @param open           whether the unit is currently open for handling
+     * @param nextHandlingAt next instant handling resumes, or {@code null} when the unit is open or publishes no windows
+     * @param timeZone       IANA time zone identifier used for the projection
      */
     public record ServiceAvailability(boolean open, Instant nextHandlingAt, String timeZone) {
     }
@@ -171,6 +180,26 @@ public final class ServiceProfileContract {
      * new version. Only an approved profile whose effective date has been reached
      * is ever served.</p>
      *
+     * @param id                    stable profile identifier
+     * @param organizationId        owning organization identifier
+     * @param unitId                care-unit identifier this profile applies to
+     * @param version               monotonic profile version number
+     * @param status                approval/publish status
+     * @param hours                 service hours and time zone
+     * @param responseTargetMinutes target response time in minutes
+     * @param topics                supported topics; defensively copied
+     * @param urgentInstructions    localized urgent guidance; defensively copied
+     * @param queueOwner            named queue owner responsible for handling
+     * @param backupCoverage        named backup coverage owners; defensively copied
+     * @param escalationChannel     channel used for escalation
+     * @param urgentChannel         channel used for urgent contact
+     * @param downtimeChannel       channel used during downtime
+     * @param createdBy             subject that created the version
+     * @param approvedBy            subject that approved the version, or {@code null}
+     * @param approvedAt            instant the version was approved, or {@code null}
+     * @param approvalNote          non-sensitive approval note, or {@code null}
+     * @param effectiveFrom         instant the approved version becomes effective
+     * @param createdAt             instant the version was created
      */
     public record ServiceProfile(String id, String organizationId, String unitId, int version,
                                  ProfileStatus status, ServiceHours hours, int responseTargetMinutes,
@@ -225,7 +254,11 @@ public final class ServiceProfileContract {
         }
     }
 
-    /** The immutable version history of one unit's service profiles. */
+    /**
+     * The immutable version history of one unit's service profiles.
+     *
+     * @param versions profile versions in order; defensively copied
+     */
     public record ProfileHistory(List<ServiceProfile> versions) {
 
         /**
@@ -241,6 +274,14 @@ public final class ServiceProfileContract {
      * A non-sensitive work fact used to derive supervisor counters. It carries
      * no patient identifier, topic text or clinical payload.
      *
+     * @param organizationId       owning organization identifier
+     * @param id                   work item identifier
+     * @param unitId               care-unit identifier
+     * @param state                current work state
+     * @param assignee             assigned staff subject, or {@code null} when unassigned
+     * @param createdAt            instant the work item was created
+     * @param lastStaffResponseAt  instant of the last staff response, or {@code null}
+     * @param notificationFailed   whether the latest notification delivery failed
      */
     public record WorkItemFact(String organizationId, String id, String unitId, WorkState state,
                                String assignee, Instant createdAt, Instant lastStaffResponseAt,
@@ -250,6 +291,13 @@ public final class ServiceProfileContract {
     /**
      * Derived supervisor counters for one unit at one instant.
      *
+     * @param organizationId      owning organization identifier
+     * @param unitId              care-unit identifier
+     * @param backlog             number of open work items
+     * @param unassigned          number of open work items with no assignee
+     * @param failedNotifications number of items with a failed notification
+     * @param overdueResponses    number of items past the response target
+     * @param generatedAt         instant the snapshot was computed
      */
     public record SupervisorSnapshot(String organizationId, String unitId, int backlog, int unassigned,
                                      int failedNotifications, int overdueResponses, Instant generatedAt) {
@@ -259,6 +307,19 @@ public final class ServiceProfileContract {
      * Publish command. Tenant, subject and timestamps are derived by the server;
      * only explicit policy values are accepted from the caller.
      *
+     * @param unitId                 care-unit identifier to publish for
+     * @param timeZone               IANA time zone identifier for service hours
+     * @param windows                service window definitions; defensively copied
+     * @param responseTargetMinutes  target response time in minutes
+     * @param queueOwner             named queue owner
+     * @param backupCoverage         named backup coverage owners; defensively copied
+     * @param escalationChannel      channel used for escalation
+     * @param urgentChannel          channel used for urgent contact
+     * @param downtimeChannel        channel used during downtime
+     * @param topics                 supported topics; defensively copied
+     * @param urgentInstructions     localized urgent guidance; defensively copied
+     * @param effectiveFrom          ISO-8601 instant when the version becomes effective
+     * @param expectedVersion        expected current version for optimistic concurrency, or {@code null}
      */
     public record PublishProfileRequest(String unitId, String timeZone, List<String> windows,
                                         Long responseTargetMinutes,

@@ -133,6 +133,13 @@ public final class MessagingContract {
      * vocabulary so a connection to one kind cannot be used to address another
      * kind. {@link com.aurevia.messaging.units.MessagingContract.CareUnit#kind()} is the conversation-domain alias for the same value.</p>
      *
+     * @param id             care-unit identifier
+     * @param organizationId owning organization identifier
+     * @param facilityId     owning facility identifier
+     * @param name           display name shown to patients and staff
+     * @param topics         supported topics; defensively copied
+     * @param active         whether the unit is staffed and accepting messages
+     * @param unitKey        bounded conversation unit key, or {@code null} for a directory-only unit
      */
     public record CareUnit(String id, String organizationId, String facilityId, String name,
                            List<String> topics, boolean active, String unitKey) {
@@ -212,6 +219,15 @@ public final class MessagingContract {
     /**
      * An independently verified relationship that can authorize one connection.
      *
+     * @param id             relationship identifier
+     * @param organizationId owning organization identifier
+     * @param patientId      verified patient identifier
+     * @param unitId         care-unit identifier the relationship applies to
+     * @param context        relationship context kind
+     * @param reference      verified source reference for the relationship
+     * @param active         whether the relationship is currently active
+     * @param expiresAt      expiry instant, or {@code null} when it does not expire
+     * @param consumed       whether the relationship has already been consumed
      */
     public record EligibleRelationship(String id, String organizationId, String patientId, String unitId,
                                        ConnectionContext context, String reference, boolean active,
@@ -221,6 +237,18 @@ public final class MessagingContract {
     /**
      * A verified, connection-scoped patient-unit relationship.
      *
+     * @param id                connection identifier
+     * @param organizationId    owning organization identifier
+     * @param patientId         verified patient identifier
+     * @param unitId            care-unit identifier
+     * @param context          relationship context kind
+     * @param contextReference verified source reference
+     * @param relationshipId    source eligible-relationship identifier
+     * @param state             current connection state
+     * @param verifiedBy        subject that verified the connection
+     * @param verifiedAt        instant the connection was verified
+     * @param createdAt         instant the connection was created
+     * @param revokedAt         instant the connection was revoked, or {@code null}
      */
     public record PatientUnitConnection(String id, String organizationId, String patientId,
                                         String unitId, ConnectionContext context, String contextReference,
@@ -242,11 +270,11 @@ public final class MessagingContract {
     /**
      * The active care units a verified patient may see in the app.
      *
+     * @param units active care units visible to the patient; defensively copied
      */
     public record UnitDirectory(List<CareUnit> units) {
         /**
-         * Defensively copy the unit list.
-         *
+         * Defensively copies the unit list so callers cannot mutate the directory.
          */
         public UnitDirectory {
             units = List.copyOf(units);
@@ -256,11 +284,11 @@ public final class MessagingContract {
     /**
      * The connections visible for one verified patient chart.
      *
+     * @param connections patient-unit connections; defensively copied
      */
     public record ConnectionList(List<PatientUnitConnection> connections) {
         /**
-         * Defensively copy the connection list.
-         *
+         * Defensively copies the connection list so callers cannot mutate the view.
          */
         public ConnectionList {
             connections = List.copyOf(connections);

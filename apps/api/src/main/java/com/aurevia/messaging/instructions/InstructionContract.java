@@ -34,14 +34,10 @@ public final class InstructionContract {
         private final String wire;
 
         /**
-
-
-         * @param wire
-
-
+         * Binds the enum constant to its stable wire key.
+         *
+         * @param wire stable wire key persisted and exposed on the API
          */
-
-
         Kind(String wire) {
             this.wire = wire;
         }
@@ -83,14 +79,10 @@ public final class InstructionContract {
         private final String wire;
 
         /**
-
-
-         * @param wire
-
-
+         * Binds the enum constant to its stable wire key.
+         *
+         * @param wire stable wire key persisted and exposed on the API
          */
-
-
         ContextType(String wire) {
             this.wire = wire;
         }
@@ -130,14 +122,10 @@ public final class InstructionContract {
         private final String wire;
 
         /**
-
-
-         * @param wire
-
-
+         * Binds the enum constant to its stable wire key.
+         *
+         * @param wire stable wire key persisted and exposed on the API
          */
-
-
         State(String wire) {
             this.wire = wire;
         }
@@ -196,14 +184,10 @@ public final class InstructionContract {
         private final String wire;
 
         /**
-
-
-         * @param wire
-
-
+         * Binds the enum constant to its stable wire key.
+         *
+         * @param wire stable wire key persisted and exposed on the API
          */
-
-
         FactType(String wire) {
             this.wire = wire;
         }
@@ -232,6 +216,17 @@ public final class InstructionContract {
     /**
      * An approved, unit-owned template version.
      *
+     * @param id          stable template identifier
+     * @param unitId      owning care-unit identifier
+     * @param kind        instruction kind this template produces
+     * @param title       human-readable template title
+     * @param body        approved instruction body text
+     * @param language    language code of the template content
+     * @param version     approved template version number
+     * @param approvedBy  subject that approved this version
+     * @param approvedAt  instant the version was approved
+     * @param clinical    whether the template carries clinical instruction content
+     * @param contextType care context the template is bound to, when applicable
      */
     public record Template(String id, String unitId, Kind kind, String title, String body,
                            String language, int version, String approvedBy, Instant approvedAt,
@@ -241,7 +236,28 @@ public final class InstructionContract {
     /**
      * An immutable instruction revision.
      *
- */
+     * @param threadId         stable thread identifier grouping revisions
+     * @param revision         monotonic revision number within the thread
+     * @param templateId       source template identifier, or {@code null} for free text
+     * @param kind             instruction kind
+     * @param title            instruction title shown to the patient
+     * @param text             instruction body text
+     * @param language         language code of the instruction content
+     * @param authorSubject    authenticated subject that authored the revision
+     * @param authorRole       role under which the author acted
+     * @param unitId           owning care-unit identifier
+     * @param connectionId     verified patient-unit connection identifier
+     * @param patientId        patient the instruction is addressed to
+     * @param issuedAt         instant the revision was published
+     * @param actionDueAt      optional due instant for the requested action
+     * @param contextType      care context type, when bound to a context
+     * @param contextId        care context identifier, when bound to a context
+     * @param attachmentIds    attachment identifiers associated with the revision
+     * @param state            current lifecycle state of the revision
+     * @param supersededBy     revision number that replaced this one, or {@code null}
+     * @param replacesRevision revision number this one replaces, or {@code null}
+     * @param withdrawalReason non-sensitive withdrawal reason, or {@code null}
+     */
 public record Revision(String threadId, int revision, String templateId, Kind kind, String title,
                            String text, String language, String authorSubject, String authorRole,
                            String unitId, String connectionId, String patientId, Instant issuedAt,
@@ -261,7 +277,13 @@ public record Revision(String threadId, int revision, String templateId, Kind ki
     /**
      * A patient-visible fact about a revision.
      *
- */
+     * @param threadId   thread identifier the fact belongs to
+     * @param revision   revision number the fact belongs to
+     * @param type       fact type describing what happened
+     * @param recipient  recipient identifier for delivery-related facts
+     * @param occurredAt instant the fact was recorded
+     * @param note       non-sensitive note, or {@code null}
+     */
 public record Fact(String threadId, int revision, FactType type, String recipient,
                        Instant occurredAt, String note) {
     }
@@ -269,7 +291,10 @@ public record Fact(String threadId, int revision, FactType type, String recipien
     /**
      * Read model for one thread.
      *
- */
+     * @param current current revision shown as the thread head
+     * @param history immutable revision history in order
+     * @param facts   immutable fact history for the thread
+     */
 public record View(Revision current, List<Revision> history, List<Fact> facts) {
         /**
          * Defensive copies keep the read model independent of its source lists.
@@ -285,7 +310,15 @@ public record View(Revision current, List<Revision> history, List<Fact> facts) {
     /**
      * Approve a unit-owned template version.
      *
- */
+     * @param unitId      owning care-unit identifier
+     * @param templateId  stable template identifier
+     * @param kind        instruction kind the template produces
+     * @param title       human-readable template title
+     * @param body        approved instruction body text
+     * @param language    language code of the template content
+     * @param clinical    whether the template carries clinical instruction content
+     * @param contextType care context the template is bound to, when applicable
+     */
 public record DefineTemplateRequest(String unitId, String templateId, Kind kind, String title,
                                         String body, String language, boolean clinical,
                                         ContextType contextType) {
@@ -294,7 +327,19 @@ public record DefineTemplateRequest(String unitId, String templateId, Kind kind,
     /**
      * Send an instruction from an approved template or bounded free text.
      *
- */
+     * @param patientId     patient the instruction is addressed to
+     * @param connectionId  verified patient-unit connection identifier
+     * @param unitId        owning care-unit identifier
+     * @param templateId    source template identifier, or {@code null} for free text
+     * @param kind          instruction kind
+     * @param title         instruction title shown to the patient
+     * @param text          instruction body text
+     * @param language      language code of the instruction content
+     * @param actionDueAt   optional due instant for the requested action
+     * @param contextType   care context type, when bound to a context
+     * @param contextId     care context identifier, when bound to a context
+     * @param attachmentIds attachment identifiers associated with the instruction
+     */
 public record SendRequest(String patientId, String connectionId, String unitId, String templateId,
                               Kind kind, String title, String text, String language,
                               String actionDueAt, ContextType contextType, String contextId,
@@ -312,7 +357,13 @@ public record SendRequest(String patientId, String connectionId, String unitId, 
     /**
      * Publish a linked replacement revision.
      *
- */
+     * @param title         replacement instruction title
+     * @param text          replacement instruction body text
+     * @param language      language code of the replacement content
+     * @param actionDueAt   optional due instant for the requested action
+     * @param attachmentIds attachment identifiers associated with the replacement
+     * @param reason        non-sensitive reason for the replacement
+     */
 public record ReplaceRequest(String title, String text, String language, String actionDueAt,
                                  List<String> attachmentIds, String reason) {
         /**
