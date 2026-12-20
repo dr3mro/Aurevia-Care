@@ -10,7 +10,7 @@ import com.aurevia.messaging.service.ServiceProfileContract.ServiceHours;
 import com.aurevia.messaging.service.ServiceProfileContract.ServiceWindow;
 
 /**
- * Pure, zone-aware availability calculation for MSG-06 (UX-01).
+ * Pure, zone-aware availability calculation for unit service hours.
  *
  * <p>The unit's IANA zone is the only authority for wall-clock service hours.
  * Candidate starts are converted to absolute instants with

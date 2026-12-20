@@ -10,13 +10,14 @@ import com.aurevia.messaging.service.ServiceProfileContract.ServiceProfile;
 import com.aurevia.messaging.service.ServiceProfileContract.WorkItemFact;
 
 /**
- * Persistence boundary for the MSG-06 service-profile slice.
+ * Persistence boundary for the service-profile slice.
  *
  * <p>Every method carries the active organization explicitly, so a caller cannot
  * cross tenant boundaries even when local identifiers are identical. A
  * production adapter must add forced row-level security, an append-only profile
  * and approval table, and a unique effective-profile constraint; this in-memory
- * adapter is a synthetic review and unit-test boundary (G3/G5 gap).</p>
+ * adapter is a synthetic review and unit-test boundary only and is not a production
+ * persistence boundary.</p>
  */
 public interface ServiceProfileStore {
 

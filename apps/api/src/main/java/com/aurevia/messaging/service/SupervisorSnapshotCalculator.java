@@ -9,7 +9,7 @@ import com.aurevia.messaging.service.ServiceProfileContract.WorkItemFact;
 import com.aurevia.messaging.service.ServiceProfileContract.WorkState;
 
 /**
- * Derives the MSG-06 supervisor counters from one immutable work snapshot.
+ * Derives supervisor counters from one immutable work snapshot.
  *
  * <p>Counters are computed on demand and never stored, so they cannot drift from
  * the underlying work facts. No patient identifier or clinical payload is read

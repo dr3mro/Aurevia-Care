@@ -25,7 +25,7 @@ import com.aurevia.messaging.units.MessagingContract.MessagingAudit;
 import com.aurevia.messaging.units.MessagingContract.PatientUnitConnection;
 
 /**
- * PostgreSQL-backed persistence boundary for the MSG-01 / ARC-07 care-unit
+ * PostgreSQL-backed persistence boundary for the care-unit
  * directory and verified connections.
  *
  * <p>V60 owns the four tenant tables and their forced row-level security. Every
@@ -83,6 +83,11 @@ public class JdbcMessagingStore implements MessagingStore {
     }
 
     @Override
+/**
+ * @return {@code true} when the subject has an active membership in the organization
+ * @param organizationId active organization identifier
+ * @param subject authenticated subject identifier
+ */
     public boolean hasActiveMembership(String organizationId, String subject) {
         return transactions.execute(status -> {
             Boolean active = jdbc.queryForObject(
@@ -93,6 +98,11 @@ public class JdbcMessagingStore implements MessagingStore {
     }
 
     @Override
+/**
+ * @return active role keys for the subject in the organization
+ * @param organizationId active organization identifier
+ * @param subject authenticated subject identifier
+ */
     public List<String> activeRoles(String organizationId, String subject) {
         return transactions.execute(status -> jdbc.queryForList(
                 "SELECT role_key FROM public.active_roles(:subject)",
@@ -100,6 +110,11 @@ public class JdbcMessagingStore implements MessagingStore {
     }
 
     @Override
+/**
+ * @return verified patient chart identifiers linked to the subject in the organization
+ * @param organizationId active organization identifier
+ * @param subject authenticated subject identifier
+ */
     public Set<String> verifiedPatientCharts(String organizationId, String subject) {
         return transactions.execute(status -> Set.copyOf(jdbc.queryForList("""
                 SELECT chart_id::text FROM public.current_chart_links()
@@ -108,6 +123,11 @@ public class JdbcMessagingStore implements MessagingStore {
     }
 
     @Override
+/**
+ * @return {@code true} when the patient exists in the active organization
+ * @param organizationId active organization identifier
+ * @param patientId patient identifier
+ */
     public boolean patientExists(String organizationId, String patientId) {
         return transactions.execute(status -> {
             Boolean exists = jdbc.queryForObject("""
@@ -118,6 +138,11 @@ public class JdbcMessagingStore implements MessagingStore {
     }
 
     @Override
+/**
+ * @return the care unit when visible in the active organization
+ * @param organizationId active organization identifier
+ * @param unitId care-unit identifier
+ */
     public Optional<CareUnit> findUnit(String organizationId, String unitId) {
         return transactions.execute(status -> jdbc.query("SELECT " + CARE_UNIT_COLUMNS
                 + "FROM public.care_unit WHERE id = CAST(:unitId AS uuid)",
@@ -126,6 +151,11 @@ public class JdbcMessagingStore implements MessagingStore {
     }
 
     @Override
+/**
+ * @return eligible relationships for the patient in the active organization
+ * @param organizationId active organization identifier
+ * @param patientId patient identifier
+ */
     public List<EligibleRelationship> relationshipsFor(String organizationId, String patientId) {
         return transactions.execute(status -> jdbc.query("SELECT " + RELATIONSHIP_COLUMNS
                 + "FROM public.eligible_relationship r "
@@ -135,6 +165,11 @@ public class JdbcMessagingStore implements MessagingStore {
     }
 
     @Override
+/**
+ * @return the eligible relationship when visible in the active organization
+ * @param organizationId active organization identifier
+ * @param relationshipId relationship identifier
+ */
     public Optional<EligibleRelationship> relationship(String organizationId, String relationshipId) {
         return transactions.execute(status -> jdbc.query("SELECT " + RELATIONSHIP_COLUMNS
                 + "FROM public.eligible_relationship r "
@@ -145,6 +180,11 @@ public class JdbcMessagingStore implements MessagingStore {
     }
 
     @Override
+/**
+ * Mark a single-use invitation relationship as consumed.
+ * @param organizationId active organization identifier
+ * @param relationshipId relationship identifier
+ */
     public void consumeRelationship(String organizationId, String relationshipId) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 UPDATE public.eligible_relationship SET consumed = true
@@ -157,6 +197,13 @@ public class JdbcMessagingStore implements MessagingStore {
     }
 
     @Override
+/**
+ * @return the existing connection for the verified source reference, if any
+ * @param organizationId active organization identifier
+ * @param patientId patient identifier
+ * @param unitId recipient unit identifier
+ * @param reference verified source reference
+ */
     public Optional<PatientUnitConnection> findConnectionByReference(
             String organizationId, String patientId, String unitId, String reference) {
         return transactions.execute(status -> jdbc.query("SELECT " + CONNECTION_COLUMNS
@@ -169,6 +216,11 @@ public class JdbcMessagingStore implements MessagingStore {
     }
 
     @Override
+/**
+ * @return connections granted to the patient in the active organization
+ * @param organizationId active organization identifier
+ * @param patientId patient identifier
+ */
     public List<PatientUnitConnection> connectionsFor(String organizationId, String patientId) {
         return transactions.execute(status -> jdbc.query("SELECT " + CONNECTION_COLUMNS
                 + "FROM public.patient_unit_connection "
@@ -177,6 +229,11 @@ public class JdbcMessagingStore implements MessagingStore {
     }
 
     @Override
+/**
+ * @return the connection when visible in the active organization
+ * @param organizationId active organization identifier
+ * @param connectionId connection identifier
+ */
     public Optional<PatientUnitConnection> findConnection(String organizationId, String connectionId) {
         return transactions.execute(status -> jdbc.query("SELECT " + CONNECTION_COLUMNS
                 + "FROM public.patient_unit_connection WHERE id = CAST(:connectionId AS uuid)",
@@ -185,6 +242,12 @@ public class JdbcMessagingStore implements MessagingStore {
     }
 
     @Override
+/**
+ * Insert a connection or return the existing row for the same business key.
+ * @param organizationId active organization identifier
+ * @param connection connection to store
+ * @return the authoritative stored connection
+ */
     public PatientUnitConnection insertConnection(String organizationId, PatientUnitConnection connection) {
         return transactions.execute(status -> {
             List<PatientUnitConnection> inserted = jdbc.query("""
@@ -208,6 +271,12 @@ public class JdbcMessagingStore implements MessagingStore {
     }
 
     @Override
+/**
+ * Record revocation of an existing active connection.
+ * @param organizationId active organization identifier
+ * @param connectionId connection identifier
+ * @param revokedAt server revocation instant
+ */
     public void revokeConnection(String organizationId, String connectionId, Instant revokedAt) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 UPDATE public.patient_unit_connection
@@ -218,6 +287,10 @@ public class JdbcMessagingStore implements MessagingStore {
     }
 
     @Override
+/**
+ * Append one immutable messaging authorization fact.
+ * @param audit audit fact to append
+ */
     public void appendAudit(MessagingAudit audit) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.messaging_audit
@@ -234,6 +307,10 @@ public class JdbcMessagingStore implements MessagingStore {
     }
 
     @Override
+/**
+ * @return messaging audit facts for the tenant in insertion order
+ * @param organizationId active organization identifier
+ */
     public List<MessagingAudit> auditEvents(String organizationId) {
         return transactions.execute(status -> jdbc.query("SELECT " + AUDIT_COLUMNS
                 + "FROM public.messaging_audit ORDER BY seq", AUDIT_MAPPER));
