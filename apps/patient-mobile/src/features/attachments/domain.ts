@@ -1,5 +1,5 @@
 /**
- * Pure attachment domain for S-G3-06 (MSG-03, ARC-06).
+ * Pure attachment domain (MSG-03, ARC-06).
  *
  * This module holds no React, Expo or network dependency. Every input is a
  * synthetic fixture supplied by the caller, so validation and access rules can
