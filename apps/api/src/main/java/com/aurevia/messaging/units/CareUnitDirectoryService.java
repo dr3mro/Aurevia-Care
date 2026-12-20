@@ -28,7 +28,7 @@ import com.aurevia.messaging.units.MessagingContract;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * MSG-01 / ARC-07 domain service for the care-unit directory and verified,
+ * Domain service for the care-unit directory and verified,
  * connection-scoped patient-unit relationships.
  *
  * <p>Every protected method derives the organization and subject from the
@@ -209,7 +209,7 @@ public class CareUnitDirectoryService implements PatientConnectionVerifier {
     /**
      * Assert that a protected messaging action may use the given connection.
      *
-     * <p>Future messaging commands (MSG-02–07) call this on every request so an
+     * <p>Future messaging commands call this on every request so an
      * unlinked chart, a revoked connection or a wrong-unit route fails closed.</p>
      *
      * @param patientId verified chart identifier

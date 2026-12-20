@@ -3,7 +3,7 @@ package com.aurevia.staff;
 import java.util.List;
 
 /**
- * The one-time response to issuing a staff invitation (IAM-02).
+ * The one-time response to issuing a staff invitation.
  *
  * <p>Carries the raw token, which is never stored and cannot be recovered later.
  * Only the database holds its hash. The caller must hand the token to the invitee
@@ -14,7 +14,6 @@ import java.util.List;
  * @param token     one-time raw token, returned only here
  * @param expiresAt ISO instant when the invitation stops being usable
  * @param roles     bounded role keys that acceptance will grant
- * @return this record
  */
 public record StaffInvitationIssue(String id, String subject, String token, String expiresAt,
                                    List<String> roles) {

@@ -33,8 +33,8 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * PostgreSQL-backed persistence boundary for the MSG-06 service-profile slice
- * (ARC-01, ARC-02, OPS-02).
+ * PostgreSQL-backed persistence boundary for the service-profile slice
+ * (tenant-guarded transactions, row-level tenant isolation, and audited access controls).
  *
  * <p>V92 owns the four tenant tables and their forced row-level security. Every
  * operation runs in the tenant-guarded transaction, which binds
@@ -94,12 +94,22 @@ public class JdbcServiceProfileStore implements ServiceProfileStore {
     }
 
     @Override
+/**
+ * @return {@code true} when the subject has an active membership in the organization
+ * @param organizationId active organization identifier
+ * @param subject authenticated subject identifier
+ */
     public boolean hasActiveMembership(String organizationId, String subject) {
         return transactions.execute(status -> Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT public.has_active_membership(:subject)", Map.of("subject", subject), Boolean.class)));
     }
 
     @Override
+/**
+ * @return active role keys for the subject in the organization
+ * @param organizationId active organization identifier
+ * @param subject authenticated subject identifier
+ */
     public List<String> activeRoles(String organizationId, String subject) {
         return transactions.execute(status -> jdbc.queryForList(
                 "SELECT role_key FROM public.active_roles(:subject) ORDER BY role_key",
@@ -107,6 +117,11 @@ public class JdbcServiceProfileStore implements ServiceProfileStore {
     }
 
     @Override
+/**
+ * @return {@code true} when the care unit exists in the active tenant
+ * @param organizationId active organization identifier
+ * @param unitId care-unit identifier
+ */
     public boolean unitExists(String organizationId, String unitId) {
         return transactions.execute(status -> Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM public.care_unit WHERE id = CAST(:unitId AS uuid))
@@ -114,11 +129,17 @@ public class JdbcServiceProfileStore implements ServiceProfileStore {
     }
 
     @Override
+/**
+ * @return {@code true} when a verified chart of the subject has an active connection to the unit
+ * @param organizationId active organization identifier
+ * @param subject authenticated subject identifier
+ * @param unitId care-unit identifier
+ */
     public boolean hasConnectedChart(String organizationId, String subject, String unitId) {
         // Derive candidate charts from the CURRENT tenant only and require both a
         // live chart link and an active connection. Scanning all links or ignoring
         // connection state would let a revoked or foreign connection resurrect a
-        // local one (ARC-02, IAM-05).
+        // local one across tenant boundaries or after revocation.
         return transactions.execute(status -> Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (
                     SELECT 1 FROM public.current_chart_links() l
@@ -135,6 +156,12 @@ public class JdbcServiceProfileStore implements ServiceProfileStore {
     }
 
     @Override
+/**
+ * @return {@code true} when the subject is assigned to the unit in the active tenant
+ * @param organizationId active organization identifier
+ * @param subject authenticated subject identifier
+ * @param unitId care-unit identifier
+ */
     public boolean isUnitAssigned(String organizationId, String subject, String unitId) {
         return transactions.execute(status -> Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM public.service_profile_unit_assignment
@@ -181,6 +208,11 @@ public class JdbcServiceProfileStore implements ServiceProfileStore {
     }
 
     @Override
+/**
+ * @return the profile when present in the active tenant
+ * @param organizationId active organization identifier
+ * @param profileId profile identifier
+ */
     public Optional<ServiceProfile> findProfile(String organizationId, String profileId) {
         return transactions.execute(status -> jdbc.query("SELECT " + PROFILE_COLUMNS
                 + "FROM public.service_profile "
@@ -190,6 +222,12 @@ public class JdbcServiceProfileStore implements ServiceProfileStore {
     }
 
     @Override
+/**
+ * @return the approved effective profile with the highest version at the given instant
+ * @param organizationId active organization identifier
+ * @param unitId care-unit identifier
+ * @param at evaluation instant
+ */
     public Optional<ServiceProfile> effectiveProfile(String organizationId, String unitId, Instant at) {
         // Only an approved version whose effective date has arrived may be served;
         // a higher but future-dated version must not displace the current one.
@@ -205,6 +243,11 @@ public class JdbcServiceProfileStore implements ServiceProfileStore {
     }
 
     @Override
+/**
+ * @return profile versions for the unit in ascending version order
+ * @param organizationId active organization identifier
+ * @param unitId care-unit identifier
+ */
     public List<ServiceProfile> versions(String organizationId, String unitId) {
         return transactions.execute(status -> jdbc.query("SELECT " + PROFILE_COLUMNS
                 + "FROM public.service_profile "
@@ -215,6 +258,11 @@ public class JdbcServiceProfileStore implements ServiceProfileStore {
     }
 
     @Override
+/**
+ * @return the highest published version for the unit, or zero when none exists
+ * @param organizationId active organization identifier
+ * @param unitId care-unit identifier
+ */
     public int latestVersion(String organizationId, String unitId) {
         return transactions.execute(status -> {
             Integer version = jdbc.queryForObject("""
@@ -228,6 +276,12 @@ public class JdbcServiceProfileStore implements ServiceProfileStore {
     }
 
     @Override
+/**
+ * Insert an immutable profile version, returning the stored row for the version key.
+ * @param organizationId active organization identifier
+ * @param profile profile version to insert
+ * @return the stored profile version
+ */
     public ServiceProfile insertProfile(String organizationId, ServiceProfile profile) {
         return transactions.execute(status -> {
             jdbc.update("""
@@ -257,6 +311,12 @@ public class JdbcServiceProfileStore implements ServiceProfileStore {
     }
 
     @Override
+/**
+ * Apply the draft-to-approved transition and return the stored profile row.
+ * @param organizationId active organization identifier
+ * @param profile approved profile copy
+ * @return the stored profile version
+ */
     public ServiceProfile updateProfile(String organizationId, ServiceProfile profile) {
         return transactions.execute(status -> {
             jdbc.update("""
@@ -280,6 +340,11 @@ public class JdbcServiceProfileStore implements ServiceProfileStore {
     }
 
     @Override
+/**
+ * @return work facts scoped to the unit in insertion order
+ * @param organizationId active organization identifier
+ * @param unitId care-unit identifier
+ */
     public List<WorkItemFact> workItems(String organizationId, String unitId) {
         return transactions.execute(status -> jdbc.query("SELECT " + WORK_ITEM_COLUMNS
                 + "FROM public.service_profile_work_item "
@@ -290,6 +355,11 @@ public class JdbcServiceProfileStore implements ServiceProfileStore {
     }
 
     @Override
+/**
+ * Append one synthetic work fact for the unit.
+ * @param organizationId active organization identifier
+ * @param item work fact to append
+ */
     public void addWorkItem(String organizationId, WorkItemFact item) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.service_profile_work_item
@@ -307,6 +377,10 @@ public class JdbcServiceProfileStore implements ServiceProfileStore {
     }
 
     @Override
+/**
+ * Append one immutable service-profile audit fact.
+ * @param audit audit fact to append
+ */
     public void appendAudit(MessagingAudit audit) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.service_profile_audit
@@ -320,6 +394,10 @@ public class JdbcServiceProfileStore implements ServiceProfileStore {
     }
 
     @Override
+/**
+ * @return service-profile audit facts for the tenant in insertion order
+ * @param organizationId active organization identifier
+ */
     public List<MessagingAudit> auditEvents(String organizationId) {
         return transactions.execute(status -> jdbc.query("SELECT " + AUDIT_COLUMNS
                 + "FROM public.service_profile_audit "

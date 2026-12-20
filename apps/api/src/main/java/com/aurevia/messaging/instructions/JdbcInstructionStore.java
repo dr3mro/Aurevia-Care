@@ -29,8 +29,8 @@ import com.aurevia.messaging.instructions.InstructionContract.Template;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * PostgreSQL-backed persistence port for MSG-04 typed patient instructions
- * (ARC-01, ARC-02, OPS-02).
+ * PostgreSQL-backed persistence port for typed patient instructions
+ * (tenant-guarded transactions, row-level tenant isolation, and audited access controls).
  *
  * <p>Migration V64 owns the three tenant tables for templates, revisions and
  * facts. Every operation runs in the tenant-guarded transaction, which binds
@@ -76,6 +76,10 @@ public class JdbcInstructionStore implements InstructionStore {
     }
 
     @Override
+/**
+ * @return active role keys for the authenticated subject in the active tenant
+ * @param subject authenticated subject identifier
+ */
     public List<String> activeRoles(String subject) {
         // The fold is tenant-scoped by forced RLS; deriving the organization here
         // only enforces the fail-closed guard shared by every operation.
@@ -86,6 +90,10 @@ public class JdbcInstructionStore implements InstructionStore {
     }
 
     @Override
+/**
+ * @return verified linked patient chart identifiers for the subject in the active tenant
+ * @param subject authenticated patient account subject
+ */
     public Set<String> verifiedPatientCharts(String subject) {
         organization();
         return transactions.execute(status -> Set.copyOf(jdbc.queryForList("""
@@ -95,6 +103,11 @@ public class JdbcInstructionStore implements InstructionStore {
     }
 
     @Override
+/**
+ * @return {@code true} when the subject is assigned to the care unit in the active tenant
+ * @param subject authenticated subject identifier
+ * @param unitId care-unit identifier
+ */
     public boolean staffAssignedToUnit(String subject, String unitId) {
         String organization = organization();
         return transactions.execute(status -> Boolean.TRUE.equals(jdbc.queryForObject("""
@@ -106,6 +119,12 @@ public class JdbcInstructionStore implements InstructionStore {
     }
 
     @Override
+/**
+ * @return {@code true} when an active verified connection exists for the patient and unit in the active tenant
+ * @param connectionId patient-unit connection identifier
+ * @param patientId patient chart identifier
+ * @param unitId care-unit identifier
+ */
     public boolean connectionActive(String connectionId, String patientId, String unitId) {
         organization();
         // The port carries a connection identifier, but the authoritative V60
@@ -122,6 +141,11 @@ public class JdbcInstructionStore implements InstructionStore {
     }
 
     @Override
+/**
+ * @return the approved template when it belongs to the unit in the active tenant
+ * @param unitId care-unit identifier
+ * @param templateId template identifier
+ */
     public Optional<Template> approvedTemplate(String unitId, String templateId) {
         String organization = organization();
         return transactions.execute(status -> jdbc.query(
@@ -133,6 +157,10 @@ public class JdbcInstructionStore implements InstructionStore {
     }
 
     @Override
+/**
+ * Store or update an approved template version in the active tenant.
+ * @param template approved template to store
+ */
     public void saveTemplate(Template template) {
         String organization = organization();
         transactions.executeWithoutResult(status -> jdbc.update("""
@@ -159,6 +187,10 @@ public class JdbcInstructionStore implements InstructionStore {
     }
 
     @Override
+/**
+ * @return the latest revision of the thread, or empty when unknown in the active tenant
+ * @param threadId instruction thread identifier
+ */
     public Optional<Revision> current(String threadId) {
         String organization = organization();
         return transactions.execute(status -> jdbc.query(
@@ -171,6 +203,10 @@ public class JdbcInstructionStore implements InstructionStore {
     }
 
     @Override
+/**
+ * @return all revisions of the thread in ascending order
+ * @param threadId instruction thread identifier
+ */
     public List<Revision> history(String threadId) {
         String organization = organization();
         return transactions.execute(status -> jdbc.query(
@@ -182,6 +218,10 @@ public class JdbcInstructionStore implements InstructionStore {
     }
 
     @Override
+/**
+ * @return current revisions for the patient in the active tenant
+ * @param patientId patient chart identifier
+ */
     public List<Revision> forPatient(String patientId) {
         String organization = organization();
         // One current revision per thread: the highest database-owned revision
@@ -196,6 +236,10 @@ public class JdbcInstructionStore implements InstructionStore {
     }
 
     @Override
+/**
+ * Store a new instruction revision; existing keys are left unchanged.
+ * @param revision revision to store
+ */
     public void save(Revision revision) {
         String organization = organization();
         transactions.executeWithoutResult(status -> jdbc.update("""
@@ -232,16 +276,32 @@ public class JdbcInstructionStore implements InstructionStore {
     }
 
     @Override
+/**
+ * Mark a prior revision as superseded by a linked later revision.
+ * @param threadId instruction thread identifier
+ * @param priorRevision revision being superseded
+ * @param newRevision replacement revision number
+ */
     public void supersede(String threadId, int priorRevision, int newRevision) {
         advanceState(threadId, priorRevision, State.SUPERSEDED, newRevision, null);
     }
 
     @Override
+/**
+ * Mark the current revision as withdrawn.
+ * @param threadId instruction thread identifier
+ * @param revision revision being withdrawn
+ * @param reason withdrawal reason
+ */
     public void withdraw(String threadId, int revision, String reason) {
         advanceState(threadId, revision, State.WITHDRAWN, null, reason);
     }
 
     @Override
+/**
+ * Append an immutable instruction fact in the active tenant.
+ * @param fact fact to append
+ */
     public void append(Fact fact) {
         String organization = organization();
         transactions.executeWithoutResult(status -> jdbc.update("""
@@ -256,6 +316,10 @@ public class JdbcInstructionStore implements InstructionStore {
     }
 
     @Override
+/**
+ * @return immutable facts for the thread in occurrence order
+ * @param threadId instruction thread identifier
+ */
     public List<Fact> facts(String threadId) {
         String organization = organization();
         return transactions.execute(status -> jdbc.query(

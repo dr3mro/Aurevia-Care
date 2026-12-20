@@ -12,9 +12,9 @@ import com.aurevia.messaging.evidence.GateEvidenceContract.GateEvidenceReport;
 import com.aurevia.messaging.evidence.GateEvidenceContract.Verdict;
 
 /**
- * Produces the composite, append-only G3 gate-evidence report from synthetic fixtures.
+ * Produces the composite, append-only gate-evidence report from synthetic fixtures.
  *
- * <p>This service is the public entry point for the G3 evidence slice: it
+ * <p>This service is the public entry point for the evidence slice: it
  * evaluates all five categories, appends each immutable record to a
  * tamper-evident ledger, and returns a report whose verdict is PASS only when
  * every category in that call passes. The ledger is rebuilt for every call, so
