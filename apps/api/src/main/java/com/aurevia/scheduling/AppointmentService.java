@@ -405,8 +405,16 @@ public class AppointmentService {
             String roomId = roomCode == null ? null
                     : resolve(scheduling.resource(facility.id(), "room", roomCode), "room").id();
             Instant endsAt = startsAt.plus(Duration.ofMinutes(visitType.durationMinutes()));
+            BookingRules rules = BookingRules.from(scheduling::setting);
+            Instant now = clock.instant();
+            if (startsAt.isBefore(now.plus(Duration.ofMinutes(rules.minNoticeMinutes())))) {
+                throw new ApiException(422, "MIN_NOTICE_NOT_MET", "the slot is inside the minimum notice");
+            }
+            if (startsAt.isAfter(now.plus(Duration.ofDays(rules.maxAdvanceDays())))) {
+                throw new ApiException(422, "MAX_ADVANCE_EXCEEDED", "the slot is too far in the future");
+            }
             checkAvailability(facility, clinician.id(), roomId, startsAt, endsAt, overrideReason);
-            lockAndRelease(clock.instant(), clinician.id(), roomId, startsAt, endsAt);
+            lockAndRelease(now, clinician.id(), roomId, startsAt, endsAt);
             try {
                 int updated = appointments.updateSlot(id, expectedVersion, clinician.id(), roomId,
                         startsAt, endsAt, overrideReason);
