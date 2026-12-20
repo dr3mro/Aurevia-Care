@@ -21,7 +21,12 @@ export type InstructionState = 'draft' | 'sent' | 'superseded' | 'withdrawn';
 /** Care relationship an instruction may be tied to. */
 export type ContextType = 'appointment' | 'order' | 'referral' | 'prescription' | 'encounter';
 
-/** One immutable revision projected to the verified patient. */
+/**
+ * One immutable revision projected to the verified patient.
+ *
+ * The combination of `threadId` and `revision` identifies the displayed
+ * revision; `state`/`supersededBy` control whether it is current or withdrawable.
+ */
 export interface PatientInstruction {
   /** Stable thread identifier shared by all revisions. */
   readonly threadId: string;

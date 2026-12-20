@@ -6,6 +6,9 @@
  * (`clearToken` -> `clearClinicalCache`) therefore removes them without adding
  * any persistent storage. A namespaced, prefixed key keeps them distinct from
  * released-report and prescription entries in that shared cache.
+ *
+ * This module intentionally exposes no disk/file persistence API; keeping the
+ * projection memory-only reduces stale clinical-data exposure after sign-out.
  */
 import { cacheClinical, clearClinicalCache, readClinical } from '../../api/clinicalCache';
 import type { ClinicalNamespace } from '../../api/clinicalCache';
@@ -37,7 +40,11 @@ export function visibleHandouts(): readonly ReleasedHandout[] {
 
 /**
  * Sign-out hook: discard every held clinical projection so no handout data
- * outlives the session. The shared cache has no per-key removal API.
+ * outlives the session.
+ *
+ * The shared cache has no per-key removal API, so this clears the clinical
+ * namespace used for handouts. This is intentional to avoid leaving a stale
+ * handout projection behind after credential removal.
  */
 export function clearSessionHandouts(): void {
   clearClinicalCache();
