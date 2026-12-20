@@ -1,3 +1,8 @@
+/**
+ * Locale-aware formatting and message-resolution helpers for the staff web.
+ * Keeps clinical display deterministic (Latin digits, explicit time zones, script
+ * isolation metadata) and provides safe English fallback for missing translations.
+ */
 import { messages } from './messages';
 import type { Locale, MessageKey } from './messages';
 

@@ -4,12 +4,19 @@ import { useBreakpoint } from '../theme/useBreakpoint';
 
 /** Props for an accessible action button. */
 export interface ButtonProps {
+  /** Visible button label/content. */
   children: ReactNode;
+  /** Click handler; omitted for submit buttons that rely on form submit. */
   onClick?: () => void;
+  /** Visual/semantic variant; primary is used for the main action. */
   variant?: 'primary' | 'secondary';
+  /** Disables native interaction and shows disabled affordance. */
   disabled?: boolean;
+  /** Native button type. */
   type?: 'button' | 'submit';
+  /** Toggle state for pressed/unpressed buttons (exposed as `aria-pressed`). */
   pressed?: boolean;
+  /** Optional ref for focus management by parent components. */
   buttonRef?: Ref<HTMLButtonElement>;
 }
 
