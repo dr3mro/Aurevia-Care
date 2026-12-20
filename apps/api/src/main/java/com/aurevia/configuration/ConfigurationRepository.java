@@ -17,16 +17,17 @@ import com.aurevia.tenant.TenantContext;
 /**
  * The single SQL boundary for tenant configuration commands.
  *
- * <p>Every statement runs inside the tenant-guarded transaction. V5 applies the
- * forced RLS policy to both tables, makes version and actor identity database-owned,
- * and folds the effective version from approvals and effective dates.</p>
+ * <p>Every statement runs inside a tenant-guarded transaction. The database schema applies
+ * forced row-level security to both configuration tables, makes the version and actor identity
+ * database-owned, and folds the effective version from approvals and effective dates. This keeps
+ * tenant isolation and approval facts enforceable even when multiple requests race.</p>
  */
 @Repository
 public class ConfigurationRepository {
 
-    /** Business purpose stamped on configuration administration audit events (OPS-02). */
+    /** Business purpose stamped on configuration administration audit events. */
     public static final String PURPOSE = "CONFIG_ADMIN";
-    /** Audit resource scope for configuration events (OPS-02). */
+    /** Audit resource scope used for configuration audit events. */
     public static final String SCOPE = "CONFIG";
 
     private static final RowMapper<ConfigEntry> ENTRY_MAPPER = ConfigurationRepository::mapEntry;
@@ -45,8 +46,11 @@ public class ConfigurationRepository {
     /**
      * Check active membership using the authoritative database fold.
      *
-     * @param subject authenticated subject
-     * @return {@code true} when the latest effective membership is active
+     * <p>The tenant scope comes from the transaction-bound database context, so this method does
+     * not accept an organization argument and must run inside the guarded transaction.</p>
+     *
+     * @param subject authenticated subject to evaluate
+     * @return {@code true} when the latest effective membership is active in the bound tenant
      */
     public boolean hasActiveMembership(String subject) {
         Boolean active = jdbc.queryForObject(
@@ -57,8 +61,11 @@ public class ConfigurationRepository {
     /**
      * List role keys currently in force for the subject.
      *
-     * @param subject authenticated subject
-     * @return distinct active role keys
+     * <p>Like {@link com.aurevia.configuration.ConfigurationRepository#hasActiveMembership(java.lang.String)}, this reads through the transaction-bound
+     * tenant context rather than a caller-supplied organization identifier.</p>
+     *
+     * @param subject authenticated subject to evaluate
+     * @return distinct active role keys in the bound tenant
      */
     public List<String> activeRoles(String subject) {
         return jdbc.queryForList(
@@ -197,12 +204,15 @@ public class ConfigurationRepository {
     }
 
     /**
-     * Append one OPS-02 audit event inside the caller's transaction.
+     * Append one configuration audit event inside the caller's transaction.
      *
-     * @param context    active tenant context
-     * @param action     configuration action key
+     * <p>The audit row is written in the same transaction as the command so a denied, conflicting
+     * or successful decision and its audit fact commit or roll back together.</p>
+     *
+     * @param context    active tenant context providing organization and correlation identity
+     * @param action     configuration action key being recorded
      * @param resourceId configuration key addressed by the command
-     * @param outcome    success, denied, not-found or conflict outcome
+     * @param outcome    outcome label such as success, denied, not-found or conflict
      */
     public void appendAudit(TenantContext context, String action, String resourceId, String outcome) {
         jdbc.update("""

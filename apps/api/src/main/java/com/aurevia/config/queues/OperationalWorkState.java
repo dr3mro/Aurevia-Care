@@ -1,7 +1,7 @@
 package com.aurevia.config.queues;
 
 /**
- * Lifecycle of one ADM-02 operational work item.
+ * Lifecycle of one operational work item derived from a queue projection.
  *
  * <p>An item is opened from a derived queue fact, may be handed to a named owner,
  * and is closed with a reason. Resolution is terminal: a resolved item is kept
