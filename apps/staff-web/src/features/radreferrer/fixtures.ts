@@ -1,3 +1,7 @@
+/**
+ * Synthetic fixtures for the referrer imaging-report view. They include
+ * colliding tenant/order ids to prove addendum scoping is tenant- and order-safe.
+ */
 import { defined } from '../../components/invariant';
 import { syntheticOrganizations } from '../../fixtures/synthetic';
 import type { AddendumAcknowledgment, SignedReport } from './domain';

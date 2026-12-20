@@ -1,3 +1,7 @@
+/**
+ * Tenant-scoped pharmacy inbox screen. It lists routed prescriptions one cursor
+ * page at a time and clears accumulated rows when the active tenant changes.
+ */
 import { useMemo, useState } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';
 import { listPrescriptions } from './api';

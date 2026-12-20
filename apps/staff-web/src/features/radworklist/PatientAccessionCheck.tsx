@@ -1,3 +1,7 @@
+/**
+ * Accessible verdict for the patient/accession label check before study linking.
+ * It states matches or mismatches in words so the guard is not color-only.
+ */
 import type { Locale } from '../../i18n/messages';
 import { useTheme } from '../../theme/ThemeProvider';
 import type { LabelCheckResult } from './domain';
