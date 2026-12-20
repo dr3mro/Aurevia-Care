@@ -1,7 +1,7 @@
 package com.aurevia.patient;
 
 /**
- * Effective projection of one patient record in the active organization (IAM-03).
+ * Effective projection of one patient record in the active organization.
  *
  * @param id                opaque patient identifier
  * @param version           current append-only version

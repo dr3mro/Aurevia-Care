@@ -3,7 +3,7 @@ package com.aurevia.staff;
 import java.util.List;
 
 /**
- * The one-time response to issuing a staff invitation (IAM-02).
+ * The one-time response to issuing a staff invitation.
  *
  * <p>Carries the raw token, which is never stored and cannot be recovered later.
  * Only the database holds its hash. The caller must hand the token to the invitee

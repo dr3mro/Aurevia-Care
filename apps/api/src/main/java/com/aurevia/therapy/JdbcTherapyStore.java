@@ -35,7 +35,7 @@ import com.aurevia.therapy.TherapyContract.TherapyAggregate;
 import com.aurevia.therapy.TherapyContract.TherapyAuditEvent;
 
 /**
- * PostgreSQL-backed persistence boundary for the PT-01 therapy workflow (ARC-02).
+ * PostgreSQL-backed persistence boundary for the therapy workflow.
  *
  * <p>V77 owns the therapy tables and V85 adds evaluation-problem storage plus the
  * atomic scale-version counter. Every statement runs in the tenant-guarded

@@ -5,7 +5,7 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * Bounded action policy for same-tenant duplicate review and consolidation (IAM-04).
+ * Bounded action policy for same-tenant duplicate review and consolidation.
  *
  * <p>Identity administration is a privacy/tenant-admin capability. Reception staff
  * register and search patients but never review or merge them. The policy is kept

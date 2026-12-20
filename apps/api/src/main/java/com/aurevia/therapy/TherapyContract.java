@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Domain contract for the PT-01 physical-therapy workflow.
+ * Domain contract for the physical-therapy workflow.
  *
  * <p>Every clinically significant fact is an immutable value: an accepted
  * referral becomes an episode, evaluation and outcome readings are bound to the
@@ -375,7 +375,7 @@ public record TherapyAggregate(Episode episode, Evaluation evaluation,
     }
 
     /**
-     * Append-only audit fact for one PT-01 command.
+     * Append-only audit fact for one therapy command.
      *
      */
     public record TherapyAuditEvent(String organizationId, String actorSubject, String action,

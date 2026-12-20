@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 import com.aurevia.api.ApiException;
 
 /**
- * Pure, total validation and arithmetic for every FIN-01 command field.
+ * Pure, total validation and arithmetic for every finance command field.
  *
  * <p>Every method either returns a normalized value or raises a {@code 422}
  * with a stable code before any SQL runs. Money is represented only as integer

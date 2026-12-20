@@ -1,7 +1,7 @@
 package com.aurevia.patient.identity;
 
 /**
- * Stored state of a single-use, expiring invitation (IAM-05).
+ * Stored state of a single-use, expiring invitation.
  *
  * <p>Only the token hash is persisted; the raw token is returned to the caller
  * once at issue time. The database owns expiry and single-use consumption.</p>

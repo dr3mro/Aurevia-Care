@@ -3,7 +3,7 @@ package com.aurevia.staff;
 import java.util.List;
 
 /**
- * Read projection of one staff invitation in the active organization (IAM-02).
+ * Read projection of one staff invitation in the active organization.
  *
  * <p>The raw token is never part of this projection: only the database stores its
  * hash, and the one-time raw value is returned solely by {@code StaffInvitationIssue}

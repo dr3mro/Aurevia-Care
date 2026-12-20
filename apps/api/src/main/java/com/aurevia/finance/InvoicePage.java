@@ -3,7 +3,7 @@ package com.aurevia.finance;
 import java.util.List;
 
 /**
- * One cursor-paginated page of finance invoices in the active organization (ARC-03).
+ * One cursor-paginated page of finance invoices in the active organization.
  *
  * <p>The {@code nextCursor} is the opaque {@code <createdAt>:<id>} of the last
  * returned row, or {@code null} when this is the final page. List rows carry no

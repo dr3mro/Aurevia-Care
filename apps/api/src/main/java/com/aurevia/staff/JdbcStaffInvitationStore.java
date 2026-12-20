@@ -14,7 +14,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
- * PostgreSQL-backed persistence boundary for staff invitations (IAM-02, ARC-02).
+ * PostgreSQL-backed persistence boundary for staff invitations.
  *
  * <p>V70 owns the table and its forced row-level security. The active tenant and
  * actor are bound transaction-locally before any statement runs, so reads and

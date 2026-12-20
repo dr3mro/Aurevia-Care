@@ -1,7 +1,7 @@
 package com.aurevia.patient.consolidation;
 
 /**
- * A review ticket pairing a surviving patient with a suspected duplicate (IAM-04).
+ * A review ticket pairing a surviving patient with a suspected duplicate.
  *
  * <p>The ticket is opened by one authorized reviewer; consolidation must be
  * approved by a different reviewer. Status is folded from the append-only

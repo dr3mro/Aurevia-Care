@@ -5,7 +5,7 @@ import java.util.List;
 import com.aurevia.patient.Patient;
 
 /**
- * Everything an authorized reviewer sees before approving a consolidation (IAM-04).
+ * Everything an authorized reviewer sees before approving a consolidation.
  *
  * <p>The two identities, their conflicting demographics, blocking dependencies and
  * a textual dry run are computed on read. Nothing here changes patient data.</p>
@@ -46,7 +46,7 @@ public record ReviewDetail(DuplicateReview review, Patient survivor, Patient dup
     }
 
     /**
-     * One conflicting demographic field shown side by side (IAM-04).
+     * One conflicting demographic field shown side by side.
      *
      * @param field          stable field name
      * @param survivorValue  value on the surviving identity
@@ -56,7 +56,7 @@ public record ReviewDetail(DuplicateReview review, Patient survivor, Patient dup
     }
 
     /**
-     * A same-tenant dependency that must be resolved before consolidation (IAM-04).
+     * A same-tenant dependency that must be resolved before consolidation.
      *
      * @param id        opaque dependency identifier
      * @param kind      {@code ORDER}, {@code PATIENT_LINK} or {@code GRANT}

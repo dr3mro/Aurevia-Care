@@ -1,7 +1,7 @@
 package com.aurevia.patient.identity;
 
 /**
- * A site-verified patient account (IAM-05).
+ * A site-verified patient account.
  *
  * <p>The account is the login identity, distinct from any patient chart. One
  * account may hold several independently verified chart links. The subject is

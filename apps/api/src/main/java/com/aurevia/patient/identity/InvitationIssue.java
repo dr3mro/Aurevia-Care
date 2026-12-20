@@ -1,7 +1,7 @@
 package com.aurevia.patient.identity;
 
 /**
- * The one-time response to issuing or re-verifying an invitation (IAM-05).
+ * The one-time response to issuing or re-verifying an invitation.
  *
  * <p>Carries the raw token, which is never stored and cannot be recovered
  * later. The expiration instant lets the patient app show the time window.</p>

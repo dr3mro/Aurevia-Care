@@ -1,7 +1,7 @@
 package com.aurevia.patient.identity;
 
 /**
- * One append-only account-to-chart link event (IAM-05).
+ * One append-only account-to-chart link event.
  *
  * <p>The current link for a chart is the event with the highest database-owned
  * sequence. An {@code unlinked} event therefore ends future account access

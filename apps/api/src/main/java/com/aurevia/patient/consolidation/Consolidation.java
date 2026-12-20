@@ -1,7 +1,7 @@
 package com.aurevia.patient.consolidation;
 
 /**
- * An immutable consolidation event and its optional correction (IAM-04).
+ * An immutable consolidation event and its optional correction.
  *
  * <p>Version 1 records the approval by the second reviewer. A later version with
  * status {@code CORRECTED} is appended by the audited support workflow; the prior
