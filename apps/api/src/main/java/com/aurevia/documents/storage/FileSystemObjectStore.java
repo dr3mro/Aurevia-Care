@@ -42,6 +42,13 @@ public final class FileSystemObjectStore implements ObjectStorePort {
         this.root = root;
     }
 
+    /**
+     * Writes bytes into quarantine storage and records their derived checksum.
+     *
+     * @param key tenant-scoped object key
+     * @param content payload bytes to store
+     * @return quarantined object metadata
+     */
     @Override
     public StoredObject putInQuarantine(ObjectKey key, byte[] content) {
         Path directory = directoryFor(key);
@@ -56,6 +63,14 @@ public final class FileSystemObjectStore implements ObjectStorePort {
         return new StoredObject(key, checksum, content.length, ObjectState.QUARANTINED);
     }
 
+    /**
+     * Promotes a quarantined object after the scanned checksum matches.
+     *
+     * @param key tenant-scoped object key
+     * @param scannedChecksum checksum verified by the scan
+     * @return promoted object metadata
+     * @throws IllegalStateException when the object is unknown, not quarantined, or checksum-mismatched
+     */
     @Override
     public StoredObject promote(ObjectKey key, String scannedChecksum) {
         StoredEntry entry = entries.get(key);
@@ -72,6 +87,13 @@ public final class FileSystemObjectStore implements ObjectStorePort {
         return new StoredObject(key, entry.checksum(), entry.sizeBytes(), ObjectState.PROMOTED);
     }
 
+    /**
+     * Reads a promoted object only when its metadata and bytes match the expected checksum.
+     *
+     * @param key tenant-scoped object key
+     * @param expectedChecksum checksum the caller expects
+     * @return verified bytes, or empty when the object is absent or not verifiably promoted
+     */
     @Override
     public Optional<byte[]> getVerified(ObjectKey key, String expectedChecksum) {
         StoredEntry entry = entries.get(key);
@@ -86,11 +108,23 @@ public final class FileSystemObjectStore implements ObjectStorePort {
         return Optional.of(content);
     }
 
+    /**
+     * Deletes an object in any state.
+     *
+     * @param key tenant-scoped object key
+     * @return {@code true} when an object was removed
+     */
     @Override
     public boolean delete(ObjectKey key) {
         return remove(key, false);
     }
 
+    /**
+     * Expires a promoted object so it is no longer readable.
+     *
+     * @param key tenant-scoped object key
+     * @return {@code true} when a promoted object was expired
+     */
     @Override
     public boolean expire(ObjectKey key) {
         return remove(key, true);

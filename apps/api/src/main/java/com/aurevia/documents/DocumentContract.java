@@ -450,13 +450,16 @@ public final class DocumentContract {
 
     /**
      * Server-seeded authorization that binds an upload context to one verified
-     * owner (MSG-01, ARC-06).
+     * owner.
+     *
+     * <p>The owning organization and patient identifier are bound by the server, so
+     * an upload cannot be completed for a different tenant or patient than the one
+     * that was authorized.</p>
      *
      * @param organizationId owning organization
      * @param contextId      tenant-local context identifier
      * @param patientId      verified patient owner
      * @param active         whether the context still permits new uploads
-     * @return the immutable grant
      */
     public record DocumentAuthorization(String organizationId, String contextId,
                                         String patientId, boolean active) {
