@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Typed vocabulary for MSG-04 patient instructions.
+ * Typed vocabulary for patient instructions.
  *
  * <p>The wire forms are stable lowercase keys so a later catalog change cannot
  * rewrite stored revisions. Clinical content is copy-on-write: a replacement
@@ -241,7 +241,6 @@ public final class InstructionContract {
     /**
      * An immutable instruction revision.
      *
- * @return this record
  */
 public record Revision(String threadId, int revision, String templateId, Kind kind, String title,
                            String text, String language, String authorSubject, String authorRole,
@@ -262,7 +261,6 @@ public record Revision(String threadId, int revision, String templateId, Kind ki
     /**
      * A patient-visible fact about a revision.
      *
- * @return this record
  */
 public record Fact(String threadId, int revision, FactType type, String recipient,
                        Instant occurredAt, String note) {
@@ -271,7 +269,6 @@ public record Fact(String threadId, int revision, FactType type, String recipien
     /**
      * Read model for one thread.
      *
- * @return this record
  */
 public record View(Revision current, List<Revision> history, List<Fact> facts) {
         /**
@@ -288,7 +285,6 @@ public record View(Revision current, List<Revision> history, List<Fact> facts) {
     /**
      * Approve a unit-owned template version.
      *
- * @return this record
  */
 public record DefineTemplateRequest(String unitId, String templateId, Kind kind, String title,
                                         String body, String language, boolean clinical,
@@ -298,7 +294,6 @@ public record DefineTemplateRequest(String unitId, String templateId, Kind kind,
     /**
      * Send an instruction from an approved template or bounded free text.
      *
- * @return this record
  */
 public record SendRequest(String patientId, String connectionId, String unitId, String templateId,
                               Kind kind, String title, String text, String language,
@@ -317,7 +312,6 @@ public record SendRequest(String patientId, String connectionId, String unitId, 
     /**
      * Publish a linked replacement revision.
      *
- * @return this record
  */
 public record ReplaceRequest(String title, String text, String language, String actionDueAt,
                                  List<String> attachmentIds, String reason) {
@@ -335,7 +329,6 @@ public record ReplaceRequest(String title, String text, String language, String 
      * Withdraw the current revision.
      *
      * @param reason non-sensitive withdrawal reason
- * @return this record
  */
 public record WithdrawRequest(String reason) {
     }

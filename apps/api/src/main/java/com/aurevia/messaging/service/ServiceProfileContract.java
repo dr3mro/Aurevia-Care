@@ -10,7 +10,7 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * Domain contract for the MSG-06 service-profile slice.
+ * Domain contract for the service-profile slice.
  *
  * <p>Every record here is a passive, immutable value. Governance decisions
  * (tenant derivation, membership and role checks, approval, audit) live in
@@ -24,7 +24,7 @@ public final class ServiceProfileContract {
     private ServiceProfileContract() {
     }
 
-    /** Governance state of a published service profile (ADM-01). */
+    /** Governance state of a published service profile. */
     public enum ProfileStatus {
         /** Saved but not yet approved; never served to patients or supervisors. */
         DRAFT("draft"),
@@ -119,7 +119,6 @@ public final class ServiceProfileContract {
     /**
      * One approved piece of guidance copy in a supported language.
      *
-     * @return the immutable value
      */
     public record LocalizedText(String language, String value) {
     }
@@ -129,7 +128,6 @@ public final class ServiceProfileContract {
      * time means the window wraps into the next local day; equal times are
      * rejected by validation so "24/7" can never be implied accidentally.
      *
-     * @return the immutable window
      */
     public record ServiceWindow(DayOfWeek day, LocalTime start, LocalTime end) {
 
@@ -146,7 +144,6 @@ public final class ServiceProfileContract {
     /**
      * Service hours in the unit's IANA time zone.
      *
-     * @return the immutable hours value
      */
     public record ServiceHours(ZoneId zone, List<ServiceWindow> windows) {
 
@@ -162,20 +159,18 @@ public final class ServiceProfileContract {
     /**
      * Availability projection computed from service hours at one instant.
      *
-     * @return the immutable projection; {@code nextHandlingAt} is {@code null}
      *         when the unit is open or publishes no windows
      */
     public record ServiceAvailability(boolean open, Instant nextHandlingAt, String timeZone) {
     }
 
     /**
-     * A versioned, named-approved MSG-06 service profile for one care unit.
+     * A versioned, named-approved service profile for one care unit.
      *
      * <p>Published and approved versions are immutable; a corrected profile is a
      * new version. Only an approved profile whose effective date has been reached
      * is ever served.</p>
      *
-     * @return the immutable profile
      */
     public record ServiceProfile(String id, String organizationId, String unitId, int version,
                                  ProfileStatus status, ServiceHours hours, int responseTargetMinutes,
@@ -206,7 +201,7 @@ public final class ServiceProfileContract {
 
         /**
          * Whether this profile enables the unit for patient messaging at one instant
-         * (MSG-06). An approved, effective profile alone is not enough: the unit is
+         * . An approved, effective profile alone is not enough: the unit is
          * only enabled while it still names a queue owner and at least one named
          * backup. This is a domain-level invariant that defends against a persisted
          * profile whose staffing has been lost or only partially migrated; it does
@@ -246,7 +241,6 @@ public final class ServiceProfileContract {
      * A non-sensitive work fact used to derive supervisor counters. It carries
      * no patient identifier, topic text or clinical payload.
      *
-     * @return the immutable fact
      */
     public record WorkItemFact(String organizationId, String id, String unitId, WorkState state,
                                String assignee, Instant createdAt, Instant lastStaffResponseAt,
@@ -256,7 +250,6 @@ public final class ServiceProfileContract {
     /**
      * Derived supervisor counters for one unit at one instant.
      *
-     * @return the immutable snapshot
      */
     public record SupervisorSnapshot(String organizationId, String unitId, int backlog, int unassigned,
                                      int failedNotifications, int overdueResponses, Instant generatedAt) {
@@ -266,7 +259,6 @@ public final class ServiceProfileContract {
      * Publish command. Tenant, subject and timestamps are derived by the server;
      * only explicit policy values are accepted from the caller.
      *
-     * @return the immutable command
      */
     public record PublishProfileRequest(String unitId, String timeZone, List<String> windows,
                                         Long responseTargetMinutes,
