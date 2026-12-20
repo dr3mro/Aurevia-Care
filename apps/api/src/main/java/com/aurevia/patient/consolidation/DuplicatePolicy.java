@@ -5,13 +5,13 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * Bounded action policy for same-tenant duplicate review and consolidation (IAM-04).
+ * Bounded action policy for same-tenant duplicate review and consolidation.
  *
  * <p>Identity administration is a privacy/tenant-admin capability. Reception staff
  * register and search patients but never review or merge them. The policy is kept
- * local to this slice because the shared {@code ActionPolicy} cannot be extended
- * from the S-G0-06 scope; centralizing these actions is a follow-on outside this
- * story. Every action still requires active membership, re-derived per request.</p>
+ * local to this slice because the shared action policy is not extended by this
+ * package; centralizing these actions is a follow-on. Every action still requires
+ * active membership, re-derived per request.</p>
  */
 @Component
 public class DuplicatePolicy {

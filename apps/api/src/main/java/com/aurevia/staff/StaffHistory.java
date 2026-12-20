@@ -9,7 +9,6 @@ import java.util.List;
  * membership event, and role grants carry the grantor and effective-date window
  * they were created with.</p>
  *
- * @return this record
  */
 public record StaffHistory(String subject, List<MembershipEvent> memberships, List<RoleGrant> roleGrants) {
 
@@ -63,7 +62,6 @@ public record StaffHistory(String subject, List<MembershipEvent> memberships, Li
      * @param grantedBy  user identifier of the grantor in the active organization
      * @param validFrom  instant from which the grant is effective
      * @param validTo    instant at which the grant stops being effective, or {@code null}
- * @return this record
  */
 public record RoleGrant(String id, String roleKey, String grantedBy, String validFrom, String validTo) {
     }

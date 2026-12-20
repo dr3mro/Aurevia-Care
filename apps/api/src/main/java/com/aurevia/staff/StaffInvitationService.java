@@ -20,14 +20,14 @@ import com.aurevia.authz.ActionPolicy;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * Staff invitation invariants: bounded issuance, concealment and single-use acceptance (IAM-02).
+ * Staff invitation invariants: bounded issuance, concealment and single-use acceptance.
  *
  * <p>Administration commands are authorized against the authoritative membership
  * fold on every call, so a deactivation denies the next request without waiting
  * for a session to expire. Acceptance is authorized by the one-time token inside
  * an active tenant context; the database consumes the token, creates the
  * membership and records the inviter as grantor in one atomic transaction. Every
- * outcome, including denials, is audited in that same transaction (OPS-02).</p>
+ * outcome, including denials, is audited in that same transaction.</p>
  */
 @Service
 public class StaffInvitationService {

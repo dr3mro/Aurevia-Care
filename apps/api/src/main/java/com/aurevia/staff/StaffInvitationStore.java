@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Persistence boundary for single-use staff invitations (IAM-02, ARC-02).
+ * Persistence boundary for single-use staff invitations.
  *
  * <p>Every method runs inside the tenant-guarded transaction. Forced row-level
  * security confines each statement to the active organization, so no raw token

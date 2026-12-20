@@ -21,7 +21,7 @@ import com.aurevia.finance.FinanceContract.VoidRequest;
 import com.aurevia.finance.FinanceContract.View;
 
 /**
- * Thin HTTP adapter for FIN-01 self-pay finance (ARC-03, ARC-04).
+ * Thin HTTP adapter for self-pay finance.
  *
  * <p>Every irreversible command requires an {@code If-Match} version, parsed at
  * this boundary. Authorization, replay deduplication, balance arithmetic and

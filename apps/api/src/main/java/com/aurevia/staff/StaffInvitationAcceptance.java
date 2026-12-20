@@ -1,7 +1,7 @@
 package com.aurevia.staff;
 
 /**
- * The durable outcome of accepting a staff invitation (IAM-02).
+ * The durable outcome of accepting a staff invitation.
  *
  * <p>The membership and role assignments are written atomically by the database
  * before this projection is returned. The inviting administrator is recorded as
@@ -9,7 +9,6 @@ package com.aurevia.staff;
  *
  * @param subject  subject whose membership was created
  * @param status   effective membership status
- * @return this record
  */
 public record StaffInvitationAcceptance(String subject, String status) {
 }
