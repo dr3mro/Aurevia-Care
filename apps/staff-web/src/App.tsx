@@ -6,7 +6,16 @@ import { ThemeProvider } from './theme/ThemeProvider';
 
 const patterns = routes.map((route) => route.pattern);
 
-/** Compose the application providers around the router and the staff shell. */
+/**
+ * Staff web root component that composes the global providers around the routed shell.
+ *
+ * Provider order is intentional: theme tokens and CSS variables are supplied first, then
+ * locale/direction/formatting context, then route matching, so every screen renders with
+ * the active theme and translation context. The router receives the static route patterns
+ * and mounts {@link AppShell} as the application shell and page outlet.
+ *
+ * @returns The provider-wrapped staff web application tree.
+ */
 export function App() {
   return (
     <ThemeProvider>
