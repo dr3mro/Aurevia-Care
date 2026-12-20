@@ -50,7 +50,8 @@ export interface ConversationInboxProps {
  * (PAT-02). Safe-area insets are owned by the app shell so this pane adds no
  * second, direction-sensitive padding layer.
  *
- * @param props conversations and open handler
+ * @param props conversations, unread counts and open handler
+ * @returns inbox screen element
  */
 export function ConversationInbox({
   conversations,

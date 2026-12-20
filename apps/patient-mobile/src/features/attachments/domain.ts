@@ -153,7 +153,12 @@ export function sha256Hex(bytes: Uint8Array): string {
     .join('');
 }
 
-/** Resolve a declared MIME type to a supported type, or null when unsupported. */
+/**
+ * Resolve a declared MIME type to a supported type, or null when unsupported.
+ *
+ * @param value MIME type declared by the sender
+ * @returns supported MIME type, or null when the type is not accepted
+ */
 export function supportedMime(value: string): MimeType | null {
   if (value === 'application/pdf') return 'application/pdf';
   if (value === 'image/jpeg') return 'image/jpeg';
@@ -161,14 +166,31 @@ export function supportedMime(value: string): MimeType | null {
   return null;
 }
 
-/** Check that the leading bytes agree with the resolved media type. */
+/**
+ * Check that the leading bytes agree with the resolved media type.
+ *
+ * WHY: MIME type alone is client-controlled; magic-byte mismatch is treated as
+ * invalid to reduce disguised-content risk before server-side scanning.
+ *
+ * @param bytes original payload bytes
+ * @param mime supported media type to compare against
+ * @returns true when the leading bytes match the expected signature
+ */
 export function hasMatchingMagic(bytes: Uint8Array, mime: MimeType): boolean {
   const signature = MAGIC[mime];
   if (bytes.length < signature.length) return false;
   return signature.every((byte, index) => bytes[index] === byte);
 }
 
-/** Collect every validation failure; an invalid file may have more than one. */
+/**
+ * Collect every validation failure; an invalid file may have more than one.
+ *
+ * WHY: local checks catch obvious tampering/format errors before upload/send,
+ * but they do not replace server-side scan or authorization decisions.
+ *
+ * @param attachment pending attachment metadata and bytes
+ * @returns every validation error found, in stable order
+ */
 export function validateAttachment(attachment: PendingAttachment): readonly ValidationError[] {
   const errors: ValidationError[] = [];
   const mime = supportedMime(attachment.declaredMimeType);
@@ -186,7 +208,16 @@ export function validateAttachment(attachment: PendingAttachment): readonly Vali
   return errors;
 }
 
-/** Report whether an attachment is bound to the given care unit. */
+/**
+ * Report whether an attachment is bound to the given care unit.
+ *
+ * WHY: attachments are tenant/unit scoped; a file bound to another unit must not
+ * be rendered or downloadable in the active unit's review surface.
+ *
+ * @param attachment pending attachment metadata
+ * @param unitId active care unit identifier
+ * @returns true when the attachment belongs to the active unit
+ */
 export function isBoundToUnit(attachment: PendingAttachment, unitId: string): boolean {
   return attachment.unitId === unitId;
 }
@@ -194,6 +225,14 @@ export function isBoundToUnit(attachment: PendingAttachment, unitId: string): bo
 /**
  * Decide whether a mediated download may be offered. The clean verdict,
  * authorized publication and unit binding are separate facts; all must hold.
+ *
+ * WHY: a quarantined or wrong-unit file must never be exposed, and a clean scan
+ * alone is not authorization; the server-issued publication fact stays separate.
+ *
+ * @param attachment pending attachment metadata
+ * @param activeUnitId care unit currently active in the app
+ * @param publicationAuthorized server-derived fact that publication is authorized
+ * @returns true only when download is safe to offer
  */
 export function canDownload(
   attachment: PendingAttachment,
@@ -208,7 +247,15 @@ export function canDownload(
   );
 }
 
-/** Decide whether an explicit send is allowed for the whole pending set. */
+/**
+ * Decide whether an explicit send is allowed for the whole pending set.
+ *
+ * WHY: send is explicit and all-or-nothing for visible pending files; any failed
+ * validation or non-clean scan blocks send so unsafe content is not published.
+ *
+ * @param pending attachments the user is about to send
+ * @returns true when every item is clean and locally valid
+ */
 export function canSend(pending: readonly PendingAttachment[]): boolean {
   return (
     pending.length > 0 &&

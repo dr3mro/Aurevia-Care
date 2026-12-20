@@ -1,4 +1,10 @@
-/** Type-only contracts for the synthetic UX-01 accessibility evidence slice. */
+/**
+ * Type-only contracts for the synthetic UX-01 accessibility evidence slice.
+ *
+ * These descriptors and report shapes carry no runtime behavior and no real
+ * patient or clinic identifiers. They let pure evaluation and presentation code
+ * share one stable, reviewable contract for accessibility evidence.
+ */
 
 /** Supported patient-app locales (UX-01). */
 export type UiLocale = 'en' | 'ar';
@@ -20,7 +26,12 @@ export type PatientAccessibilityRole =
   | 'search'
   | 'alert';
 
-/** Stable machine-readable failure codes produced by the evaluator. */
+/**
+ * Stable machine-readable failure codes produced by the evaluator.
+ *
+ * Codes are part of the evidence contract; tests and reports key off them, so
+ * adding or renaming a code is a behavior change (not done here).
+ */
 export type AccessibilityFailureCode =
   | 'MISSING_LABEL'
   | 'MISSING_ROLE'
@@ -29,7 +40,12 @@ export type AccessibilityFailureCode =
   | 'DIRECTION_MISMATCH'
   | 'DYNAMIC_TYPE_UNSUPPORTED';
 
-/** One typed UI element descriptor evaluated for UX-01 conformance. */
+/**
+ * One typed UI element descriptor evaluated for UX-01 conformance.
+ *
+ * Descriptors are synthetic test inputs. They describe presentation/accessibility
+ * facts only and must never carry patient data or real record identifiers.
+ */
 export interface UiElementDescriptor {
   /** Opaque flow-named identifier, never a patient identifier. */
   readonly id: string;

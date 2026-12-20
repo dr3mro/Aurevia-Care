@@ -43,6 +43,9 @@ const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
  * Bind once at module load. Some headless test doubles expose the hook only on
  * the package's default export; falling back to zero insets keeps the summary
  * renderable there while the app uses the real safe-area values.
+ *
+ * This is a test-compatibility fallback only; production resolves the real hook
+ * and must not persist or derive clinical state from insets.
  */
 const useInsets: () => Insets =
   typeof SafeAreaContext.useSafeAreaInsets === 'function'
@@ -65,6 +68,9 @@ export interface AccessibilityEvidenceSummaryProps {
  * Layout is presentation only: it follows the current window (not the device),
  * respects safe-area insets, caps and centres the measure on large windows, and
  * leaves font scaling, screen-reader labels and focus order untouched (PAT-02).
+ *
+ * @param props evaluated report and RTL direction flag
+ * @returns evidence summary element
  */
 export function AccessibilityEvidenceSummary({
   report,
