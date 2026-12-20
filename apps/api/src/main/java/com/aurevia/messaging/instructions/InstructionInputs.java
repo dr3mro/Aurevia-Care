@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 import com.aurevia.api.ApiException;
 
 /**
- * Bounded validation of MSG-04 inputs at the trust boundary.
+ * Bounded validation of instruction command inputs at the trust boundary.
  *
  * <p>Every method fails closed with a machine-readable 422. Nothing here
  * interprets clinical content; it only constrains shape, length and time so

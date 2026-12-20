@@ -6,7 +6,7 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * Domain contract for the FIN-01 self-pay finance slice.
+ * Domain contract for the self-pay finance slice.
  *
  * <p>The types here carry no persistence or transport concerns. All money is an
  * integer count of currency minor units, so precision is fixed and no floating

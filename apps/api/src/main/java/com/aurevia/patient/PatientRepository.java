@@ -23,9 +23,9 @@ import com.aurevia.tenant.TenantContext;
 @Repository
 public class PatientRepository {
 
-    /** Business purpose stamped on patient administration audit events (OPS-02). */
+    /** Business purpose stamped on patient administration audit events. */
     public static final String PURPOSE = "PATIENT_ADMIN";
-    /** Audit scope for patient events (OPS-02). */
+    /** Audit scope for patient events. */
     public static final String SCOPE = "PATIENT";
 
     private static final RowMapper<Patient> PATIENT_MAPPER = PatientRepository::mapPatient;
@@ -170,7 +170,7 @@ public class PatientRepository {
     }
 
     /**
-     * Append one OPS-02 audit event inside the caller's transaction.
+     * Append one audit event inside the caller's transaction.
      *
      * @param context    active tenant context
      * @param action     patient action key

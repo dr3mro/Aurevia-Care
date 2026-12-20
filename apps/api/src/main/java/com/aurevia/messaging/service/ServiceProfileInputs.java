@@ -18,7 +18,7 @@ import com.aurevia.messaging.service.ServiceProfileContract.LocalizedText;
 import com.aurevia.messaging.service.ServiceProfileContract.ServiceWindow;
 
 /**
- * Pure, total validation of every MSG-06 publish field (ADM-01, UX-01).
+ * Pure, total validation of every service-profile publish field.
  *
  * <p>Every method either returns a normalized value or raises a structured
  * {@code 422} before any domain or store call. A malformed zone, window,
@@ -26,7 +26,7 @@ import com.aurevia.messaging.service.ServiceProfileContract.ServiceWindow;
  */
 public final class ServiceProfileInputs {
 
-    /** Detects an embedded long digit run that could be an identifier (OPS-02). */
+    /** Detects an embedded long digit run that could be an identifier-shaped value. */
     private static final Pattern PHI_SHAPED = Pattern.compile("\\d{8,}");
 
     private ServiceProfileInputs() {
@@ -87,7 +87,7 @@ public final class ServiceProfileInputs {
      *
      * <p>At least one window is mandatory: a published profile with no windows
      * would report no next handling time and break the after-hours guidance
-     * required by MSG-06.</p>
+     * required before a patient message is sent.</p>
      *
      * @param values supplied window strings
      * @return an immutable list of validated windows
@@ -105,7 +105,7 @@ public final class ServiceProfileInputs {
     }
 
     /**
-     * Validate a positive, bounded minute value (ARC-04 business input).
+     * Validate a positive, bounded minute value.
      *
      * @param value supplied value, possibly absent
      * @param field field name used in the error code
@@ -173,7 +173,7 @@ public final class ServiceProfileInputs {
      * Validate bounded, approved static guidance copy in supported languages.
      *
      * <p>Guidance may never carry a patient identifier or other PHI-shaped token;
-     * only site-approved static text is accepted (MSG-06, OPS-02).</p>
+     * only site-approved static text is accepted and identifier-shaped values are rejected.</p>
      *
      * @param values supplied localized text entries
      * @return an immutable, trimmed copy
