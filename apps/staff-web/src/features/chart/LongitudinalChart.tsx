@@ -1,3 +1,8 @@
+/**
+ * Tenant-scoped longitudinal chart sections (coded entries and vitals).
+ * Keeps clinical columns/values reachable across breakpoints using wrapping and
+ * compact scroll/card layouts where needed.
+ */
 import { MixedScriptText } from '../../components/MixedScriptText';
 import { displayLocalName, formatInstant, formatMeasurement } from '../../i18n/format';
 import type { Locale } from '../../i18n/messages';

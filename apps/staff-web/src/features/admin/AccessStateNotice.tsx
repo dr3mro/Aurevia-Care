@@ -1,3 +1,8 @@
+/**
+ * Presents one tenant-scoped access-review result (permitted/denied/concealed)
+ * as a status or alert notice. Layout is presentation-only and keeps the same
+ * accessible label/value at every breakpoint and text direction.
+ */
 import { MixedScriptText } from '../../components/MixedScriptText';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useTheme } from '../../theme/ThemeProvider';

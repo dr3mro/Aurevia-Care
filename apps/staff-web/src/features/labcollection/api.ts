@@ -1,3 +1,7 @@
+/**
+ * Lab collection API client. Builds tenant-scoped request descriptors for order
+ * lookup and collection/rejection commands and normalizes transport failures.
+ */
 import { buildRequestDescriptor } from '../../api/client';
 import type { RequestDescriptor, RequestMeta } from '../../api/client';
 import { send } from '../../api/transport';

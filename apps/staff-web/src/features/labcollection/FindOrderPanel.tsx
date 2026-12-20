@@ -1,3 +1,7 @@
+/**
+ * Accession/order lookup and selection panel for the collection desk.
+ * Shows tenant-scoped candidates and reports the selected order to the parent.
+ */
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { Button } from '../../components/Button';
