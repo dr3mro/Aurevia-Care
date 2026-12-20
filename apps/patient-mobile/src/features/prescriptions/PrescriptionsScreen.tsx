@@ -33,6 +33,12 @@ export interface PrescriptionsScreenProps {
 /**
  * Render each released prescription with its plain status word (PAT-02).
  *
+ * The screen handles three states: a generic error (no clinical detail), an
+ * empty state when there are no released prescriptions, and the list of
+ * released items. Each row mirrors direction from the prescription language
+ * (UX-01) while screen copy uses the active locale; status meaning is carried by
+ * the word, with color only as reinforcement.
+ *
  * @param props prescriptions, optional load error and display locale
  * @returns the screen element
  */
