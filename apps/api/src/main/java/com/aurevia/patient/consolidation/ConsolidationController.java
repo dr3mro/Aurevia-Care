@@ -16,7 +16,7 @@ import com.aurevia.api.IfMatch;
 import com.aurevia.patient.consolidation.DuplicateRepository.DuplicatePair;
 
 /**
- * Thin HTTP adapter for same-tenant duplicate review and consolidation (IAM-04).
+ * Thin HTTP adapter for same-tenant duplicate review and consolidation.
  *
  * <p>Authorization, locking and history invariants live in
  * {@link com.aurevia.patient.consolidation.ConsolidationService}; this adapter only binds inputs and maps outcomes.</p>
@@ -121,7 +121,7 @@ public class ConsolidationController {
     }
 
     /**
-     * Consolidation approval carrying the IAM-04 identifier confirmation.
+     * Consolidation approval carrying the identifier confirmation.
      *
      * <p>The two issuer-scoped identifiers must be confirmed to belong to one
      * person before charts are merged; when they cannot be confirmed, the

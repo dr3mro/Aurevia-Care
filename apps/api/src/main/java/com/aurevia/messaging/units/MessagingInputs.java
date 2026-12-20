@@ -8,7 +8,7 @@ import com.aurevia.api.ApiException;
 import com.aurevia.messaging.units.MessagingContract.ConnectionContext;
 
 /**
- * Pure, total validation of every MSG-01 / ARC-07 command field.
+ * Pure, total validation of every care-unit and connection command field.
  *
  * <p>Every method either returns a normalized value or raises a {@code 422}
  * with a stable code before any domain or store call, so a malformed identifier

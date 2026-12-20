@@ -28,7 +28,7 @@ import com.aurevia.messaging.governance.MessagingAuditContract.RevocationEffect;
 import com.aurevia.messaging.governance.MessagingAuditContract.RetentionDecision;
 
 /**
- * Thin HTTP adapter for MSG-07 governance.
+ * Thin HTTP adapter for messaging governance.
  *
  * <p>All tenant derivation, authorization, retention and revocation decisions
  * live in {@link com.aurevia.messaging.governance.MessagingGovernanceService}.
@@ -44,7 +44,7 @@ public class MessagingGovernanceController {
     /**
      * Create the controller.
      *
-     * @param service MSG-07 governance domain service
+     * @param service messaging governance domain service
      */
     public MessagingGovernanceController(MessagingGovernanceService service) {
         this.service = service;

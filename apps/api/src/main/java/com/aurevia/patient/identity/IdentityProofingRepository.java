@@ -14,7 +14,7 @@ import org.springframework.stereotype.Repository;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * The single SQL boundary for patient identity proofing (IAM-05).
+ * The single SQL boundary for patient identity proofing.
  *
  * <p>V10 applies forced row-level security and append-only triggers to the
  * identity tables. Every statement runs inside the tenant-guarded transaction,
@@ -23,9 +23,9 @@ import com.aurevia.tenant.TenantContext;
 @Repository
 public class IdentityProofingRepository {
 
-    /** Business purpose stamped on identity audit events (OPS-02). */
+    /** Business purpose stamped on identity audit events. */
     public static final String PURPOSE = "PATIENT_IDENTITY";
-    /** Audit scope for identity events (OPS-02). */
+    /** Audit scope for identity events. */
     public static final String SCOPE = "PATIENT_IDENTITY";
 
     private static final RowMapper<PatientAccount> ACCOUNT_MAPPER = IdentityProofingRepository::mapAccount;
@@ -289,7 +289,7 @@ public class IdentityProofingRepository {
     }
 
     /**
-     * Append one OPS-02 audit event inside the caller's transaction.
+     * Append one audit event inside the caller's transaction.
      *
      * @param context    active tenant context
      * @param action     identity action key

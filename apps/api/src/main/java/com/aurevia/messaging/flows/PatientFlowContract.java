@@ -20,7 +20,7 @@ public final class PatientFlowContract {
     }
 
     /**
-     * Supported application locale (UX-01).
+     * Supported application locale.
      *
      * <p>{@code rtl()} and {@code direction()} are derived from the locale so a
      * single rule drives layout across every patient screen.</p>
@@ -87,7 +87,7 @@ public final class PatientFlowContract {
 
     /**
      * Supported patient platform; each has OS-specific credential and settings
-     * wording (PAT-02, PAT-03).
+     * wording.
      */
     public enum AppPlatform {
         /** Apple iOS. */
@@ -159,7 +159,7 @@ public final class PatientFlowContract {
     }
 
     /**
-     * An approved generic push-notification kind (PAT-01, MSG-05).
+     * An approved generic push-notification kind.
      *
      * <p>None of these may carry clinical detail. The notification text is a
      * fixed, approved string; full content is retrieved only after the patient

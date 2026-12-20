@@ -17,7 +17,7 @@ import com.aurevia.patient.Patient;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * Same-tenant duplicate review and all-or-nothing consolidation invariants (IAM-04).
+ * Same-tenant duplicate review and all-or-nothing consolidation invariants.
  *
  * <p>Reviewers see both identities, conflicts, blocking dependencies and a dry run.
  * Consolidation needs two different authorized reviewers, a current version
@@ -290,7 +290,7 @@ public class ConsolidationService {
                 failure.set(new ApiException(409, "CONFLICT", "survivor chart already moved by another review"));
                 return null;
             }
-            // IAM-04 requires two identifiers to be confirmed at a high-risk
+            // requires two identifiers to be confirmed at a high-risk
             // consolidation, or a documented approved process when none are
             // available. Check against the two issuer-scoped MRNs read under the
             // pair lock so a caller cannot attest identifiers absent from the
@@ -472,7 +472,7 @@ public class ConsolidationService {
     }
 
     /**
-     * Validate the IAM-04 high-risk identifier confirmation for a consolidation.
+     * Validate the high-risk identifier confirmation for a consolidation.
      *
      * <p>Either two distinct issuer-scoped identifiers, one from each record and
      * both present on those records, or one bounded code naming the documented

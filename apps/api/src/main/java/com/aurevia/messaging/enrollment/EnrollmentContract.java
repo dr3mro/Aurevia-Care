@@ -7,7 +7,7 @@ import java.util.Set;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * Domain contract for the PAT-03 privacy-safe patient access slice.
+ * Domain contract for the privacy-safe patient access slice.
  *
  * <p>The types in this class carry no persistence or transport concerns.
  * Enrollment, recovery, lockout, step-up re-authentication and support cases
@@ -338,7 +338,7 @@ public final class EnrollmentContract {
      *
      * <p>This type deliberately has no demographic fields: a shared phone, a
      * name or a date of birth can never link a record or an account on its own
-     * (IAM-05). The site must mark the relationship as verified.</p>
+     *. The site must mark the relationship as verified.</p>
      *
      * @return the immutable value
      */

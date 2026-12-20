@@ -3,7 +3,7 @@ package com.aurevia.messaging.instructions;
 /**
  * Instruction-owned boundary for delivering a patient notification.
  *
- * <p>Dispatch and delivery are different MSG-05 facts: the service requests a
+ * <p>Dispatch and delivery are different durable facts: the service requests a
  * dispatch before calling this port, then records the returned outcome as a
  * separate typed fact. The notice is deliberately generic so no title, body,
  * reason, identifier or time can cross this boundary. The local adapter in this
