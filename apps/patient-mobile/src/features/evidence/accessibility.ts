@@ -1,3 +1,11 @@
+/**
+ * Pure UX-01 accessibility evaluation for patient-mobile evidence fixtures.
+ *
+ * This module computes pass/fail decisions from typed descriptors only: it has
+ * no React, native, storage or network dependency and never reads patient data.
+ * Presentation components render the returned report; they do not re-implement
+ * the rules, so evaluation stays deterministic and testable.
+ */
 import type {
   AccessibilityEvidenceReport,
   AccessibilityFailure,
@@ -5,6 +13,7 @@ import type {
   UiElementDescriptor,
 } from './types';
 
+/** Stable, PHI-free detail text per failure code; IDs remain flow-named fixtures. */
 const FAILURE_DETAIL: Record<AccessibilityFailureCode, string> = {
   MISSING_LABEL: 'interactive element has no accessible name',
   MISSING_ROLE: 'interactive element has no accessibility role',
@@ -14,10 +23,26 @@ const FAILURE_DETAIL: Record<AccessibilityFailureCode, string> = {
   DYNAMIC_TYPE_UNSUPPORTED: 'text scaling is disabled',
 };
 
+/**
+ * Builds one failure record with a deterministic, generic detail string.
+ *
+ * @param elementId flow-named fixture identifier of the failing element
+ * @param code stable machine-readable failure code
+ * @returns failure record in report order
+ */
 function failure(elementId: string, code: AccessibilityFailureCode): AccessibilityFailure {
   return { elementId, code, detail: `${elementId}: ${FAILURE_DETAIL[code]}` };
 }
 
+/**
+ * Applies UX-01 rules to one descriptor in a fixed order.
+ *
+ * The order is part of the evidence contract: callers and tests rely on failures
+ * appearing in descriptor order, then rule order, so reports are diff-stable.
+ *
+ * @param element descriptor to evaluate
+ * @returns failures found for the element, possibly empty
+ */
 function evaluateElement(element: UiElementDescriptor): readonly AccessibilityFailure[] {
   const failures: AccessibilityFailure[] = [];
   if (element.interactive && element.accessibilityLabel.trim() === '') {

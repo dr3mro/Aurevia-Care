@@ -106,6 +106,9 @@ const ERROR_KEY: Record<ValidationError, AttachmentMessageKey> = {
  * control keeps a 44 pt floor, and the content wrapper mirrors Arabic. The
  * wrapper is not a screen-reader element, so focus order and labels are
  * unchanged from the one-pane presentation.
+ *
+ * @param props locale, active unit, pending attachments and action callbacks
+ * @returns attachment review screen element
  */
 export function AttachmentReviewScreen({
   locale,

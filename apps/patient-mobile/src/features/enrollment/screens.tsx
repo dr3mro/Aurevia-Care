@@ -65,26 +65,47 @@ function useScreenStyle(): ViewStyle {
 
 /** Labels for the enrollment screen, pre-localized by the caller. */
 export interface EnrollmentStrings {
+  /** Label for the invitation-code input. */
   codeLabel: string;
+  /** Accessible hint describing the invitation-code input. */
   codeHint: string;
+  /** Label for the submit action. */
   submit: string;
+  /** Generic expired-code message (kept for contract; screen renders generic invalid). */
   expired: string;
+  /** Generic reused-code message (kept for contract; screen renders generic invalid). */
   reused: string;
+  /** Generic locked-account message (kept for contract; screen renders generic invalid). */
   locked: string;
+  /** Generic invalid-code message shown for any non-success failure. */
   invalid: string;
 }
 
 /** Props for {@link EnrollmentScreen}. */
 export interface EnrollmentScreenProps {
+  /** Server-driven enrollment status; only generic failure is rendered. */
   status: EnrollmentStatus;
+  /** Current invitation-code draft value. */
   code: string;
+  /** Called when the user edits the invitation code. */
   onCodeChange: (value: string) => void;
+  /** Called with the normalized code when the user submits a valid-shaped code. */
   onSubmit: (normalizedCode: string) => void;
+  /** Localized labels. */
   strings: EnrollmentStrings;
+  /** Whether the current locale uses right-to-left layout. */
   isRTL: boolean;
 }
 
-/** Enter a single-use invitation code. The code is never echoed in an error. */
+/**
+ * Enter a single-use invitation code. The code is never echoed in an error.
+ *
+ * WHY: pre-auth enrollment must not reveal whether a code exists, is expired,
+ * or was reused; all failures render one generic message.
+ *
+ * @param props screen state, handlers and localized labels
+ * @returns enrollment screen element
+ */
 export function EnrollmentScreen({
   status,
   code,
@@ -136,28 +157,51 @@ export function EnrollmentScreen({
 
 /** Labels for the recovery screen. */
 export interface RecoveryStrings {
+  /** Label for the recovery-code input. */
   codeLabel: string;
+  /** Label for the re-verification facts input. */
   verificationLabel: string;
+  /** Label for the submit action. */
   submit: string;
+  /** Generic expired-code message (kept for contract; screen renders generic invalid). */
   expired: string;
+  /** Generic reused-code message (kept for contract; screen renders generic invalid). */
   reused: string;
+  /** Generic locked-account message (kept for contract; screen renders generic invalid). */
   locked: string;
+  /** Generic invalid message shown for any non-success failure. */
   invalid: string;
 }
 
 /** Props for {@link RecoveryScreen}. */
 export interface RecoveryScreenProps {
+  /** Server-driven recovery status; only generic failure is rendered. */
   status: EnrollmentStatus;
+  /** Current recovery-code draft value. */
   code: string;
+  /** Current re-verification draft value. */
   verification: string;
+  /** Called when the user edits the recovery code. */
   onCodeChange: (value: string) => void;
+  /** Called when the user edits the re-verification value. */
   onVerificationChange: (value: string) => void;
+  /** Called with normalized code and trimmed verification when ready. */
   onSubmit: (code: string, verification: string) => void;
+  /** Localized labels. */
   strings: RecoveryStrings;
+  /** Whether the current locale uses right-to-left layout. */
   isRTL: boolean;
 }
 
-/** Recover lost access with a single-use code and re-verified facts. */
+/**
+ * Recover lost access with a single-use code and re-verified facts.
+ *
+ * WHY: recovery uses the same no-enumeration rule as enrollment; the server
+ * decides validity and the UI shows only a generic failure.
+ *
+ * @param props screen state, handlers and localized labels
+ * @returns recovery screen element
+ */
 export function RecoveryScreen({
   status,
   code,
@@ -211,22 +255,36 @@ export function RecoveryScreen({
 
 /** Labels for the lockout screen. */
 export interface LockoutStrings {
+  /** Screen title explaining the temporary lockout. */
   title: string;
+  /** Label for the support-request action. */
   support: string;
+  /** Label for the retry action when available. */
   retry: string;
+  /** Accessible label for the countdown timer. */
   timerLabel: string;
 }
 
 /** Props for {@link LockoutScreen}. */
 export interface LockoutScreenProps {
+  /** Remaining lockout duration in seconds. */
   remainingSeconds: number;
+  /** Called when the user chooses the support route. */
   onSupport: () => void;
+  /** Optional retry action when the caller allows it. */
   onRetry?: () => void;
+  /** Localized labels. */
   strings: LockoutStrings;
+  /** Whether the current locale uses right-to-left layout. */
   isRTL: boolean;
 }
 
-/** Show a lockout countdown and a route to the support channel. */
+/**
+ * Show a lockout countdown and a route to the support channel.
+ *
+ * @param props lockout state, handlers and localized labels
+ * @returns lockout screen element
+ */
 export function LockoutScreen({
   remainingSeconds,
   onSupport,
@@ -257,24 +315,39 @@ export function LockoutScreen({
 
 /** Labels for the step-up prompt. */
 export interface StepUpStrings {
+  /** Explanation shown when unlinking a chart. */
   unlink: string;
+  /** Explanation shown when changing contact details. */
   changeContact: string;
+  /** Label for the confirm/re-authenticate action. */
   confirm: string;
+  /** Label for the cancel action. */
   cancel: string;
 }
 
 /** Props for {@link StepUpPrompt}. */
 export interface StepUpPromptProps {
+  /** Sensitive action that requires renewed authentication. */
   reason: StepUpReason;
+  /** Called when the user confirms the step-up action. */
   onConfirm: () => void;
+  /** Called when the user cancels the step-up action. */
   onCancel: () => void;
+  /** Localized labels. */
   strings: StepUpStrings;
+  /** Whether the current locale uses right-to-left layout. */
   isRTL: boolean;
 }
 
 /**
  * Gate a sensitive change on renewed authentication. This prompt is a UI gate
  * only: the server must reject the change without a fresh auth assertion.
+ *
+ * WHY: the app can require a fresh confirmation step, but only the server can
+ * enforce renewed authentication for the sensitive command.
+ *
+ * @param props step-up reason, handlers and localized labels
+ * @returns step-up prompt element
  */
 export function StepUpPrompt({
   reason,
@@ -302,29 +375,53 @@ export function StepUpPrompt({
 
 /** Labels for the support request screen. */
 export interface SupportStrings {
+  /** Screen title. */
   title: string;
+  /** Label for the free-text message field. */
   messageLabel: string;
+  /** Label for the submit action. */
   submit: string;
+  /** Accessible label for the category radio group. */
   category: string;
+  /** Validation message when no category is selected. */
   invalidCategory: string;
+  /** Validation message when the message is empty. */
   empty: string;
+  /** Validation message when the message is too long. */
   tooLong: string;
+  /** Validation message when the message may contain PHI/contact details. */
   phi: string;
 }
 
 /** Props for {@link SupportRequestScreen}. */
 export interface SupportRequestScreenProps {
+  /** Selected support category, or null before selection. */
   category: SupportCategory | null;
+  /** Current draft message text. */
   message: string;
+  /** Whether the generic submission notice is visible. */
   noticeVisible: boolean;
+  /** Called when the user selects a support category. */
   onCategoryChange: (category: SupportCategory) => void;
+  /** Called when the user edits the message draft. */
   onMessageChange: (message: string) => void;
+  /** Called when the user submits a valid draft. */
   onSubmit: () => void;
+  /** Localized labels. */
   strings: SupportStrings;
+  /** Whether the current locale uses right-to-left layout. */
   isRTL: boolean;
 }
 
-/** Open an identity-dispute, accessibility or record-access support request. */
+/**
+ * Open an identity-dispute, accessibility or record-access support request.
+ *
+ * WHY: support requests are generic and must not collect or echo clinical/PHI
+ * details; validation blocks obvious contact/identifier text before submission.
+ *
+ * @param props draft state, handlers and localized labels
+ * @returns support request screen element
+ */
 export function SupportRequestScreen({
   category,
   message,
