@@ -3,7 +3,7 @@ package com.aurevia.messaging.service;
 import org.springframework.stereotype.Component;
 
 /**
- * Bounded action matrix for the MSG-06 service-profile slice.
+ * Bounded action matrix for the service-profile slice.
  *
  * <p>Patient self-service reads, staff supervision and tenant administration are
  * deliberately separated. The matrix is paired with a fresh membership, role,

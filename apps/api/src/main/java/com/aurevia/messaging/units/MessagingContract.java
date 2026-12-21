@@ -8,7 +8,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 import com.aurevia.messaging.conversations.ConversationContract.UnitKey;
 
 /**
- * Domain contract for the MSG-01 / ARC-07 care-unit directory and patient-unit
+ * Domain contract for the care-unit directory and patient-unit
  * connections.
  *
  * <p>The types here carry no persistence or transport concerns. A connection is
@@ -123,7 +123,7 @@ public final class MessagingContract {
     }
 
     /**
-     * One staffed inbox a verified patient may connect to (MSG-01, MSG-06).
+     * One staffed inbox a verified patient may connect to.
      *
      * <p>{@code unitKey} is the bounded conversation unit category this inbox
      * serves. It is tenant-scoped directory data: a protected messaging command
@@ -133,7 +133,13 @@ public final class MessagingContract {
      * vocabulary so a connection to one kind cannot be used to address another
      * kind. {@link com.aurevia.messaging.units.MessagingContract.CareUnit#kind()} is the conversation-domain alias for the same value.</p>
      *
-     * @return the immutable value
+     * @param id             care-unit identifier
+     * @param organizationId owning organization identifier
+     * @param facilityId     owning facility identifier
+     * @param name           display name shown to patients and staff
+     * @param topics         supported topics; defensively copied
+     * @param active         whether the unit is staffed and accepting messages
+     * @param unitKey        bounded conversation unit key, or {@code null} for a directory-only unit
      */
     public record CareUnit(String id, String organizationId, String facilityId, String name,
                            List<String> topics, boolean active, String unitKey) {
@@ -213,7 +219,15 @@ public final class MessagingContract {
     /**
      * An independently verified relationship that can authorize one connection.
      *
-     * @return the immutable value
+     * @param id             relationship identifier
+     * @param organizationId owning organization identifier
+     * @param patientId      verified patient identifier
+     * @param unitId         care-unit identifier the relationship applies to
+     * @param context        relationship context kind
+     * @param reference      verified source reference for the relationship
+     * @param active         whether the relationship is currently active
+     * @param expiresAt      expiry instant, or {@code null} when it does not expire
+     * @param consumed       whether the relationship has already been consumed
      */
     public record EligibleRelationship(String id, String organizationId, String patientId, String unitId,
                                        ConnectionContext context, String reference, boolean active,
@@ -221,9 +235,20 @@ public final class MessagingContract {
     }
 
     /**
-     * A verified, connection-scoped patient-unit relationship (ARC-07).
+     * A verified, connection-scoped patient-unit relationship.
      *
-     * @return the immutable value
+     * @param id                connection identifier
+     * @param organizationId    owning organization identifier
+     * @param patientId         verified patient identifier
+     * @param unitId            care-unit identifier
+     * @param context          relationship context kind
+     * @param contextReference verified source reference
+     * @param relationshipId    source eligible-relationship identifier
+     * @param state             current connection state
+     * @param verifiedBy        subject that verified the connection
+     * @param verifiedAt        instant the connection was verified
+     * @param createdAt         instant the connection was created
+     * @param revokedAt         instant the connection was revoked, or {@code null}
      */
     public record PatientUnitConnection(String id, String organizationId, String patientId,
                                         String unitId, ConnectionContext context, String contextReference,
@@ -238,7 +263,6 @@ public final class MessagingContract {
      *
      * @param connection tenant-resolved active connection
      * @param unitKey    bounded conversation unit key from the tenant directory
-     * @return the immutable value
      */
     public record VerifiedConnection(PatientUnitConnection connection, String unitKey) {
     }
@@ -246,12 +270,11 @@ public final class MessagingContract {
     /**
      * The active care units a verified patient may see in the app.
      *
-     * @return the immutable value
+     * @param units active care units visible to the patient; defensively copied
      */
     public record UnitDirectory(List<CareUnit> units) {
         /**
-         * Defensively copy the unit list.
-         *
+         * Defensively copies the unit list so callers cannot mutate the directory.
          */
         public UnitDirectory {
             units = List.copyOf(units);
@@ -261,12 +284,11 @@ public final class MessagingContract {
     /**
      * The connections visible for one verified patient chart.
      *
-     * @return the immutable value
+     * @param connections patient-unit connections; defensively copied
      */
     public record ConnectionList(List<PatientUnitConnection> connections) {
         /**
-         * Defensively copy the connection list.
-         *
+         * Defensively copies the connection list so callers cannot mutate the view.
          */
         public ConnectionList {
             connections = List.copyOf(connections);
@@ -281,7 +303,6 @@ public final class MessagingContract {
      * @param unitId           recipient care unit
      * @param context          relationship kind wire key
      * @param contextReference verified source reference
-     * @return the immutable command
      */
     public record ConnectRequest(String patientId, String unitId, String context, String contextReference) {
     }
@@ -295,7 +316,6 @@ public final class MessagingContract {
      * @param resourceId     affected resource
      * @param outcome        {@code SUCCESS}, {@code DENIED}, {@code NOT_FOUND} or {@code CONFLICT}
      * @param occurredAt     server timestamp
-     * @return the immutable fact
      */
     public record MessagingAudit(String organizationId, String subject, String action,
                                  String resourceId, String outcome, Instant occurredAt) {

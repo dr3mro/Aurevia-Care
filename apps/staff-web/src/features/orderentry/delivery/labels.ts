@@ -1,3 +1,8 @@
+/**
+ * Localized labels for the order-delivery choice step.
+ *
+ * The feature owns this dictionary to keep locale parity local and testable.
+ */
 import type { Locale } from '../../../i18n/messages';
 
 /**

@@ -1,3 +1,8 @@
+/**
+ * Contract-shaped request descriptors for the staff web. This module builds
+ * transport-free metadata (tenant, correlation, idempotency, version precondition)
+ * but never performs a network call; the real HTTP transport lives in `transport.ts`.
+ */
 import type { components, paths } from './generated/openapi';
 
 /** The only route prefix used by the V1 contract (ARC-03). */
@@ -6,23 +11,32 @@ export const API_PREFIX = '/api/v1';
 /** A concrete path declared in the authoritative contract. */
 export type ApiPath = keyof paths;
 
-/** Server-derived response shapes used by synthetic fixtures. */
+/** Server-derived facility shape used by synthetic fixtures. */
 export type Facility = components['schemas']['Facility'];
+/** Server-derived staff-member shape used by synthetic fixtures. */
 export type StaffMember = components['schemas']['StaffMember'];
 
 /** Metadata for a request descriptor; no value here is sent anywhere. */
 export interface RequestMeta {
+  /** Active tenant/organization id sent as `X-Active-Organization` on every request. */
   activeOrganization: string;
+  /** Optional caller-supplied correlation id; transport generates one when absent. */
   correlationId?: string;
+  /** Optional idempotency key for write commands that must not be applied twice. */
   idempotencyKey?: string;
+  /** Optional optimistic-concurrency version sent as `If-Match`. */
   ifMatch?: number;
 }
 
 /** A transport-free description of a versioned API request (ARC-03). */
 export interface RequestDescriptor {
+  /** Versioned contract path (for example `/api/v1/facilities`). */
   url: string;
+  /** HTTP method; only GET and POST are used by this foundation. */
   method: 'GET' | 'POST';
+  /** Request headers including tenant/correlation/idempotency metadata. */
   headers: Record<string, string>;
+  /** JSON body for write requests; omitted for reads. */
   body?: Record<string, unknown>;
 }
 

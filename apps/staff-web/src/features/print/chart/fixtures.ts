@@ -1,3 +1,7 @@
+/**
+ * Synthetic fixtures for chart/report print previews. They cover signed/unsigned
+ * notes, withheld results, and report states without real patient data.
+ */
 import type { PersonName } from '../../../i18n/format';
 import type {
   ChartPrintSection,

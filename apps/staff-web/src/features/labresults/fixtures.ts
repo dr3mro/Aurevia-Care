@@ -1,9 +1,10 @@
-import type { ResultReport, ResultRow } from './domain';
-
 /**
- * Synthetic laboratory report for result entry and verification. No patient,
- * accession, analyser or clinician is real; identifiers and subjects are opaque.
+ * Synthetic laboratory fixtures for result entry and verification screens.
+ *
+ * No patient, accession, analyser or clinician is real; identifiers and subjects
+ * are opaque deterministic values for tests and local rendering.
  */
+import type { ResultReport, ResultRow } from './domain';
 
 /** Subject of the synthetic user who entered the report. */
 export const entererSubject = 'synthetic.lab.technician';

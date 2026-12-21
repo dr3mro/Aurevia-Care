@@ -1,3 +1,7 @@
+/**
+ * API-backed staff administration page. Lists tenant staff, invites members,
+ * and exposes deactivation/history actions scoped to the active organization.
+ */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';

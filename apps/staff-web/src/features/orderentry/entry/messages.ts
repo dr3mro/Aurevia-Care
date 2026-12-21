@@ -1,3 +1,8 @@
+/**
+ * Localized labels for the order-entry panel.
+ *
+ * Owned by the feature so message-key parity is enforced without touching shared i18n.
+ */
 import type { Locale } from '../../../i18n/messages';
 
 /**

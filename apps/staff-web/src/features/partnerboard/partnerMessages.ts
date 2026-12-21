@@ -1,3 +1,8 @@
+/**
+ * Localized labels and key mappings for the partner outage board.
+ *
+ * The feature owns this bundle so key/parity changes are reviewed with the board.
+ */
 import type { Locale } from '../../i18n/messages';
 import { fillMessagePlaceholders } from '../duplicates/messagePlaceholders';
 import type {

@@ -13,7 +13,7 @@ import com.aurevia.events.DurableEventContract.ProcessingOutcome;
 import com.aurevia.events.DurableEventContract.Resolution;
 
 /**
- * Total, pure validation of every ARC-05 delivery command field.
+ * Total, pure validation of every durable delivery command field.
  *
  * <p>Each method returns a normalized value or raises a {@code 422} before any
  * domain or store call, so a malformed identifier, digest or wire key can never

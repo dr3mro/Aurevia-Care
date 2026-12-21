@@ -1,3 +1,7 @@
+/**
+ * Static UI message catalog for the staff web. English and Arabic bundles share
+ * the same key set so missing translations can be detected and safely fall back.
+ */
 /** Locales supported by the V1 staff web. */
 export type Locale = 'en' | 'ar';
 

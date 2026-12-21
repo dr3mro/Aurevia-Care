@@ -1,3 +1,7 @@
+/**
+ * Synthetic radiology worklist fixtures. They include colliding tenant/order ids
+ * and multiple sites to prove tenant and site scoping in the UI.
+ */
 import { defined } from '../../components/invariant';
 import { syntheticOrganizations } from '../../fixtures/synthetic';
 import type { ImagingWorklistOrder } from './domain';
@@ -10,6 +14,7 @@ export const betaOrganizationId = defined(syntheticOrganizations[1], 'beta organ
 
 /** Synthetic performing sites used by the worklist screen. */
 export const syntheticPerformingSite = 'site-rad-main';
+/** Second synthetic performing site used to prove site scoping. */
 export const otherPerformingSite = 'site-rad-other';
 
 /** Synthetic alpha orders across all four worklist statuses. */

@@ -1,3 +1,9 @@
+/**
+ * Chart-embedded order entry panel.
+ *
+ * Owns local draft state, validation and conflict handling for a tenant-scoped
+ * order draft while delegating commands to injected callbacks.
+ */
 import { useState } from 'react';
 import { Button } from '../../../components/Button';
 import { MixedScriptText } from '../../../components/MixedScriptText';

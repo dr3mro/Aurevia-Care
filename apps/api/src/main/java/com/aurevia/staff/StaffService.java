@@ -32,7 +32,7 @@ public class StaffService {
     private static final int DEFAULT_LIMIT = 50;
     private static final int MAX_LIMIT = 200;
     private static final int MAX_DISPLAY_NAME = 200;
-    /** Canonical bounded G0 role keys shared with the staff invitation flow. */
+    /** Canonical bounded role keys shared with the staff invitation flow. */
     static final List<String> ROLES = List.of("tenant_admin", "reception", "privacy_auditor");
 
     private final StaffRepository repository;

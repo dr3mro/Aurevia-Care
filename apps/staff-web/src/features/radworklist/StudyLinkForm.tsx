@@ -1,3 +1,7 @@
+/**
+ * Verified study-link form. It compares workstation patient/accession labels to
+ * the order and only enables linking when both match and study refs are present.
+ */
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { Button } from '../../components/Button';

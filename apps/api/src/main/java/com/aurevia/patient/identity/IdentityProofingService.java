@@ -16,7 +16,7 @@ import com.aurevia.api.ApiException;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * Patient identity proofing invariants (IAM-05).
+ * Patient identity proofing invariants.
  *
  * <p>A site-verified account is created by staff; a single-use, expiring
  * invitation binds it to an independently verified patient chart. Links are
@@ -44,7 +44,7 @@ public class IdentityProofingService {
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_.:-]{8,128}");
     private static final Pattern REASON = Pattern.compile("[A-Za-z0-9 ._.,:-]{2,120}");
     private static final Set<String> PURPOSES = Set.of("ENROLL", "LINK", "REVERIFY");
-    /** Audit action for invitations retired as a side effect of another identity command (OPS-02). */
+    /** Audit action for invitations retired as a side effect of another identity command. */
     private static final String INVITATION_RETIRE = "INVITATION_RETIRE";
 
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -386,7 +386,7 @@ public class IdentityProofingService {
 
     /**
      * Retire unspent invitations for one account and chart, auditing the
-     * side effect when invitations were actually invalidated (OPS-02).
+     * side effect when invitations were actually invalidated.
      *
      * <p>A 404 that retires a credential must be distinguishable in the audit
      * trail from a 404 that changed nothing. The count is returned by the

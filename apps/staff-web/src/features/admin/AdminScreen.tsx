@@ -1,3 +1,8 @@
+/**
+ * Composed synthetic admin review screen for configuration, staff history,
+ * audit events and access probes. Tenant switches reset local proposal state
+ * during render so prior-tenant identifiers/announcements never leak across orgs.
+ */
 import { useState } from 'react';
 import { MixedScriptText } from '../../components/MixedScriptText';
 import { useI18n } from '../../i18n/I18nProvider';

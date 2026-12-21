@@ -1,3 +1,7 @@
+/**
+ * Pure rules for patient requisition sheets. They decide which orders may be
+ * printed, how names render per handout language, and how orders are grouped.
+ */
 import type { HandoutLanguage } from '../components/messages';
 import type { PrintableOrder, PrintableTest, SheetLayout } from './types';
 

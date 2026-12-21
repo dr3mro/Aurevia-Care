@@ -67,6 +67,13 @@ public class JdbcDocumentStore implements DocumentStore {
         this.transactions = transactions;
     }
 
+    /**
+     * Loads a server-seeded upload authorization visible in the active tenant.
+     *
+     * @param organizationId active organization identifier
+     * @param contextId tenant-local context identifier
+     * @return the grant when present in this tenant
+     */
     @Override
     public Optional<DocumentAuthorization> authorization(String organizationId, String contextId) {
         return transactions.execute(status -> jdbc.query("""
@@ -79,16 +86,35 @@ public class JdbcDocumentStore implements DocumentStore {
                 .stream().findFirst());
     }
 
+    /**
+     * Stores or replaces an upload authorization in its owning tenant.
+     *
+     * @param grant grant to persist
+     */
     @Override
     public void putAuthorization(DocumentAuthorization grant) {
         writeAuthorization(grant.organizationId(), grant.contextId(), grant);
     }
 
+    /**
+     * Stores a grant under a chosen lookup key for mismatch-rejection tests and fixtures.
+     *
+     * @param organizationId lookup organization identifier
+     * @param contextId lookup context identifier
+     * @param grant grant value to store
+     */
     @Override
     public void putAuthorizationFor(String organizationId, String contextId, DocumentAuthorization grant) {
         writeAuthorization(organizationId, contextId, grant);
     }
 
+    /**
+     * Loads one document artifact visible in the active tenant.
+     *
+     * @param organizationId active organization identifier
+     * @param id tenant-local artifact identifier
+     * @return the artifact when present in this tenant
+     */
     @Override
     public Optional<Artifact> artifact(String organizationId, String id) {
         return transactions.execute(status -> jdbc.query("""
@@ -103,6 +129,11 @@ public class JdbcDocumentStore implements DocumentStore {
                 .stream().findFirst());
     }
 
+    /**
+     * Inserts or replaces an artifact record in its owning tenant.
+     *
+     * @param artifact artifact to persist
+     */
     @Override
     public void putArtifact(Artifact artifact) {
         transactions.execute(status -> jdbc.update("""
@@ -138,6 +169,15 @@ public class JdbcDocumentStore implements DocumentStore {
                         .addValue("createdAt", dateTime(artifact.createdAt()))));
     }
 
+    /**
+     * Atomically replaces an artifact only when the stored version still matches.
+     *
+     * @param organizationId active organization identifier
+     * @param id tenant-local artifact identifier
+     * @param expectedVersion version read by the caller
+     * @param next replacement artifact state
+     * @return {@code true} when the update committed
+     */
     @Override
     public boolean replaceArtifactIfVersion(String organizationId, String id,
                                             int expectedVersion, Artifact next) {
@@ -157,6 +197,12 @@ public class JdbcDocumentStore implements DocumentStore {
                         (resultSet, rowNumber) -> resultSet.getString("id"))).isEmpty();
     }
 
+    /**
+     * Lists artifacts owned by the active tenant.
+     *
+     * @param organizationId active organization identifier
+     * @return artifacts visible in this tenant
+     */
     @Override
     public List<Artifact> artifacts(String organizationId) {
         return transactions.execute(status -> jdbc.query("""
@@ -170,6 +216,15 @@ public class JdbcDocumentStore implements DocumentStore {
                 ARTIFACT_MAPPER));
     }
 
+    /**
+     * Records a verified private object version for the active tenant.
+     *
+     * @param organizationId active organization identifier
+     * @param objectKey private object key
+     * @param objectVersion immutable object version
+     * @param checksum expected object checksum
+     * @param sizeBytes object size in bytes
+     */
     @Override
     public void putObject(String organizationId, String objectKey, int objectVersion,
                           String checksum, long sizeBytes) {
@@ -188,6 +243,15 @@ public class JdbcDocumentStore implements DocumentStore {
                         .addValue("sizeBytes", sizeBytes)));
     }
 
+    /**
+     * Verifies that a stored object record matches the expected version and checksum.
+     *
+     * @param organizationId active organization identifier
+     * @param objectKey private object key
+     * @param objectVersion expected immutable object version
+     * @param checksum expected checksum
+     * @return {@code true} only when a matching verified object exists
+     */
     @Override
     public boolean verifyObject(String organizationId, String objectKey,
                                 int objectVersion, String checksum) {
@@ -205,6 +269,13 @@ public class JdbcDocumentStore implements DocumentStore {
                         (resultSet, rowNumber) -> resultSet.getString("object_key"))).isEmpty();
     }
 
+    /**
+     * Removes a verified object record for the active tenant.
+     *
+     * @param organizationId active organization identifier
+     * @param objectKey private object key
+     * @param objectVersion immutable object version
+     */
     @Override
     public void removeObject(String organizationId, String objectKey, int objectVersion) {
         transactions.execute(status -> jdbc.update("""
@@ -217,6 +288,13 @@ public class JdbcDocumentStore implements DocumentStore {
                         .addValue("objectVersion", objectVersion)));
     }
 
+    /**
+     * Loads one PDF render job visible in the active tenant.
+     *
+     * @param organizationId active organization identifier
+     * @param jobId tenant-local job identifier
+     * @return the job when present in this tenant
+     */
     @Override
     public Optional<PdfJob> pdfJob(String organizationId, String jobId) {
         return transactions.execute(status -> jdbc.query("""
@@ -231,6 +309,12 @@ public class JdbcDocumentStore implements DocumentStore {
                 .stream().findFirst());
     }
 
+    /**
+     * Lists PDF render jobs owned by the active tenant.
+     *
+     * @param organizationId active organization identifier
+     * @return jobs visible in this tenant
+     */
     @Override
     public List<PdfJob> pdfJobs(String organizationId) {
         return transactions.execute(status -> jdbc.query("""
@@ -244,6 +328,11 @@ public class JdbcDocumentStore implements DocumentStore {
                 JOB_MAPPER));
     }
 
+    /**
+     * Inserts or replaces a PDF render job in its owning tenant.
+     *
+     * @param job render job to persist
+     */
     @Override
     public void putPdfJob(PdfJob job) {
         transactions.execute(status -> jdbc.update("""
@@ -278,6 +367,15 @@ public class JdbcDocumentStore implements DocumentStore {
                         .addValue("createdAt", dateTime(job.createdAt()))));
     }
 
+    /**
+     * Atomically replaces a PDF render job only when the stored version still matches.
+     *
+     * @param organizationId active organization identifier
+     * @param jobId tenant-local job identifier
+     * @param expectedVersion version read by the caller
+     * @param next replacement job state
+     * @return {@code true} when the update committed
+     */
     @Override
     public boolean replacePdfJobIfVersion(String organizationId, String jobId,
                                           int expectedVersion, PdfJob next) {
@@ -301,6 +399,13 @@ public class JdbcDocumentStore implements DocumentStore {
                         (resultSet, rowNumber) -> resultSet.getString("job_id"))).isEmpty();
     }
 
+    /**
+     * Loads the PDF binding for a revision visible in the active tenant.
+     *
+     * @param organizationId active organization identifier
+     * @param revisionId tenant-local revision identifier
+     * @return the binding when present in this tenant
+     */
     @Override
     public Optional<PdfBinding> pdfBinding(String organizationId, String revisionId) {
         return transactions.execute(status -> jdbc.query("""
@@ -314,6 +419,11 @@ public class JdbcDocumentStore implements DocumentStore {
                 .stream().findFirst());
     }
 
+    /**
+     * Stores an immutable PDF binding for a revision.
+     *
+     * @param binding binding to persist
+     */
     @Override
     public void putPdfBinding(PdfBinding binding) {
         transactions.execute(status -> jdbc.update("""
@@ -337,6 +447,15 @@ public class JdbcDocumentStore implements DocumentStore {
                         .addValue("boundAt", dateTime(binding.boundAt()))));
     }
 
+    /**
+     * Loads an idempotent release decision visible in the active tenant.
+     *
+     * @param organizationId active organization identifier
+     * @param revisionId released revision identifier
+     * @param revisionVersion released revision version
+     * @param policyVersion applied policy version
+     * @return the decision when present in this tenant
+     */
     @Override
     public Optional<ReleaseDecision> release(String organizationId, String revisionId,
                                              int revisionVersion, String policyVersion) {
@@ -355,6 +474,12 @@ public class JdbcDocumentStore implements DocumentStore {
                 .stream().findFirst());
     }
 
+    /**
+     * Lists release decisions owned by the active tenant.
+     *
+     * @param organizationId active organization identifier
+     * @return release decisions visible in this tenant
+     */
     @Override
     public List<ReleaseDecision> releases(String organizationId) {
         return transactions.execute(status -> jdbc.query("""
@@ -367,6 +492,12 @@ public class JdbcDocumentStore implements DocumentStore {
                 RELEASE_MAPPER));
     }
 
+    /**
+     * Inserts a release decision only when its idempotency key is new.
+     *
+     * @param decision release decision to insert
+     * @return {@code true} when this call inserted the decision
+     */
     @Override
     public boolean insertReleaseIfAbsent(ReleaseDecision decision) {
         return !transactions.execute(status -> jdbc.query("""
@@ -389,6 +520,11 @@ public class JdbcDocumentStore implements DocumentStore {
                         (resultSet, rowNumber) -> resultSet.getString("revision_id"))).isEmpty();
     }
 
+    /**
+     * Appends one immutable document fact to the tenant's ledger.
+     *
+     * @param event fact to persist
+     */
     @Override
     public void appendEvent(DocumentEvent event) {
         transactions.execute(status -> jdbc.update("""
@@ -408,6 +544,12 @@ public class JdbcDocumentStore implements DocumentStore {
                         .addValue("occurredAt", dateTime(event.occurredAt()))));
     }
 
+    /**
+     * Lists recorded document facts for the active tenant in recorded order.
+     *
+     * @param organizationId active organization identifier
+     * @return facts visible in this tenant
+     */
     @Override
     public List<DocumentEvent> events(String organizationId) {
         return transactions.execute(status -> jdbc.query("""

@@ -21,7 +21,7 @@ import com.aurevia.messaging.reports.ReleasedReport.CorrectionContext;
 import com.aurevia.messaging.reports.ReleasedReport.Status;
 
 /**
- * PostgreSQL-backed persistence boundary for patient releases (XCH-06, PAT-02, ARC-02).
+ * PostgreSQL-backed persistence boundary for patient report releases with tenant isolation.
  *
  * <p>V84 owns the three tenant tables and their forced row-level security. Every
  * statement runs in the tenant-guarded transaction, which binds {@code app.current_org()}
@@ -78,6 +78,12 @@ public class JdbcReportReleaseStore implements ReportReleaseStore {
     }
 
     @Override
+/**
+ * Store or update the verified chart-link state for a subject in one organization.
+ * @param organizationId active organization identifier
+ * @param subject authenticated patient subject
+ * @param link current link state
+ */
     public void putLink(String organizationId, String subject, PatientChartLink link) {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO public.report_chart_link
@@ -95,6 +101,11 @@ public class JdbcReportReleaseStore implements ReportReleaseStore {
     }
 
     @Override
+/**
+ * @return the current chart link for the subject in one organization
+ * @param organizationId active organization identifier
+ * @param subject authenticated patient subject
+ */
     public Optional<PatientChartLink> link(String organizationId, String subject) {
         return transactions.execute(status -> jdbc.query(LINK_COLUMNS + " ORDER BY subject",
                 new MapSqlParameterSource().addValue("organizationId", organizationId)
@@ -103,6 +114,10 @@ public class JdbcReportReleaseStore implements ReportReleaseStore {
     }
 
     @Override
+/**
+ * Store an immutable report revision; existing keys are left unchanged.
+ * @param report report revision to store
+ */
     public void putReport(ReleasedReport report) {
         CorrectionContext correction = report.correction();
         transactions.executeWithoutResult(status -> jdbc.update("""
@@ -130,6 +145,12 @@ public class JdbcReportReleaseStore implements ReportReleaseStore {
     }
 
     @Override
+/**
+ * @return the exact report revision when present in one organization
+ * @param organizationId active organization identifier
+ * @param id report identifier
+ * @param revision requested revision
+ */
     public Optional<ReleasedReport> find(String organizationId, String id, int revision) {
         return transactions.execute(status -> jdbc.query(REPORT_COLUMNS + " AND id = :id AND revision = :revision",
                 new MapSqlParameterSource().addValue("organizationId", organizationId)
@@ -138,6 +159,11 @@ public class JdbcReportReleaseStore implements ReportReleaseStore {
     }
 
     @Override
+/**
+ * @return report revisions for the patient in one organization, ordered for display
+ * @param organizationId active organization identifier
+ * @param patientId linked patient identifier
+ */
     public List<ReleasedReport> reportsFor(String organizationId, String patientId) {
         return transactions.execute(status -> jdbc.query(REPORT_COLUMNS + " AND patient_id = :patientId"
                         + " ORDER BY effective_date DESC, id, revision",
@@ -146,6 +172,12 @@ public class JdbcReportReleaseStore implements ReportReleaseStore {
     }
 
     @Override
+/**
+ * @return the highest released revision effective on the given civil date, or empty
+ * @param organizationId active organization identifier
+ * @param id report identifier
+ * @param effectiveOn civil date evaluated for access
+ */
     public OptionalInt latestReleasedRevision(String organizationId, String id, LocalDate effectiveOn) {
         Integer latest = transactions.execute(status -> jdbc.queryForObject("""
                 SELECT MAX(revision) FROM public.report_release_revision
@@ -158,6 +190,11 @@ public class JdbcReportReleaseStore implements ReportReleaseStore {
     }
 
     @Override
+/**
+ * @return {@code true} when a later correction supersedes this revision
+ * @param organizationId active organization identifier
+ * @param report revision to test
+ */
     public boolean isSuperseded(String organizationId, ReleasedReport report) {
         Boolean superseded = transactions.execute(status -> jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM public.report_release_revision
@@ -170,6 +207,13 @@ public class JdbcReportReleaseStore implements ReportReleaseStore {
     }
 
     @Override
+/**
+ * Withdraw one exact revision and append a withdrawal history fact in the same transaction.
+ * @param organizationId active organization identifier
+ * @param id report identifier
+ * @param revision revision to withdraw
+ * @return {@code true} when the revision existed and was withdrawn
+ */
     public boolean withdraw(String organizationId, String id, int revision) {
         return transactions.execute(status -> {
             if (find(organizationId, id, revision).isEmpty()) {
@@ -202,6 +246,11 @@ public class JdbcReportReleaseStore implements ReportReleaseStore {
     }
 
     @Override
+/**
+ * Append a release decision and update the current access state atomically.
+ * @param release release fact to append
+ * @throws IllegalStateException when the revision was already withdrawn
+ */
     public void recordRelease(ReportRelease release) {
         ReleasedReport revision = release.revision();
         transactions.executeWithoutResult(status -> {
@@ -266,6 +315,12 @@ public class JdbcReportReleaseStore implements ReportReleaseStore {
     }
 
     @Override
+/**
+ * @return immutable release history for one exact revision in insertion order
+ * @param organizationId active organization identifier
+ * @param reportId report identifier
+ * @param revision revision whose decisions are requested
+ */
     public List<ReportRelease> releaseHistory(String organizationId, String reportId, int revision) {
         return transactions.execute(status -> jdbc.query(HISTORY_COLUMNS + " AND h.report_id = :reportId"
                         + " AND h.revision = :revision ORDER BY h.recorded_at, h.id",

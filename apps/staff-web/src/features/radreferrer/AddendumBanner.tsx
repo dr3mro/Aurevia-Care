@@ -1,3 +1,7 @@
+/**
+ * Banner for unacknowledged imaging addenda. It shows only open, tenant- and
+ * order-scoped receipts and offers an explicit acknowledge action per version.
+ */
 import type { Locale } from '../../i18n/messages';
 import { useTheme } from '../../theme/ThemeProvider';
 import type { AddendumAcknowledgment } from './domain';

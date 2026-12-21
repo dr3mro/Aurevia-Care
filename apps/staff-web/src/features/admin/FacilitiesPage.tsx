@@ -1,3 +1,7 @@
+/**
+ * API-backed facilities administration page. Lists tenant facilities and submits
+ * create-facility commands with local validation and server field-error mapping.
+ */
 import { useCallback, useState } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';
 import type { TransportError } from '../../api/transport';

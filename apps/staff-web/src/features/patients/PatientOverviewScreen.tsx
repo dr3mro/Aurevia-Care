@@ -1,3 +1,8 @@
+/**
+ * Presentational patient overview screen.
+ *
+ * Renders identity, duplicate warnings and chart navigation without performing I/O.
+ */
 import type { Locale } from '../../i18n/messages';
 import { Link } from '../../app/router';
 import { MixedScriptText } from '../../components/MixedScriptText';

@@ -35,8 +35,8 @@ import com.aurevia.staff.StaffRepository;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * Thin, tenant-scoped HTTP adapter for the PAT-03 patient-access workflow (PAT-03,
- * IAM-01, IAM-02, IAM-05, ARC-02, ARC-04, OPS-02).
+ * Thin, tenant-scoped HTTP adapter for the patient-access workflow (,
+ *,,,,,).
  *
  * <p>Every authorization, single-use, lockout and support decision lives in
  * {@link com.aurevia.messaging.enrollment.PatientAccessService}; this
@@ -60,7 +60,7 @@ public final class PatientAccessController {
     /**
      * Create the route over the injected domain service and fresh role source.
      *
-     * @param service      PAT-03 domain service
+     * @param service domain service
      * @param staff        fresh membership and role source
      * @param transactions tenant-guarded transaction template
      */
@@ -246,7 +246,7 @@ public final class PatientAccessController {
      *
      * <p>Roles are read inside the tenant-guarded transaction so forced row-level
      * security confines them to the active organization and a deactivation takes
-     * effect on the very next request (IAM-01, IAM-02).</p>
+     * effect on the very next request.</p>
      *
      * @return the actor for this request
      */

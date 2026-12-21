@@ -1,3 +1,7 @@
+/**
+ * Types for lab/imaging requisition printing. They describe the printable order
+ * snapshot and sheet-layout choices without coupling to API fetching.
+ */
 import type { OrderCategory, OrderPriority } from '../../orderentry/entry/domain';
 
 /** Status of an order that may be considered for a patient requisition sheet. */

@@ -1,3 +1,7 @@
+/**
+ * Pure helpers for the pharmacy inbox view. They derive display text and query
+ * values from routed prescription snapshots without fetching or mutating state.
+ */
 import type { InboxItemResponse, StatusFilter } from './types';
 
 /**

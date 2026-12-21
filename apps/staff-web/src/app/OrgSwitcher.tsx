@@ -6,6 +6,7 @@ import { useBreakpoint } from '../theme/useBreakpoint';
 
 /** Props for the active-organization placeholder. */
 export interface OrgSwitcherProps {
+  /** Synthetic organizations the user may select from; no live membership lookup. */
   organizations: readonly SyntheticOrganization[];
 }
 

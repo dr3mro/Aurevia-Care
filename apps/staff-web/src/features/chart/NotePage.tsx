@@ -1,3 +1,7 @@
+/**
+ * Route page for loading and editing a single clinical note revision by id.
+ * Wires API commands for save/sign/amend/entered-in-error within active org.
+ */
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';
