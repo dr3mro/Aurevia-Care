@@ -1,3 +1,7 @@
+/**
+ * Presentational requisition sheet for one or more placed orders. It renders
+ * patient-facing order details in the chosen handout language and direction.
+ */
 import { MixedScriptText } from '../../../components/MixedScriptText';
 import { useTheme } from '../../../theme/ThemeProvider';
 import type { HandoutLanguage } from '../components/messages';

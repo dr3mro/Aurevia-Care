@@ -1,3 +1,7 @@
+/**
+ * Route table for the print feature. Print has no standalone screen; it exports
+ * an empty list so the feature-route glob discovers the module uniformly.
+ */
 import type { AppRoute } from '../../app/routes';
 
 /**

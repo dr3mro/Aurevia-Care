@@ -1,3 +1,8 @@
+/**
+ * Page container for the radiology worklist. It loads tenant- and site-scoped
+ * orders from the API, maps them to UI rows, and dispatches schedule/link/handoff
+ * commands while preserving typed drafts on failure.
+ */
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';

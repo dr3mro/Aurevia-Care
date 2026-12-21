@@ -1,3 +1,8 @@
+/**
+ * Entry point for printing lab/imaging requisition sheets. It blocks drafts,
+ * lets the clinician choose layout/language/reason, and reports confirmed prints
+ * so the owning screen can record the audit.
+ */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { Button } from '../../../components/Button';
