@@ -1,3 +1,8 @@
+/**
+ * Order-entry domain types and pure rules for draft editing and validation.
+ *
+ * Keeps catalog selection, tenant scoping and imaging-specific requirements explicit.
+ */
 import type { Role } from '../../../app/navigation';
 import type { CodedEntry } from '../../chart/domain';
 

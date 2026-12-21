@@ -1,3 +1,9 @@
+/**
+ * Chart Orders tab for tracking and reason-backed order commands.
+ *
+ * Shows tenant-scoped order status/delivery/result evidence and collects cancel
+ * or amend reasons before invoking injected command callbacks.
+ */
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import type { Locale } from '../../../i18n/messages';
 import { Button } from '../../../components/Button';
