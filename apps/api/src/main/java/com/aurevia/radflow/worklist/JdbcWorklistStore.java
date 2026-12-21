@@ -5,6 +5,8 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -201,8 +203,8 @@ public final class JdbcWorklistStore implements WorklistStore {
                 .addValue("reportedAt", timestamp(revision.reportedAt()), Types.TIMESTAMP_WITH_TIMEZONE);
     }
 
-    private static Timestamp timestamp(Instant value) {
-        return value == null ? null : Timestamp.from(value);
+    private static OffsetDateTime timestamp(Instant value) {
+        return value == null ? null : OffsetDateTime.ofInstant(value, ZoneOffset.UTC);
     }
 
     private static WorklistOrder mapOrder(ResultSet resultSet, int rowNumber) throws SQLException {

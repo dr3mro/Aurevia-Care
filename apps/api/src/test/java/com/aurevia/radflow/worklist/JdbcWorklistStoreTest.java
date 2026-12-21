@@ -13,6 +13,8 @@ import static org.mockito.Mockito.when;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -177,6 +179,17 @@ class JdbcWorklistStoreTest {
         when(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class)))
                 .thenReturn(List.of(revision));
         assertEquals(Modality.CT, store.insertRevision(revision).modality());
+
+        ArgumentCaptor<MapSqlParameterSource> insertParams = ArgumentCaptor.forClass(MapSqlParameterSource.class);
+        verify(jdbc).query(anyString(), insertParams.capture(), any(RowMapper.class));
+        MapSqlParameterSource inserted = insertParams.getValue();
+        OffsetDateTime expected = OffsetDateTime.ofInstant(AT, ZoneOffset.UTC);
+        assertEquals(expected, inserted.getValue("scheduledAt"));
+        assertEquals(expected, inserted.getValue("performedAt"));
+        assertEquals(expected, inserted.getValue("reportedAt"));
+        assertEquals(java.sql.Types.TIMESTAMP_WITH_TIMEZONE, inserted.getSqlType("scheduledAt"));
+        assertEquals(java.sql.Types.TIMESTAMP_WITH_TIMEZONE, inserted.getSqlType("performedAt"));
+        assertEquals(java.sql.Types.TIMESTAMP_WITH_TIMEZONE, inserted.getSqlType("reportedAt"));
 
         WorklistEvent event = new WorklistEvent(ORG, WorklistEventType.HANDOFF_RECORDED, "order-1", 3,
                 "patient-1", "site-a", "ACC-1", "actor-1", "ref", AT);

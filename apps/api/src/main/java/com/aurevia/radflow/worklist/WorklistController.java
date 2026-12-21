@@ -88,7 +88,8 @@ public final class WorklistController {
      */
     @GetMapping("/orders/{orderId}")
     public WorklistOrder read(@PathVariable String orderId, @RequestParam String site) {
-        return service.readForSite(context().organizationId(), site, orderId);
+        TenantContext context = context();
+        return transactions.execute(txStatus -> service.readForSite(context.organizationId(), site, orderId));
     }
 
     /**
@@ -101,7 +102,8 @@ public final class WorklistController {
     @GetMapping
     public List<WorklistEntry> worklist(@RequestParam String site,
                                         @RequestParam(required = false) WorklistStatus status) {
-        return service.worklist(context().organizationId(), site, status);
+        TenantContext context = context();
+        return transactions.execute(txStatus -> service.worklist(context.organizationId(), site, status));
     }
 
     /**
@@ -159,7 +161,8 @@ public final class WorklistController {
      */
     @GetMapping("/events")
     public List<WorklistEvent> events(@RequestParam String site) {
-        return service.eventsForSite(context().organizationId(), site);
+        TenantContext context = context();
+        return transactions.execute(txStatus -> service.eventsForSite(context.organizationId(), site));
     }
 
     private static TenantContext context() {
