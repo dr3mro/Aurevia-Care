@@ -64,19 +64,14 @@ class WorklistServiceTest {
     void setUp() {
         store = new InMemoryWorklistStore();
         directTx = org.mockito.Mockito.mock(TransactionTemplate.class);
-        org.mockito.Mockito.when(directTx.execute(anyTx())).thenAnswer(invocation ->
-                ((TransactionCallback<?>) invocation.getArgument(0)).doInTransaction(null));
+        org.mockito.Mockito.when(directTx.execute(org.mockito.Mockito.<TransactionCallback<Object>>any()))
+                .thenAnswer(invocation -> ((TransactionCallback<?>) invocation.getArgument(0)).doInTransaction(null));
         org.mockito.Mockito.doAnswer(invocation -> {
             ((java.util.function.Consumer<org.springframework.transaction.TransactionStatus>) invocation.getArgument(0))
                     .accept(null);
             return null;
         }).when(directTx).executeWithoutResult(org.mockito.Mockito.any());
         service = new WorklistService(store, Clock.fixed(AT, ZoneOffset.UTC), directTx);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static TransactionCallback<Object> anyTx() {
-        return org.mockito.Mockito.any(TransactionCallback.class);
     }
 
     private ReceiveCommand receive(String org, String orderId, String site, Set<String> roles) {
