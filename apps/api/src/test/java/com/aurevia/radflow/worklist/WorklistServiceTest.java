@@ -54,11 +54,13 @@ class WorklistServiceTest {
     private static final Set<String> INTERPRETER = Set.of("radiology_interpreter");
     private static final Set<String> NO_ROLE = Set.of("finance");
 
+    private InMemoryWorklistStore store;
     private WorklistService service;
 
     @BeforeEach
     void setUp() {
-        service = new WorklistService(Clock.fixed(AT, ZoneOffset.UTC));
+        store = new InMemoryWorklistStore();
+        service = new WorklistService(store, Clock.fixed(AT, ZoneOffset.UTC));
     }
 
     private ReceiveCommand receive(String org, String orderId, String site, Set<String> roles) {
@@ -131,7 +133,7 @@ class WorklistServiceTest {
         assertEquals(ORDER, service.read(ORG, ORDER).orderId());
 
         // No skipped transition is possible from RECEIVED on a fresh order.
-        WorklistService fresh = new WorklistService(Clock.fixed(AT, ZoneOffset.UTC));
+        WorklistService fresh = new WorklistService(new InMemoryWorklistStore(), Clock.fixed(AT, ZoneOffset.UTC));
         fresh.receive(receive(ORG, ORDER, SITE_A, STAFF));
         assertEquals("INVALID_TRANSITION", code(() -> fresh.linkStudy(new LinkStudyCommand(
                 ORG, ACTOR, STAFF, ORDER, SITE_A, 1, UID, PATIENT, ACC, WORKSTATION))));
@@ -409,5 +411,50 @@ class WorklistServiceTest {
         assertEquals(404, status(() -> service.linkStudy(new LinkStudyCommand(ORG, ACTOR, STAFF,
                 "missing", SITE_A, 1, UID, PATIENT, ACC, WORKSTATION))));
         assertEquals(WorklistStatus.SCHEDULED, service.read(ORG, ORDER).status());
+    }
+
+    @Test
+    void restart_survival_new_service_instance_reads_same_store() {
+        WorklistOrder received = received();
+        service.schedule(new ScheduleCommand(ORG, ACTOR, STAFF, ORDER, SITE_A, received.version(),
+                SCHEDULED, Modality.CT, ACC, ISSUER));
+
+        WorklistService restarted = new WorklistService(store, Clock.fixed(AT, ZoneOffset.UTC));
+        WorklistOrder current = restarted.read(ORG, ORDER);
+        assertEquals(WorklistStatus.SCHEDULED, current.status());
+        assertEquals(2, current.version());
+        assertEquals(ACC, current.accession());
+        assertEquals(2, restarted.history(ORG, ORDER).size());
+        assertEquals(2, restarted.events(ORG).size());
+        assertEquals(1, restarted.worklist(ORG, SITE_A, WorklistStatus.SCHEDULED).size());
+    }
+
+    @Test
+    void stale_cas_conflict_is_reported_when_insert_revision_returns_null() {
+        WorklistOrder receivedOrder = new WorklistOrder(ORG, ORDER, SITE_A, PATIENT, "CT-CHEST",
+                Urgency.ROUTINE, "q", REFERRER, WorklistStatus.RECEIVED, 1,
+                null, null, null, null, null, null, null, null, null, null);
+        WorklistOrder scheduledOrder = new WorklistOrder(ORG, ORDER, SITE_A, PATIENT, "CT-CHEST",
+                Urgency.ROUTINE, "q", REFERRER, WorklistStatus.SCHEDULED, 2,
+                SCHEDULED, Modality.CT, ACC, ISSUER, null, null, null, null, null, null);
+        WorklistOrder performedOrder = new WorklistOrder(ORG, ORDER, SITE_A, PATIENT, "CT-CHEST",
+                Urgency.ROUTINE, "q", REFERRER, WorklistStatus.PERFORMED, 3,
+                SCHEDULED, Modality.CT, ACC, ISSUER, UID, WORKSTATION, PATIENT, ACC, AT, null);
+
+        WorklistStore race = org.mockito.Mockito.mock(WorklistStore.class);
+        org.mockito.Mockito.when(race.insertRevision(org.mockito.Mockito.any())).thenReturn(null);
+        WorklistService racing = new WorklistService(race, Clock.fixed(AT, ZoneOffset.UTC));
+
+        org.mockito.Mockito.when(race.findCurrent(ORG, ORDER)).thenReturn(receivedOrder);
+        assertEquals("STALE_VERSION", code(() -> racing.schedule(new ScheduleCommand(ORG, ACTOR, STAFF,
+                ORDER, SITE_A, 1, SCHEDULED, Modality.CT, ACC, ISSUER))));
+
+        org.mockito.Mockito.when(race.findCurrent(ORG, ORDER)).thenReturn(scheduledOrder);
+        assertEquals("STALE_VERSION", code(() -> racing.linkStudy(new LinkStudyCommand(ORG, ACTOR, STAFF,
+                ORDER, SITE_A, 2, UID, PATIENT, ACC, WORKSTATION))));
+
+        org.mockito.Mockito.when(race.findCurrent(ORG, ORDER)).thenReturn(performedOrder);
+        assertEquals("STALE_VERSION", code(() -> racing.report(new ReportCommand(ORG, ACTOR, STAFF,
+                ORDER, SITE_A, 3))));
     }
 }
