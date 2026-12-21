@@ -3,9 +3,8 @@ package com.aurevia.patient;
 import java.util.List;
 
 /**
- * A patient together with synthetic likely-duplicate candidates (IAM-03).
+ * A patient together with synthetic likely-duplicate candidates.
  *
- * @return this record
  */
 public record PatientView(Patient patient, List<Patient> duplicates) {
 

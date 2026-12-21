@@ -1,4 +1,9 @@
-/** Presentational components for laboratory result entry and verification. */
+/**
+ * Presentational components for laboratory result entry and verification.
+ *
+ * Renders observation entry, change warnings and the second-user verification
+ * summary without performing I/O or mutating server state.
+ */
 
 import { MixedScriptText } from '../../components/MixedScriptText';
 import type { Locale } from '../../i18n/messages';

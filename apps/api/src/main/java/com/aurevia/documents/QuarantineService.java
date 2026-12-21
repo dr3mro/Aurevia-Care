@@ -22,8 +22,8 @@ import com.aurevia.documents.DocumentContract.UploadRequest;
 import com.aurevia.documents.DocumentContract.View;
 
 /**
- * Domain service for X-03 upload validation, private quarantine and mediated
- * download (ARC-06).
+ * Domain service for upload validation, private quarantine, and mediated
+ * download.
  *
  * <p>An upload is accepted only after its content type, leading bytes, file
  * name, size and checksum all validate. Patient and context bindings come from

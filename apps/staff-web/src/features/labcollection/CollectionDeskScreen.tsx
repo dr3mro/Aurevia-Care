@@ -1,3 +1,8 @@
+/**
+ * Presentational lab collection workspace. Composes search, identity
+ * verification, collection, label and rejection panels and clears drafts when
+ * the selected order changes to prevent cross-patient carryover.
+ */
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { defined } from '../../components/invariant';

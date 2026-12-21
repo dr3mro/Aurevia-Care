@@ -1,3 +1,9 @@
+/**
+ * Credentialed fetch transport for the staff web. It enforces CSRF on writes,
+ * attaches correlation ids, bounds requests with an abort deadline, retries only
+ * safe GETs on network/timeout failure, and normalises every failure into a typed
+ * {@link TransportError} so screens never render raw response text.
+ */
 import type { RequestDescriptor } from './client';
 
 const CORRELATION_HEADER = 'X-Correlation-Id';
@@ -34,11 +40,21 @@ export interface TransportErrorDetails {
  * body text is never copied into logs or UI through the error message.
  */
 export class TransportError extends Error {
+  /** User-facing failure category; drives which state view is rendered. */
   readonly kind: TransportErrorKind;
+  /** Opaque request correlation id for support/diagnostics, never clinical data. */
   readonly correlationId: string | undefined;
+  /** Machine-readable server error code when the response provided one. */
   readonly code: string | undefined;
+  /** Server-requested retry delay in seconds (rate-limited responses only). */
   readonly retryAfterSeconds: number | undefined;
 
+  /**
+   * Create a typed transport failure.
+   *
+   * @param kind - The failure category used to select the UI state.
+   * @param details - Diagnostic metadata recovered from the response or client.
+   */
   constructor(kind: TransportErrorKind, details: TransportErrorDetails) {
     super(`Request failed: ${kind}`);
     this.name = 'TransportError';

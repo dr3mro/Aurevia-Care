@@ -1,3 +1,9 @@
+/**
+ * Presentational patient search results table.
+ *
+ * Keeps clinical columns visible at all breakpoints and uses a keyboard-scrollable
+ * region on compact layouts instead of hiding data.
+ */
 import type { Locale } from '../../i18n/messages';
 import { Link } from '../../app/router';
 import { MixedScriptText } from '../../components/MixedScriptText';

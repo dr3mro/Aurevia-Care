@@ -1,3 +1,8 @@
+/**
+ * Static screen-map model for staff navigation. It defines role-scoped routes,
+ * group ordering, and bilingual labels so the shell can render and authorize
+ * navigation without fetching route metadata.
+ */
 import type { Locale } from '../i18n/messages';
 
 /**
@@ -87,7 +92,9 @@ export interface NavigationItem {
   id: string;
   /** Stable route; opaque identifiers only, no patient names or free text. */
   route: string;
+  /** Screen-map group used for rail grouping and headings. */
   group: NavigationGroup;
+  /** Message key for the translated item label. */
   labelKey: NavigationLabelKey;
   /** Roles allowed to use the item; `staff` means the table's "all staff". */
   roles: Role[];
@@ -415,7 +422,9 @@ export function canAccessRoute(role: Role, pattern: string): boolean {
 
 /** Items of one group, used to render the grouped rail. */
 export interface NavigationGrouping {
+  /** Group identifier/heading key source. */
   group: NavigationGroup;
+  /** Items in the group, in screen-map order. */
   items: NavigationItem[];
 }
 

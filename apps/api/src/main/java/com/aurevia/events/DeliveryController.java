@@ -27,7 +27,7 @@ import com.aurevia.events.DurableEventContract.RetryResult;
 import com.aurevia.events.DurableEventContract.ReviewRequest;
 
 /**
- * Thin HTTP adapter for ARC-05 durable delivery.
+ * Thin HTTP adapter for durable event delivery.
  *
  * <p>All tenant derivation, authorization, idempotency, ordering, backoff and
  * review decisions live in
@@ -43,7 +43,7 @@ public class DeliveryController {
     /**
      * Create the controller.
      *
-     * @param service ARC-05 durable delivery domain service
+     * @param service durable delivery domain service
      */
     public DeliveryController(DurableEventService service) {
         this.service = service;

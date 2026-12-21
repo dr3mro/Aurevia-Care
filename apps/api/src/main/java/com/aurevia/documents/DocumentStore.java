@@ -11,7 +11,7 @@ import com.aurevia.documents.DocumentContract.PdfJob;
 import com.aurevia.documents.DocumentContract.ReleaseDecision;
 
 /**
- * Tenant-scoped persistence boundary for the X-03 document slice (ARC-06).
+ * Tenant-scoped persistence boundary for the document artifact workflow.
  *
  * <p>Every read takes the active organization explicitly so a caller cannot
  * reach another tenant's row by guessing a local identifier. State changes use

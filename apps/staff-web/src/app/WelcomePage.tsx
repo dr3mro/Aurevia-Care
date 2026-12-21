@@ -1,3 +1,7 @@
+/**
+ * Default landing route for the staff portal. It keeps a stable, data-free
+ * entry point until role-aware worklists are wired to real services.
+ */
 import { EmptyState } from '../components/StateViews';
 import { useI18n } from '../i18n/I18nProvider';
 import { useBreakpoint } from '../theme/useBreakpoint';

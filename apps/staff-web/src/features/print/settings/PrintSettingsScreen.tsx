@@ -1,3 +1,8 @@
+/**
+ * Admin screen for per-facility print profiles. It shows the effective version,
+ * version history, and a validated editor that proposes/approves immutable
+ * effective-dated versions for the active tenant.
+ */
 import { useState } from 'react';
 import { Button } from '../../../components/Button';
 import { Form } from '../../../components/Form';

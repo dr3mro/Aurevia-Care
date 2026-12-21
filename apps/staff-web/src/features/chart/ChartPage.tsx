@@ -1,3 +1,8 @@
+/**
+ * Route page for the longitudinal patient chart. Fetches patient/chart pages for
+ * the active organization and accumulates cursor pages while clearing state on
+ * org/patient switches to prevent stale-tenant rows.
+ */
 import { useState } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';
 import { useApi } from '../../api/useApi';

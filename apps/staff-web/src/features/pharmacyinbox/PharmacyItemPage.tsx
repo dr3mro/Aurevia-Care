@@ -1,3 +1,8 @@
+/**
+ * Prescription detail and command workflow for pharmacy staff. It loads one
+ * routed prescription, shows its status history, and submits accept/reject/
+ * clarification/dispensing commands without discarding typed input on failure.
+ */
 import { useEffect, useState } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';
 import type { TransportError } from '../../api/transport';

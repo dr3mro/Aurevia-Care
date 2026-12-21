@@ -1,3 +1,8 @@
+/**
+ * Shared modal handout preview. It shows loading/error/refused/ready states,
+ * collects print reason and handout language, and contains keyboard focus while
+ * open so the print action is auditable and accessible.
+ */
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { Button } from '../../../components/Button';

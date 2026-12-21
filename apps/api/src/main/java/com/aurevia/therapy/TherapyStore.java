@@ -8,7 +8,7 @@ import com.aurevia.therapy.TherapyContract.TherapyAggregate;
 import com.aurevia.therapy.TherapyContract.TherapyAuditEvent;
 
 /**
- * Persistence boundary for the PT-01 therapy workflow.
+ * Persistence boundary for the therapy workflow.
  *
  * <p>Every method is scoped by the caller's active organization so two tenants
  * with identical local identifiers remain isolated. A production implementation

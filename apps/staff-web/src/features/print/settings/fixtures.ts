@@ -1,3 +1,7 @@
+/**
+ * Synthetic, non-patient fixtures for print profile settings. They exercise
+ * effective-dated version history and tenant scoping without real assets.
+ */
 import { defined } from '../../../components/invariant';
 /** Synthetic, non-patient fixtures for the print profile settings screen. */
 

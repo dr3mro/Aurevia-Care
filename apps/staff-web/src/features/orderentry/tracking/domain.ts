@@ -1,3 +1,8 @@
+/**
+ * Order-tracking domain types and pure rules for chart Orders tab actions.
+ *
+ * Encodes status meaning, cancel/amend eligibility and tenant filtering.
+ */
 import type { DeliveryMode } from '../entry/domain';
 
 /**

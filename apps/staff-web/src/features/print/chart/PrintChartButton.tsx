@@ -1,3 +1,7 @@
+/**
+ * Print entry point for chart summaries and signed reports. It previews the
+ * handout, requires a print reason, and only emits a confirmed print action.
+ */
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../../components/Button';
 import type { PersonName } from '../../../i18n/format';

@@ -6,7 +6,7 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * Bounded action matrix for the PAT-03 slice.
+ * Bounded action matrix for the slice.
  *
  * <p>Enrollment administration, privacy-officer dispute handling and patient
  * self-service are separated: a clinician has no account-administration action,

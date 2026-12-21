@@ -1,3 +1,8 @@
+/**
+ * Localized labels for the chart Orders tab.
+ *
+ * Uses a local labels module name to avoid the repository-wide messages registry.
+ */
 import type { Locale } from '../../../i18n/messages';
 import type { EntryMessageKey } from '../entry/messages';
 import type { TrackedOrderStatus } from './domain';

@@ -1,3 +1,8 @@
+/**
+ * Localized labels and message helpers for patient registration and search.
+ *
+ * Keys are parity-checked across locales to prevent missing or drifting copy.
+ */
 import type { Locale } from '../../i18n/messages';
 import { fillMessagePlaceholders } from '../duplicates/messagePlaceholders';
 

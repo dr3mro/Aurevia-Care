@@ -13,7 +13,8 @@ export interface ActiveOrganizationContextValue {
  * behaves like `OrgSwitcher` (which starts on its first option) when no
  * provider is mounted. The owner of `src/app/OrgSwitcher.tsx` must mount this
  * provider with the switcher's selected id for live tenant changes to refetch;
- * that file is outside the READY-20 scope.
+ * `useApi` keys requests by this id so a tenant switch clears stale data before
+ * the new tenant's response renders.
  */
 export const ActiveOrganizationContext = createContext<ActiveOrganizationContextValue>({
   organizationId: syntheticFacility.organizationId,

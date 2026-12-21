@@ -6,9 +6,13 @@ import { useBreakpoint } from '../theme/useBreakpoint';
 
 /** Props for a labelled form with an explicit submit action. */
 export interface FormProps {
+  /** Accessible form name. */
   label: string;
+  /** Visible submit button label. */
   submitLabel: string;
+  /** Called after native submit is prevented; caller owns the command. */
   onSubmit: () => void;
+  /** Form fields/content rendered before the submit action. */
   children: ReactNode;
 }
 

@@ -1,3 +1,7 @@
+/**
+ * Lazy-loaded route table for chart and clinical-note screens. Kept in the
+ * feature so chart navigation can change without editing the shared registry.
+ */
 import { lazy } from 'react';
 import type { AppRoute } from '../../app/routes';
 

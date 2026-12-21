@@ -1,3 +1,7 @@
+/**
+ * Bilingual labels for chart-summary and signed-report printing. The dictionary
+ * is parity-checked (en/ar) and used only for UI chrome, not clinical content.
+ */
 import type { Locale } from '../../../i18n/messages';
 import type { ChartPrintSection, LeftOutReason } from './domain';
 

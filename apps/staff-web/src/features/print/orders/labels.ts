@@ -1,3 +1,7 @@
+/**
+ * Bilingual labels for order requisition sheets and the order print button.
+ * Shared print-dialog words stay in the print messages bundle to avoid drift.
+ */
 import type { Locale } from '../../../i18n/messages';
 import type { OrderPriority } from '../../orderentry/entry/domain';
 

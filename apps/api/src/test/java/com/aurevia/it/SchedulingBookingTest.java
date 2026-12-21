@@ -636,6 +636,71 @@ class SchedulingBookingTest {
     }
 
     @Test
+    void fallBackIntervalOutsideAvailabilityIsRejectedButValidOffsetsRemainBookable() throws Exception {
+        execute(ORG_A, "admin-a",
+                "INSERT INTO public.facility (organization_id, code, name, time_zone) "
+                        + "VALUES ('" + ORG_A + "', 'NYC', 'New York clinic', 'America/New_York')");
+        execute(ORG_A, "admin-a",
+                "INSERT INTO public.scheduling_resource "
+                        + "(organization_id, facility_id, kind, code, display_name) "
+                        + "SELECT '" + ORG_A + "', id, 'clinician', 'DR-NY', 'Synthetic DR-NY' "
+                        + "FROM public.facility WHERE code = 'NYC'");
+        execute(ORG_A, "admin-a",
+                "INSERT INTO public.scheduling_resource "
+                        + "(organization_id, facility_id, kind, code, display_name) "
+                        + "SELECT '" + ORG_A + "', id, 'room', 'RM-NY', 'Synthetic RM-NY' "
+                        + "FROM public.facility WHERE code = 'NYC'");
+        // Sunday (ISODOW 7) 01:15-01:30 local New York time for both protected resources.
+        for (String resource : List.of("DR-NY", "RM-NY")) {
+            execute(ORG_A, "admin-a",
+                    "INSERT INTO public.resource_availability "
+                            + "(organization_id, resource_id, weekday, start_local, end_local) "
+                            + "SELECT '" + ORG_A + "', r.id, 7, TIME '01:15', TIME '01:30' "
+                            + "FROM public.scheduling_resource r WHERE r.code = '" + resource + "'");
+        }
+
+        // 2027-11-07 fall-back: 05:50Z is 01:50 EDT, 06:20Z is 01:20 EST (DST fold).
+        // The local ends appear inside 01:15-01:30 when compared separately, but the
+        // interval crosses the fall-back and must be rejected.
+        Instant foldStart = Instant.parse("2027-11-07T05:50:00Z");
+        ResponseEntity<String> folded = send(HttpMethod.POST, "/api/v1/appointments",
+                bookingBody("NYC", patientId(ORG_A), "NEW", "DR-NY", "RM-NY", foldStart, null),
+                "reception-a", ORG_A);
+        assertEquals(422, folded.getStatusCode().value(), folded.getBody());
+        assertEquals("OUTSIDE_AVAILABILITY", text(folded, "/code"));
+
+        // Same local window on the EDT side is fully inside 01:15-01:30.
+        Instant edtStart = Instant.parse("2027-11-07T05:15:00Z");
+        ResponseEntity<String> edt = send(HttpMethod.POST, "/api/v1/appointments",
+                bookingBody("NYC", patientId(ORG_A), "FOLLOW", "DR-NY", "RM-NY", edtStart, null),
+                "reception-a", ORG_A);
+        assertEquals(HttpStatus.CREATED, edt.getStatusCode(), edt.getBody());
+
+        // Same local window on the EST side is fully inside 01:15-01:30.
+        Instant estStart = Instant.parse("2027-11-07T06:15:00Z");
+        ResponseEntity<String> est = send(HttpMethod.POST, "/api/v1/appointments",
+                bookingBody("NYC", patientId(ORG_A), "FOLLOW", "DR-NY", "RM-NY", estStart, null),
+                "reception-a", ORG_A);
+        assertEquals(HttpStatus.CREATED, est.getStatusCode(), est.getBody());
+
+        // Regular-day booking still works (Sunday 2027-10-31, EDT, no DST transition).
+        Instant regular = Instant.parse("2027-10-31T05:15:00Z");
+        ResponseEntity<String> regularBooking = send(HttpMethod.POST, "/api/v1/appointments",
+                bookingBody("NYC", patientId(ORG_A), "FOLLOW", "DR-NY", "RM-NY", regular, null),
+                "reception-a", ORG_A);
+        assertEquals(HttpStatus.CREATED, regularBooking.getStatusCode(), regularBooking.getBody());
+
+        // Out-of-window slot remains bookable only with a recorded override.
+        Instant outOfWindow = Instant.parse("2027-10-31T06:00:00Z");
+        ResponseEntity<String> overridden = send(HttpMethod.POST, "/api/v1/appointments",
+                bookingBody("NYC", patientId(ORG_A), "NEW", "DR-NY", "RM-NY", outOfWindow,
+                        "urgent DST add-on approved by duty clinician"),
+                "reception-a", ORG_A);
+        assertEquals(HttpStatus.CREATED, overridden.getStatusCode(), overridden.getBody());
+        assertEquals("urgent DST add-on approved by duty clinician", text(overridden, "/overrideReason"));
+    }
+
+    @Test
     void outsideAvailabilityNeedsARecordedOverride() {
         Instant outside = riyadhMonday(2, 20, 0);
         ResponseEntity<String> refused = book("DR-A", "ROOM-1", outside, "reception-a", ORG_A);

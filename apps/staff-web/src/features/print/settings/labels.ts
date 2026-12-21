@@ -1,3 +1,7 @@
+/**
+ * Bilingual labels for the print profile settings screen. Keys are parity-checked
+ * across en/ar so administrators see equivalent wording in both locales.
+ */
 import type { Locale } from '../../../i18n/messages';
 import { fillMessagePlaceholders } from '../../duplicates/messagePlaceholders';
 import type { MessageValues } from '../../duplicates/messagePlaceholders';

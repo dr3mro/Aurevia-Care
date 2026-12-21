@@ -1,3 +1,8 @@
+/**
+ * Bilingual (en/ar) labels for the pharmacy inbox and detail screens. The
+ * feature owns this dictionary so pharmacy wording stays parity-checked without
+ * editing the shared bundle.
+ */
 import type { Locale } from '../../i18n/messages';
 import type { PrescriptionState, StatusFilter } from './types';
 

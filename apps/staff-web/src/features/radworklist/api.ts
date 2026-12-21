@@ -1,3 +1,8 @@
+/**
+ * Real-API client for the radiology worklist. It builds tenant-scoped read and
+ * command descriptors, keeps idempotency/version headers in the shared builder,
+ * and projects wire rows into the UI's display model.
+ */
 import { buildRequestDescriptor } from '../../api/client';
 import type { RequestDescriptor, RequestMeta } from '../../api/client';
 import { send } from '../../api/transport';
