@@ -1,3 +1,8 @@
+/**
+ * Scheduling domain types and pure rules. Owns the visit lifecycle, tenant-
+ * scoped worklist selection and protected-slot conflict checks so UI and tests
+ * share one invariant source without crossing tenant boundaries.
+ */
 import type { PersonName } from '../../i18n/format';
 
 /**

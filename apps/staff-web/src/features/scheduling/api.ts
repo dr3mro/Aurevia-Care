@@ -1,3 +1,8 @@
+/**
+ * API client for the scheduling worklist. Builds tenant-scoped request
+ * descriptors, maps wire appointment states to the UI domain, and keeps command
+ * URLs, idempotency and version headers owned by the shared request builder.
+ */
 import { buildRequestDescriptor } from '../../api/client';
 import type { RequestDescriptor, RequestMeta } from '../../api/client';
 import { send } from '../../api/transport';

@@ -1,3 +1,8 @@
+/**
+ * Viewport and input media-query hooks for responsive layout. They report
+ * layout/input classes only and never change authorization or data; when
+ * `matchMedia` is unavailable they fall back to safe defaults.
+ */
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 import { getMatchMedia } from './matchMedia';
 import { BREAKPOINT_MEDIA_QUERIES } from './breakpoints';
