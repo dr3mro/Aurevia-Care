@@ -69,7 +69,15 @@ class WorklistControllerHttpTest {
     @BeforeEach
     void setUp() throws Exception {
         store = new InMemoryWorklistStore();
-        service = new WorklistService(store, Clock.fixed(Instant.parse(AT), ZoneOffset.UTC));
+        TransactionTemplate serviceTx = mock(TransactionTemplate.class);
+        when(serviceTx.execute(any())).thenAnswer(invocation ->
+                ((TransactionCallback<?>) invocation.getArgument(0)).doInTransaction(null));
+        org.mockito.Mockito.doAnswer(invocation -> {
+            ((java.util.function.Consumer<org.springframework.transaction.TransactionStatus>) invocation.getArgument(0))
+                    .accept(null);
+            return null;
+        }).when(serviceTx).executeWithoutResult(any());
+        service = new WorklistService(store, Clock.fixed(Instant.parse(AT), ZoneOffset.UTC), serviceTx);
         staff = mock(StaffRepository.class);
         when(staff.activeRoles(SUBJECT)).thenReturn(List.of("radiology_staff"));
         transactions = mock(TransactionTemplate.class);
@@ -330,7 +338,15 @@ class WorklistControllerHttpTest {
                         .header("X-Active-Organization", ORG))
                 .andExpect(status().isOk());
 
-        WorklistService restarted = new WorklistService(store, Clock.fixed(Instant.parse(AT), ZoneOffset.UTC));
+        TransactionTemplate restartedTx = mock(TransactionTemplate.class);
+        when(restartedTx.execute(any())).thenAnswer(invocation ->
+                ((TransactionCallback<?>) invocation.getArgument(0)).doInTransaction(null));
+        org.mockito.Mockito.doAnswer(invocation -> {
+            ((java.util.function.Consumer<org.springframework.transaction.TransactionStatus>) invocation.getArgument(0))
+                    .accept(null);
+            return null;
+        }).when(restartedTx).executeWithoutResult(any());
+        WorklistService restarted = new WorklistService(store, Clock.fixed(Instant.parse(AT), ZoneOffset.UTC), restartedTx);
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("synthetic-auth");
         MockMvc restartedMvc = MockMvcBuilders.standaloneSetup(

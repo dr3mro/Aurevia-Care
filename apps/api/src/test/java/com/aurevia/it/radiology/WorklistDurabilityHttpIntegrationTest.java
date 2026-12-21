@@ -175,6 +175,25 @@ class WorklistDurabilityHttpIntegrationTest {
         assertEquals(200, scheduled.getStatusCode().value());
         assertEquals("SCHEDULED", MAPPER.readTree(scheduled.getBody()).get("status").asText());
 
+        Map<String, Object> wrongLink = Map.of(
+                "expectedVersion", 2,
+                "performingSiteId", SITE_A,
+                "studyInstanceUid", "1.2.840.113619.2.55.3.it",
+                "patientId", "patient-wrong",
+                "accession", "ACC-IT-1",
+                "workstationRef", "pacs-it");
+        ResponseEntity<String> refused = post("/api/v1/radiology/worklist/orders/" + orderId + "/studies",
+                SUBJECT, ORG_A, wrongLink);
+        assertEquals(422, refused.getStatusCode().value());
+        JsonNode refusedBody = MAPPER.readTree(refused.getBody());
+        assertEquals("LABEL_MISMATCH", refusedBody.get("code").asText());
+
+        ResponseEntity<String> afterRefusal = get("/api/v1/radiology/worklist/orders/" + orderId + "?site=" + SITE_A,
+                SUBJECT, ORG_A);
+        JsonNode unchanged = MAPPER.readTree(afterRefusal.getBody());
+        assertEquals("SCHEDULED", unchanged.get("status").asText());
+        assertEquals(2, unchanged.get("version").asInt());
+
         Map<String, Object> link = Map.of(
                 "expectedVersion", 2,
                 "performingSiteId", SITE_A,
@@ -223,7 +242,14 @@ class WorklistDurabilityHttpIntegrationTest {
                     "SELECT COUNT(*) FROM public.radflow_worklist_event "
                             + "WHERE organization_id = '" + ORG_A + "' AND order_id = '" + orderId + "'")) {
                 assertTrue(rs.next());
-                assertEquals(4, rs.getInt(1)); // received + scheduled + performed + handoff
+                assertEquals(5, rs.getInt(1)); // received + scheduled + refused + performed + handoff
+            }
+            try (var rs = statement.executeQuery(
+                    "SELECT COUNT(*) FROM public.radflow_worklist_event "
+                            + "WHERE organization_id = '" + ORG_A + "' AND order_id = '" + orderId + "' "
+                            + "AND event_type = 'STUDY_LINK_REFUSED'")) {
+                assertTrue(rs.next());
+                assertEquals(1, rs.getInt(1));
             }
         }
     }

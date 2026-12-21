@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aurevia.api.ApiException;
 import com.aurevia.radflow.worklist.WorklistCommands.LinkStudyCommand;
@@ -34,16 +36,25 @@ public final class WorklistService {
 
     private final WorklistStore store;
     private final Clock clock;
+    private final TransactionTemplate transactions;
 
     /**
      * Create the worklist service.
      *
-     * @param store durable worklist store for revisions and domain facts
-     * @param clock application clock used for occurrence times and hand-off time
+     * @param store        durable worklist store for revisions and domain facts
+     * @param clock        application clock used for occurrence times and hand-off time
+     * @param transactions transaction template used to persist refusal facts independently
      */
-    public WorklistService(WorklistStore store, Clock clock) {
+    public WorklistService(WorklistStore store, Clock clock, TransactionTemplate transactions) {
         this.store = store;
         this.clock = clock;
+        if (transactions.getTransactionManager() == null) {
+            this.transactions = transactions;
+        } else {
+            TransactionTemplate refusalTx = new TransactionTemplate(transactions.getTransactionManager());
+            refusalTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            this.transactions = refusalTx;
+        }
     }
 
     /**
@@ -148,9 +159,11 @@ public final class WorklistService {
         requireVersion(current, command.expectedVersion());
         requireTransition(current, WorklistStatus.PERFORMED);
         // A label mismatch is emitted as a refusal fact without changing the order
-        // revision, so a bad external link cannot advance the worklist.
+        // revision, so a bad external link cannot advance the worklist. The refusal is
+        // committed in its own transaction so the audit fact survives the rejected command.
         if (!matches(current, command.patientId(), command.accession())) {
-            emit(current, WorklistEventType.STUDY_LINK_REFUSED, command.studyInstanceUid(), command.subject());
+            transactions.executeWithoutResult(status -> emit(current, WorklistEventType.STUDY_LINK_REFUSED,
+                    command.studyInstanceUid(), command.subject()));
             throw new ApiException(422, "LABEL_MISMATCH", "patient and accession must match the order");
         }
         WorklistOrder performed = new WorklistOrder(current.organizationId(), current.orderId(),
