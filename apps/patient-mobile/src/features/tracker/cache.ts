@@ -15,6 +15,10 @@ export class TrackerCache {
   /**
    * Hold one item for the current app process.
    *
+   * This is an in-memory projection only (no secrets, no clinical record, no
+   * disk/AsyncStorage/secure-store write). Session boundaries (sign-out/idle
+   * timeout) own lifetime, not a TTL, so data cannot outlive the session.
+   *
    * @param item tracker projection keyed by its item identifier
    */
   put(item: TrackerItem): void {
