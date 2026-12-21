@@ -11,7 +11,7 @@ import com.aurevia.messaging.units.MessagingContract.MessagingAudit;
 import com.aurevia.messaging.units.MessagingContract.PatientUnitConnection;
 
 /**
- * Persistence boundary for the MSG-01 / ARC-07 slice.
+ * Persistence boundary for the care-unit directory and connection slice.
  *
  * <p>Every read and write carries the active organization explicitly, so a
  * caller cannot cross tenant boundaries even when local identifiers are
@@ -40,7 +40,7 @@ public interface MessagingStore {
     List<String> activeRoles(String organizationId, String subject);
 
     /**
-     * List the patient charts independently verified for this account (IAM-05).
+     * List the patient charts independently verified for this account.
      *
      * @param organizationId active organization
      * @param subject        authenticated subject

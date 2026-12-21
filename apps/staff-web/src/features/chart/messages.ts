@@ -1,3 +1,8 @@
+/**
+ * Localized copy for the longitudinal chart feature. Keys are parity-checked
+ * across English and Arabic so chart labels, states and command feedback stay
+ * aligned without touching the shared i18n bundle.
+ */
 import type { Locale } from '../../i18n/messages';
 import type { ChartVerification } from './domain';
 

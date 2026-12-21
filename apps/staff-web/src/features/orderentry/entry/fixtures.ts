@@ -1,21 +1,30 @@
+/**
+ * Synthetic order-entry fixtures for catalog, allergy and draft scenarios.
+ *
+ * Tenants, identifiers and clinical values are invented; cross-tenant reuse of
+ * local ids is intentional to prove tenant-scoped filtering.
+ */
 import { defined } from '../../../components/invariant';
 import { syntheticOrganizations } from '../../../fixtures/synthetic';
 import type { CodedEntry } from '../../chart/domain';
 import type { ActiveOrder, CatalogItem, SavedOrderDraft } from './domain';
 
-/** Two synthetic tenants; the same local identifiers are reused across them. */
+/** Alpha tenant id for order-entry fixtures and tenant-switch tests. */
 export const entryAlphaOrganizationId = defined(
   syntheticOrganizations[0],
   'entry alpha organization',
 ).id;
+/** Beta tenant id used to prove catalog and active-order isolation. */
 export const entryBetaOrganizationId = defined(
   syntheticOrganizations[1],
   'entry beta organization',
 ).id;
 
-/** Opaque local identifiers used only by synthetic fixtures. */
+/** Opaque synthetic patient id used by order-entry fixtures. */
 export const syntheticPatientLocalId = 'patient-001';
+/** Opaque synthetic encounter id used by order-entry fixtures. */
 export const syntheticEncounterLocalId = 'enc-001';
+/** Opaque synthetic facility id used by order-entry fixtures. */
 export const syntheticFacilityId = 'MAIN';
 
 /** Synthetic orderable catalog for the chart, including retired and cross-tenant items. */

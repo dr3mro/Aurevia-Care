@@ -4,6 +4,7 @@ import { ErrorState } from '../components/StateViews';
 
 /** Props for the application-wide render-error boundary. */
 export interface ErrorBoundaryProps {
+  /** Application subtree protected by the boundary. */
   children: ReactNode;
 }
 

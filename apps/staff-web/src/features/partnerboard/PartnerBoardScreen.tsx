@@ -1,4 +1,9 @@
-/** Presentational components for the partner interface and outage board. */
+/**
+ * Presentational components for the partner interface and outage board.
+ *
+ * The screen renders health, backlog and manual fallback guidance as read-only
+ * operational state; no commands or partner calls are issued here.
+ */
 
 import { MixedScriptText } from '../../components/MixedScriptText';
 import { formatInstant } from '../../i18n/format';

@@ -1,3 +1,8 @@
+/**
+ * Renders chart document associations with version/language/checksum/void state.
+ * Uses a table on wider viewports and cards on compact viewports without hiding
+ * fields or changing action availability.
+ */
 import type { ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { MixedScriptText } from '../../components/MixedScriptText';

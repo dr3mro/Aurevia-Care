@@ -29,7 +29,7 @@ import com.aurevia.finance.FinanceRepository.Replay;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * FIN-01 self-pay finance workflow.
+ * Self-pay finance workflow.
  *
  * <p>Each command runs in one tenant-guarded transaction: authorization is
  * re-derived from the authoritative folds, the version and state preconditions

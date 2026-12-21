@@ -1,3 +1,7 @@
+/**
+ * Scheduling form for a received imaging order. It collects time, approved
+ * modality, and accession/issuer and keeps the draft local until submit.
+ */
 import { useState } from 'react';
 import { Form } from '../../components/Form';
 import { FormField } from '../../components/FormField';

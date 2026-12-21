@@ -22,7 +22,7 @@ import com.aurevia.therapy.TherapyContract.ReferralRequest;
 import com.aurevia.therapy.TherapyContract.TherapyAggregate;
 
 /**
- * Thin HTTP adapter for the PT-01 therapy episode workflow.
+ * Thin HTTP adapter for the therapy episode workflow.
  *
  * <p>The organization, actor and active roles come from the request context and
  * freshly resolved membership; episode state, clinical authorization and the

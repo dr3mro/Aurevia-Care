@@ -1,3 +1,7 @@
+/**
+ * Read-only card for a signed imaging interpretation. It renders the five
+ * narrated sections in fixed clinical order and isolates clinical text direction.
+ */
 import type { Locale } from '../../i18n/messages';
 import { useTheme } from '../../theme/ThemeProvider';
 import type { ReportSection, SignedReport } from './domain';

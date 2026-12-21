@@ -5,16 +5,16 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * Bounded action matrix for document commands (CLN-07, IAM-01).
+ * Bounded action matrix for document commands.
  *
- * <p>This slice owns its own matrix so it stays inside the S-G1-07 boundary;
- * the shared {@code com.aurevia.authz.ActionPolicy} is reused only
- * for the role keys it already defines. Reception may attach and read originals,
- * while rendering a clinical PDF and voiding an association are reserved for
- * clinicians. Following the V1 role table, tenant administration and privacy
- * audit are administrative functions and carry no clinical document access by
- * default. Consolidating this matrix into the shared policy is a follow-on once
- * the document surface is broader.</p>
+ * <p>This slice owns its own matrix so the document workflow keeps an explicit,
+ * local authorization boundary; the shared {@code com.aurevia.authz.ActionPolicy}
+ * is reused only for the role keys it already defines. Reception may attach and
+ * read originals, while rendering a clinical PDF and voiding an association are
+ * reserved for clinicians. Tenant administration and privacy audit are
+ * administrative functions and carry no clinical document access by default.
+ * Consolidating this matrix into the shared policy is a follow-on once the
+ * document surface is broader.</p>
  */
 @Component
 public class DocumentPolicy {

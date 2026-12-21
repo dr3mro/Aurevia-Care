@@ -1,3 +1,7 @@
+/**
+ * Bilingual labels for the referrer imaging-report view. Keys are parity-checked
+ * across en/ar so report headings and addendum actions stay consistent.
+ */
 import type { Locale } from '../../i18n/messages';
 import type { ReportSectionKey } from './domain';
 

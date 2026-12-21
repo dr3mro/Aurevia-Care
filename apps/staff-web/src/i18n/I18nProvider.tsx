@@ -6,10 +6,15 @@ import type { Locale, MessageKey } from './messages';
 
 /** Locale state and translation helpers exposed to the staff shell. */
 export interface I18nContextValue {
+  /** Active locale. */
   locale: Locale;
+  /** Text direction derived from the active locale (`rtl` for Arabic). */
   direction: ScriptDirection;
+  /** Sets the active locale explicitly. */
   setLocale: (locale: Locale) => void;
+  /** Toggles between supported locales for the shell language control. */
   toggleLocale: () => void;
+  /** Resolves a message key for the active locale. */
   t: (key: MessageKey) => string;
 }
 
@@ -26,6 +31,8 @@ export function I18nProvider({
   const [locale, setLocale] = useState<Locale>(initialLocale);
 
   useEffect(() => {
+    // Keep the document root in sync so native controls, CSS direction, and
+    // screen readers follow the active locale without per-component overrides.
     document.documentElement.lang = locale;
     document.documentElement.dir = directionFor(locale);
   }, [locale]);

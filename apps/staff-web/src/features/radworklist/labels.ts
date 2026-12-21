@@ -1,3 +1,7 @@
+/**
+ * Bilingual labels for the radiology worklist. The feature owns this dictionary
+ * to keep status/modality/urgency wording parity-checked across en/ar.
+ */
 import type { Locale } from '../../i18n/messages';
 import type { Modality, Urgency, WorklistStatus } from './domain';
 

@@ -1,3 +1,7 @@
+/**
+ * Labelled, keyboard-focusable scroll wrapper for wide admin tables. Keeps all
+ * columns reachable at narrow widths/200% zoom without hiding clinical values.
+ */
 import type { ReactNode } from 'react';
 import { useBreakpoint } from '../../theme/useBreakpoint';
 

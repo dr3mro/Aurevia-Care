@@ -5,7 +5,7 @@ import org.springframework.stereotype.Component;
 import com.aurevia.events.DurableEventContract.AuditAction;
 
 /**
- * Bounded action matrix for ARC-05 delivery.
+ * Bounded action matrix for durable delivery actions.
  *
  * <p>Service principals publish and consume events; operators drive transmission
  * state and retries; replay and dead-letter review require an administrative

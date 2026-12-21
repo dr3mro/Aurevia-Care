@@ -1,3 +1,7 @@
+/**
+ * Append-only note revision history list. Shows revision metadata and state so
+ * signed/amended/entered-in-error history remains reviewable.
+ */
 import type { Locale } from '../../i18n/messages';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useBreakpoint } from '../../theme/useBreakpoint';

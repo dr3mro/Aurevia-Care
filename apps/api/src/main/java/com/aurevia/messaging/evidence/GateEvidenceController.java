@@ -9,7 +9,7 @@ import com.aurevia.messaging.evidence.GateEvidenceContract.EvidenceInput;
 import com.aurevia.messaging.evidence.GateEvidenceContract.GateEvidenceReport;
 
 /**
- * Thin HTTP adapter for the composite G3 gate-evidence report (OPS-02..OPS-05, UX-01).
+ * Thin HTTP adapter for the composite gate-evidence report.
  *
  * <p>The organization is taken from the request tenant context, never from the
  * fixture body; evaluation, hashing and the append-only ledger live in

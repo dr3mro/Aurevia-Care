@@ -1,3 +1,7 @@
+/**
+ * Route table for the radiology worklist feature. The lazy route registers the
+ * worklist on the existing radiology rail without editing shared route config.
+ */
 import { lazy } from 'react';
 import type { AppRoute } from '../../app/routes';
 

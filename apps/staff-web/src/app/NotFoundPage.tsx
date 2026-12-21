@@ -1,3 +1,7 @@
+/**
+ * Catch-all page for unknown staff-web routes. It is intentionally data-free and
+ * uses the shared empty state so unregistered paths fail safely without leakage.
+ */
 import { EmptyState } from '../components/StateViews';
 import { useI18n } from '../i18n/I18nProvider';
 import { useBreakpoint } from '../theme/useBreakpoint';

@@ -12,7 +12,7 @@ import com.aurevia.messaging.reports.ReleasedReportService.ReleasedReportView;
 import com.aurevia.messaging.reports.ReleasedReportService.ReportDownload;
 
 /**
- * Thin HTTP adapter for the patient released-report slice (PAT-02, ARC-02).
+ * Thin HTTP adapter for the patient released-report slice with tenant-scoped authorization.
  *
  * <p>All tenant derivation, verified-link checks, release-state rules and audit
  * decisions live in {@link com.aurevia.messaging.reports.ReleasedReportService}; this

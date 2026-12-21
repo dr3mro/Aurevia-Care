@@ -7,7 +7,7 @@ import java.util.OptionalInt;
 
 /**
  * Persistence boundary for patient chart links, immutable report revisions and release facts
- * (XCH-06, PAT-02, ARC-02).
+ * (tenant-isolated patient-report release decisions).
  *
  * <p>Every argument carries the active organization so two tenants with identical local
  * identifiers stay isolated. A release decision is appended to an immutable history and
@@ -81,7 +81,7 @@ public interface ReportReleaseStore {
     boolean isSuperseded(String organizationId, ReleasedReport report);
 
     /**
-     * Withdraw one exact revision, retaining its history (XCH-06). The appended
+     * Withdraw one exact revision, retaining its history. The appended
      * decision inherits the revision's current policy version because withdrawal
      * is a terminal state change, not a new release authorization.
      *
@@ -96,7 +96,7 @@ public interface ReportReleaseStore {
      * Append one release decision and make it the current access state in one transaction.
      *
      * <p>The immutable revision, release policy version, effective time and any hold reason
-     * and expiry are recorded with the fact (XCH-06). A withdrawn revision is terminal:
+     * and expiry are recorded with the fact. A withdrawn revision is terminal:
      * a later released decision for the same key is rejected rather than restoring access.</p>
      *
      * @param release release fact to append

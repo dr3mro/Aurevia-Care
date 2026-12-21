@@ -99,7 +99,9 @@ export function EmptyState() {
 
 /** Props for the blocking error state. */
 export interface ErrorStateProps {
+  /** Opaque correlation id shown for support; omitted when unavailable. */
   correlationId?: string | undefined;
+  /** Retry action owned by the caller; defaults to a safe no-op. */
   onRetry?: (() => void) | undefined;
 }
 
@@ -136,8 +138,11 @@ export function ForbiddenState() {
 
 /** Props for the stale-version conflict state. */
 export interface ConflictStateProps {
+  /** Shows the difference between local and stored values. */
   onCompare?: (() => void) | undefined;
+  /** Reloads the latest stored record. */
   onReload?: (() => void) | undefined;
+  /** Copies local edits so the user can reapply them after reload. */
   onCopy?: (() => void) | undefined;
 }
 
@@ -169,6 +174,7 @@ export function ConflictState({
 
 /** Props for the expired-session state. */
 export interface SessionExpiredStateProps {
+  /** Starts sign-in while preserving the user's place when possible. */
   onSignIn?: (() => void) | undefined;
 }
 
