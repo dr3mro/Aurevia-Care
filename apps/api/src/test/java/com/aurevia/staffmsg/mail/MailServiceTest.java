@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -58,11 +59,22 @@ class MailServiceTest {
 
     private MutableDirectory directory;
     private MailService service;
+    private StaffRepository staff;
+    private TransactionTemplate transactions;
 
     @BeforeEach
     void setUp() {
         directory = new MutableDirectory();
-        service = new MailService(Clock.fixed(NOW, ZoneOffset.UTC), directory, new InMemoryMailStore());
+        staff = mock(StaffRepository.class);
+        transactions = mock(TransactionTemplate.class);
+        when(transactions.execute(any())).thenAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(null);
+        });
+        when(staff.hasActiveMembership(any())).thenReturn(true);
+        TenantContext.set(new TenantContext(ORG, "nurse-a", "STAFF_MAIL", "corr-1"));
+        service = new MailService(Clock.fixed(NOW, ZoneOffset.UTC), directory, new InMemoryMailStore(), staff,
+                transactions);
     }
 
     @AfterEach
@@ -317,6 +329,7 @@ class MailServiceTest {
     @Test
     void productionConstructorResolvesRolesThroughTheStaffRepository() {
         StaffRepository staff = mock(StaffRepository.class);
+        when(staff.hasActiveMembership(any())).thenReturn(true);
         when(staff.query(isNull(), isNull(), eq("active"), eq(Integer.MAX_VALUE)))
                 .thenReturn(List.of(new StaffRow(new StaffMember("nurse-b", "B", "active",
                         List.of("nurse")), "id-b")));
@@ -400,6 +413,104 @@ class MailServiceTest {
         send(second, "nurse-a", List.of("nurse-b"), "same-subject-2");
 
         assertEquals(2, service.listThreads(ORG, "nurse-b").size());
+    }
+
+    @Test
+    void nonMemberActorCannotCreateDraftAndDenialIsAudited() {
+        when(staff.hasActiveMembership("nurse-a")).thenReturn(false);
+        ApiException denied = assertThrows(ApiException.class,
+                () -> draft("nurse-a", "Handover", List.of(Recipient.person("nurse-b")), List.of(), List.of(), null));
+        assertEquals(403, denied.status());
+        assertEquals("FORBIDDEN", denied.code());
+        verify(staff).appendAudit(any(TenantContext.class), eq("MAIL_CREATE_DRAFT"), eq("nurse-a"), eq("DENIED"));
+    }
+
+    @Test
+    void nonMemberActorCannotSaveDraft() {
+        DraftView existing = draft("nurse-a", "Handover", List.of(Recipient.person("nurse-b")), List.of(), List.of(), null);
+        when(staff.hasActiveMembership("nurse-a")).thenReturn(false);
+        ApiException denied = assertThrows(ApiException.class, () -> service.saveDraft(
+                new SaveDraftCommand(ORG, "nurse-a", existing.id(), 1, "v2", "body", List.of(), List.of(), List.of(), List.of())));
+        assertEquals(403, denied.status());
+        assertEquals("FORBIDDEN", denied.code());
+        verify(staff).appendAudit(any(TenantContext.class), eq("MAIL_SAVE_DRAFT"), eq("nurse-a"), eq("DENIED"));
+    }
+
+    @Test
+    void nonMemberActorCannotSendOrViewOrListThreads() {
+        DraftView existing = draft("nurse-a", "Handover", List.of(Recipient.person("nurse-b")), List.of(), List.of(), null);
+        when(staff.hasActiveMembership("nurse-a")).thenReturn(false);
+
+        ApiException sendDenied = assertThrows(ApiException.class,
+                () -> service.send(new SendCommand(ORG, "nurse-a", existing.id(), List.of("nurse-b"), "k")));
+        assertEquals("FORBIDDEN", sendDenied.code());
+        verify(staff).appendAudit(any(TenantContext.class), eq("MAIL_SEND"), eq("nurse-a"), eq("DENIED"));
+
+        ApiException viewDenied = assertThrows(ApiException.class, () -> service.view(ORG, "nurse-a", "missing"));
+        assertEquals("FORBIDDEN", viewDenied.code());
+        verify(staff).appendAudit(any(TenantContext.class), eq("MAIL_VIEW"), eq("nurse-a"), eq("DENIED"));
+
+        ApiException listDenied = assertThrows(ApiException.class, () -> service.listThreads(ORG, "nurse-a"));
+        assertEquals("FORBIDDEN", listDenied.code());
+        verify(staff).appendAudit(any(TenantContext.class), eq("MAIL_LIST_THREADS"), eq("nurse-a"), eq("DENIED"));
+    }
+
+    @Test
+    void nonMemberActorCannotReplyForwardMoveFlagOrListFolder() {
+        DraftView existing = draft("nurse-a", "Handover", List.of(Recipient.person("nurse-b")), List.of(), List.of(), null);
+        SentMail published = send(existing, "nurse-a", List.of("nurse-b"), "seed").message();
+        when(staff.hasActiveMembership("nurse-b")).thenReturn(false);
+
+        assertEquals("FORBIDDEN", assertThrows(ApiException.class,
+                () -> service.reply(new ReplyCommand(ORG, "nurse-b", published.id(), false, "r"))).code());
+        assertEquals("FORBIDDEN", assertThrows(ApiException.class,
+                () -> service.forward(new ForwardCommand(ORG, "nurse-b", published.id(), List.of(Recipient.person("nurse-c")), List.of(), "f"))).code());
+        assertEquals("FORBIDDEN", assertThrows(ApiException.class,
+                () -> service.move(new MoveCommand(ORG, "nurse-b", published.id(), MailFolder.ARCHIVE))).code());
+        assertEquals("FORBIDDEN", assertThrows(ApiException.class,
+                () -> service.flag(new FlagCommand(ORG, "nurse-b", published.id(), "flagged", true))).code());
+        assertEquals("FORBIDDEN", assertThrows(ApiException.class,
+                () -> service.listFolder(ORG, "nurse-b", MailFolder.INBOX)).code());
+
+        verify(staff).appendAudit(any(TenantContext.class), eq("MAIL_REPLY"), eq("nurse-b"), eq("DENIED"));
+        verify(staff).appendAudit(any(TenantContext.class), eq("MAIL_FORWARD"), eq("nurse-b"), eq("DENIED"));
+        verify(staff).appendAudit(any(TenantContext.class), eq("MAIL_MOVE"), eq("nurse-b"), eq("DENIED"));
+        verify(staff).appendAudit(any(TenantContext.class), eq("MAIL_FLAG"), eq("nurse-b"), eq("DENIED"));
+        verify(staff).appendAudit(any(TenantContext.class), eq("MAIL_LIST_FOLDER"), eq("nurse-b"), eq("DENIED"));
+    }
+
+    @Test
+    void missingTenantContextIsRejectedBeforeMailCommand() {
+        TenantContext.clear();
+        ApiException denied = assertThrows(ApiException.class,
+                () -> draft("nurse-a", "Handover", List.of(Recipient.person("nurse-b")), List.of(), List.of(), null));
+        assertEquals(403, denied.status());
+        assertEquals("MISSING_TENANT_CONTEXT", denied.code());
+    }
+
+    @Test
+    void unknownPersonRecipientIsRejectedAndMessageIsNotPublished() {
+        when(staff.hasActiveMembership("nurse-a")).thenReturn(true);
+        when(staff.hasActiveMembership("unknown-person")).thenReturn(false);
+        DraftView draft = draft("nurse-a", "Handover", List.of(Recipient.person("unknown-person")),
+                List.of(), List.of(), null);
+
+        ApiException denied = assertThrows(ApiException.class,
+                () -> service.send(new SendCommand(ORG, "nurse-a", draft.id(), List.of("unknown-person"), "bad-recipient")));
+        assertEquals(422, denied.status());
+        assertEquals("UNKNOWN_RECIPIENT", denied.code());
+        assertTrue(service.listFolder(ORG, "nurse-a", MailFolder.SENT).isEmpty());
+    }
+
+    @Test
+    void compatibilityConstructorSkipsMembershipGuard() {
+        MailService compat = new MailService(Clock.fixed(NOW, ZoneOffset.UTC), directory, new InMemoryMailStore());
+        TenantContext.clear();
+        DraftView draft = compat.createDraft(new CreateDraftCommand(ORG, FACILITY, "nurse-a", "Handover", "body",
+                List.of(Recipient.person("nurse-b")), List.of(), null, List.of()));
+        MailView sent = compat.send(new SendCommand(ORG, "nurse-a", draft.id(), List.of("nurse-b"), "compat-key"));
+        assertEquals(1, draft.version());
+        assertEquals("nurse-b", sent.message().resolvedRecipients().get(0));
     }
 
     private static TransactionTemplate guardedTransactions() {
