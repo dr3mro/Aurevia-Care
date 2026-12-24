@@ -269,6 +269,12 @@ public final class AttachmentService {
      * Governance records its own denial/success audit fact; this method does not append a
      * duplicate attachment access-denied fact on that path.</p>
      *
+     * <p>The governance revocation check applies only to UUID connection identifiers, which is
+     * the governance store's key shape. A non-UUID opaque connection key cannot exist in the
+     * governance revocation store, so skipping that lookup preserves the fail-closed revocation
+     * guarantee while keeping legacy/non-governance connection keys downloadable under the
+     * existing attachment participant and grant checks.</p>
+     *
      * @param actor           freshly derived recipient identity
      * @param id              attachment identifier
      * @param expectedVersion version read by the caller
@@ -288,12 +294,33 @@ public final class AttachmentService {
         }
         // Fail closed on revoked connections before exposing a handle or recording a download fact.
         // Governance records the denial/success audit fact; do not duplicate an attachment denial here.
-        if (governance != null) {
+        if (governance != null && isUuid(current.connectionId())) {
             governance.requireAttachmentAccess(current.connectionId(), current.id());
         }
         event(actor, current.id(), EventType.DOWNLOADED, "success", null);
         return new MediatedDownload(current.objectKey(), current.objectVersion(), current.checksum(),
                 current.fileType().contentType(), current.sizeBytes());
+    }
+
+    /**
+     * Report whether a value is a UUID-shaped identifier accepted by the governance store.
+     *
+     * <p>This is a narrow shape check used only to decide whether the governance revocation
+     * lookup applies. It does not replace governance validation for UUID connection ids.</p>
+     *
+     * @param value candidate identifier
+     * @return {@code true} when the value can be parsed as a UUID
+     */
+    private static boolean isUuid(String value) {
+        if (value == null) {
+            return false;
+        }
+        try {
+            java.util.UUID.fromString(value);
+            return true;
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     /**

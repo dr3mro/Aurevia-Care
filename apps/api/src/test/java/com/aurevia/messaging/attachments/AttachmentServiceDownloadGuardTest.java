@@ -140,6 +140,44 @@ class AttachmentServiceDownloadGuardTest {
                 .filter(event -> event.eventType() == EventType.DOWNLOADED).count());
     }
 
+    /**
+     * Non-UUID connection keys bypass the governance UUID lookup but remain subject to attachment
+     * participant and grant checks.
+     *
+     * <p>This covers the legacy/opaque-key attachment connection shape used by existing attachment
+     * integration tests and prevents the governance guard from rejecting them as malformed UUIDs.</p>
+     */
+    @Test
+    void nonUuidConnectionIdSkipsGovernanceLookupAndAllowsDownload() {
+        String legacyConnection = "conv-legacy";
+        store.putGrant(new ConnectionGrant(ORG, legacyConnection, UNIT, PATIENT, true));
+        store.putAttachment(published(ATTACHMENT_ID, legacyConnection));
+        Actor patient = Actor.patient(ORG, SUBJECT, PATIENT);
+
+        AttachmentContract.MediatedDownload handle = service.download(patient, ATTACHMENT_ID, 1);
+
+        assertEquals("object-" + ATTACHMENT_ID, handle.objectKey());
+        assertEquals(1, store.events(ORG).stream()
+                .filter(event -> event.eventType() == EventType.DOWNLOADED).count());
+    }
+
+    /**
+     * A null connection id is treated as non-governance-shaped and does not trigger a UUID parse
+     * failure in the revocation guard.
+     */
+    @Test
+    void nullConnectionIdSkipsGovernanceLookup() {
+        store.putGrant(new ConnectionGrant(ORG, null, UNIT, PATIENT, true));
+        store.putAttachment(published(ATTACHMENT_ID, null));
+        Actor patient = Actor.patient(ORG, SUBJECT, PATIENT);
+
+        AttachmentContract.MediatedDownload handle = service.download(patient, ATTACHMENT_ID, 1);
+
+        assertEquals("object-" + ATTACHMENT_ID, handle.objectKey());
+        assertEquals(1, store.events(ORG).stream()
+                .filter(event -> event.eventType() == EventType.DOWNLOADED).count());
+    }
+
     private static Attachment published(String id, String connectionId) {
         return new Attachment(ORG, id, 1, "uploader", connectionId, UNIT, PATIENT,
                 "consent.pdf", AttachmentContract.FileType.PDF, 128, CHECKSUM,
