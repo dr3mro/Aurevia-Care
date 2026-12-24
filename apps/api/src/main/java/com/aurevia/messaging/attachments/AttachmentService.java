@@ -264,11 +264,17 @@ public final class AttachmentService {
     /**
      * Obtain a mediated handle for a published attachment.
      *
+     * <p>When a governance guard is configured, the download is refused fail closed for a
+     * revoked stored connection before a handle is exposed or a download fact is recorded.
+     * Governance records its own denial/success audit fact; this method does not append a
+     * duplicate attachment access-denied fact on that path.</p>
+     *
      * @param actor           freshly derived recipient identity
      * @param id              attachment identifier
      * @param expectedVersion version read by the caller
      * @return an object handle with no bytes, file name or URL
-     * @throws ApiException on denial, stale version, unknown attachment or an unpublished target
+     * @throws ApiException on denial, stale version, unknown attachment, an unpublished target,
+     *                      or a revoked connection when governance is configured
      */
     public MediatedDownload download(Actor actor, String id, int expectedVersion) {
         authorize(actor, AttachmentActions.DOWNLOAD, id);
@@ -281,6 +287,7 @@ public final class AttachmentService {
             throw deny(actor, current.id(), "WRONG_UNIT", "the actor cannot access this conversation");
         }
         // Fail closed on revoked connections before exposing a handle or recording a download fact.
+        // Governance records the denial/success audit fact; do not duplicate an attachment denial here.
         if (governance != null) {
             governance.requireAttachmentAccess(current.connectionId(), current.id());
         }
