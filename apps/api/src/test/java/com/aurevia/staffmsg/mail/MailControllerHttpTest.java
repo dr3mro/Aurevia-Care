@@ -3,6 +3,11 @@ package com.aurevia.staffmsg.mail;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -27,9 +32,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aurevia.api.ApiErrorHandler;
 import com.aurevia.api.ApiException;
+import com.aurevia.staff.StaffRepository;
 import com.aurevia.staffmsg.mail.MailController.ComposeRequest;
 import com.aurevia.staffmsg.mail.MailController.FlagRequest;
 import com.aurevia.staffmsg.mail.MailController.FolderRequest;
@@ -54,6 +62,7 @@ class MailControllerHttpTest {
     private MailController controller;
     private Map<String, List<String>> holders;
     private List<String> queriedFacilities;
+    private StaffRepository staff;
 
     @BeforeEach
     void setUp() {
@@ -63,8 +72,15 @@ class MailControllerHttpTest {
             queriedFacilities.add(facilityId);
             return holders.getOrDefault(role, List.of());
         };
+        staff = mock(StaffRepository.class);
+        TransactionTemplate transactions = mock(TransactionTemplate.class);
+        when(transactions.execute(any())).thenAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(null);
+        });
+        when(staff.hasActiveMembership(any())).thenReturn(true);
         service = new MailService(Clock.fixed(Instant.parse("2026-11-21T10:00:00Z"), ZoneOffset.UTC), directory,
-                new InMemoryMailStore());
+                new InMemoryMailStore(), staff, transactions);
         controller = new MailController(service);
         mapper = new ObjectMapper();
         MockEnvironment environment = new MockEnvironment();
@@ -209,9 +225,11 @@ class MailControllerHttpTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message.resolvedRecipients.length()").value(2));
 
+        TenantContext.set(new TenantContext(ORG, "nurse-a", "STAFF_MAIL", "corr-1"));
         String messageId = service.listFolder(ORG, "nurse-a",
                 com.aurevia.staffmsg.model.StaffMessagingContract.MailFolder.SENT)
                 .get(0).message().id();
+        TenantContext.clear();
         mvc.perform(withHeaders(get(BASE + "/messages/{id}", messageId), "nurse-z"))
                 .andExpect(status().isNotFound());
 
@@ -252,6 +270,36 @@ class MailControllerHttpTest {
     @Test
     void aRequestWithoutTenantContextIsRejected() {
         assertEquals(401, assertThrows(ApiException.class, controller::threads).status());
+    }
+
+    @Test
+    void nonMemberSubjectIsDeniedAndAuditRecordedThroughHttp() throws Exception {
+        when(staff.hasActiveMembership("nurse-a")).thenReturn(false);
+        mvc.perform(withHeaders(post(BASE + "/drafts"), "nurse-a")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new ComposeRequest(FACILITY, "Handover", "body",
+                                List.of(Recipient.person("nurse-b")), List.of(), List.of(), List.of()))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        verify(staff).appendAudit(any(TenantContext.class),
+                eq("MAIL_CREATE_DRAFT"), eq("nurse-a"), eq("DENIED"));
+
+        mvc.perform(withHeaders(get(BASE + "/threads"), "nurse-a"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        verify(staff).appendAudit(any(TenantContext.class),
+                eq("MAIL_LIST_THREADS"), eq("nurse-a"), eq("DENIED"));
+    }
+
+    @Test
+    void unknownPersonRecipientIsRejectedThroughHttp() throws Exception {
+        when(staff.hasActiveMembership("nurse-a")).thenReturn(true);
+        when(staff.hasActiveMembership("unknown-person")).thenReturn(false);
+        String id = idOf(compose("nurse-a", "Handover", List.of(Recipient.person("unknown-person")),
+                List.of(), List.of(), List.of()));
+        send(id, "nurse-a", List.of("unknown-person"), "http-unknown-recipient")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("UNKNOWN_RECIPIENT"));
     }
 
     private ResultActions compose(String actor, String subject, List<Recipient> to, List<Recipient> cc,

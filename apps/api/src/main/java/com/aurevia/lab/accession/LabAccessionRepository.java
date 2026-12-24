@@ -14,7 +14,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
- * The single SQL boundary for laboratory accession (LAB-01, ARC-01, ARC-02).
+ * The single SQL boundary for laboratory accession.
  *
  * <p>V26 applies forced RLS to both tables, derives the author and history actor
  * from the transaction-local subject, and pins ownership columns on update. This

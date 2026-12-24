@@ -11,7 +11,7 @@ import com.aurevia.labflow.outage.OutageModel.EvidenceAttachment;
 import com.aurevia.labflow.results.ObservationInput;
 
 /**
- * Pure partner-outage fallback validation and matching rules (LAB-02, XCH-03, PRD-02).
+ * Pure partner-outage fallback validation and matching rules.
  *
  * <p>Every client-supplied value is bounded before a transaction opens, so a
  * malformed command cannot consume a connection or reach a domain invariant.

@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.aurevia.lab.accession.LabAccession;
 
 /**
- * Thin HTTP adapter for specimen collection and label printing (LAB-01, ARC-03).
+ * Thin HTTP adapter for specimen collection and label printing.
  *
  * <p>Every invariant lives in the injected
  * {@link com.aurevia.labflow.collection.SpecimenCollectionService}; this

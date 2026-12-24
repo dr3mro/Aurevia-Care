@@ -1,3 +1,12 @@
+/**
+ * Synthetic in-memory care-unit directory client for patient mobile (MSG-01, ARC-07).
+ *
+ * This module mirrors server-side verification and tenant scoping rules so the
+ * patient flow can be exercised deterministically without a backend or patient
+ * data. It is not an authorization source: production uses the generated API
+ * client and server-side checks. The fixture is held in memory only; no
+ * persistent clinical cache is written.
+ */
 import type {
   CareUnit,
   CareUnitDirectoryClient,
@@ -10,6 +19,9 @@ import type {
 
 /**
  * Whether a relationship may currently authorize a connection (MSG-01, IAM-05).
+ *
+ * Consumed or expired invitations/relationships must not authorize contact so
+ * access is single-use and time-bound (prevents replay/stale access).
  *
  * @param relationship verified upstream relationship
  * @param now current UTC instant as an ISO-8601 string
@@ -53,8 +65,10 @@ export function eligibleUnits(
  * Create a synthetic, deterministic directory client for MSG-01 / ARC-07.
  *
  * It mirrors the server's verification and scoping rules so the patient flow can
- * be exercised without a backend or patient data. Production clients must use
- * the generated API client and rely on server-side authorization.
+ * be exercised without a backend or patient data. The in-memory fixture is not a
+ * patient record store and writes no persistent clinical cache. Production
+ * clients must use the generated API client and rely on server-side
+ * authorization.
  *
  * @param fixture synthetic units, relationships and deterministic clock
  * @returns a typed directory client
@@ -81,6 +95,7 @@ export function createSyntheticCareUnitClient(fixture: DirectoryFixture): CareUn
   return {
     listEligibleUnits(patientId: string): readonly CareUnit[] {
       if (!fixture.verifiedCharts.includes(patientId)) {
+        // Why: unverified charts must not see or probe directory eligibility.
         return [];
       }
       // A directory listing is never an authorization: constrain the visible
@@ -91,16 +106,20 @@ export function createSyntheticCareUnitClient(fixture: DirectoryFixture): CareUn
 
     connect(patientId: string, unitId: string, context: ConnectionContext, reference: string): ConnectResult {
       if (!fixture.verifiedCharts.includes(patientId)) {
+        // Why: no unlinked/unverified account may create a connection.
         return { ok: false, reason: 'UNVERIFIED_CHART' };
       }
       const unit = fixture.units.find((candidate) => candidate.id === unitId);
       if (unit === undefined) {
+        // Why: unknown targets fail closed (no implicit unit creation/trust).
         return { ok: false, reason: 'UNKNOWN_UNIT' };
       }
       if (unit.organizationId !== fixture.organizationId) {
+        // Why: tenant boundary is enforced before any relationship check.
         return { ok: false, reason: 'CROSS_TENANT_UNIT' };
       }
       if (!unit.active) {
+        // Why: inactive/unstaffed units must not accept new connections.
         return { ok: false, reason: 'INACTIVE_UNIT' };
       }
       const existing = connections.find((candidate) =>
@@ -113,12 +132,15 @@ export function createSyntheticCareUnitClient(fixture: DirectoryFixture): CareUn
       }
       const relationship = findRelationship(patientId, unitId, context, reference);
       if (relationship === undefined) {
+        // Why: directory presence or demographics never authorize contact.
         return { ok: false, reason: 'NO_ELIGIBLE_RELATIONSHIP' };
       }
       if (relationship.expiresAt !== undefined && relationship.expiresAt <= fixture.now) {
+        // Why: invitations are time-bound to prevent stale access.
         return { ok: false, reason: 'EXPIRED_INVITATION' };
       }
       if (relationship.consumed) {
+        // Why: invitations are single-use to prevent replay.
         return { ok: false, reason: 'CONSUMED_INVITATION' };
       }
       if (context === 'invitation') {

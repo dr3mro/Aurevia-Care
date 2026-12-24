@@ -94,12 +94,13 @@ class MailAttachmentPublicationHttpTest {
         TransactionTemplate transactions = mock(TransactionTemplate.class);
         when(transactions.execute(any())).thenAnswer(call ->
                 ((TransactionCallback<?>) call.getArgument(0)).doInTransaction(null));
+        when(staff.hasActiveMembership(any())).thenReturn(true);
         StaffAttachmentService attachmentService = new StaffAttachmentService(attachments, clock,
                 new StaffAttachmentLimits());
         RecipientDirectory directory = (organizationId, facilityId, role) ->
                 "nurse".equals(role) ? List.of(RECIPIENT) : List.of();
         publication = spy(new StaffAttachmentPublicationService(attachmentService, staff, transactions));
-        MailService mailService = new MailService(clock, directory, mails, publication);
+        MailService mailService = new MailService(clock, directory, mails, publication, staff, transactions);
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("synthetic-auth");
         mvc = MockMvcBuilders.standaloneSetup(

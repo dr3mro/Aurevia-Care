@@ -53,6 +53,7 @@ class WorklistControllerHttpTest {
     private static final String WORKSTATION = "pacs-workstation-http";
     private static final String AT = "2026-11-21T10:00:00Z";
 
+    private InMemoryWorklistStore store;
     private WorklistService service;
     private WorklistController controller;
     private StaffRepository staff;
@@ -67,7 +68,16 @@ class WorklistControllerHttpTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        service = new WorklistService(Clock.fixed(Instant.parse(AT), ZoneOffset.UTC));
+        store = new InMemoryWorklistStore();
+        TransactionTemplate serviceTx = mock(TransactionTemplate.class);
+        when(serviceTx.execute(any())).thenAnswer(invocation ->
+                ((TransactionCallback<?>) invocation.getArgument(0)).doInTransaction(null));
+        org.mockito.Mockito.doAnswer(invocation -> {
+            ((java.util.function.Consumer<org.springframework.transaction.TransactionStatus>) invocation.getArgument(0))
+                    .accept(null);
+            return null;
+        }).when(serviceTx).executeWithoutResult(any());
+        service = new WorklistService(store, Clock.fixed(Instant.parse(AT), ZoneOffset.UTC), serviceTx);
         staff = mock(StaffRepository.class);
         when(staff.activeRoles(SUBJECT)).thenReturn(List.of("radiology_staff"));
         transactions = mock(TransactionTemplate.class);
@@ -317,5 +327,40 @@ class WorklistControllerHttpTest {
                         .header("X-Active-Organization", ORG))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("INVALID_SCHEDULE"));
+    }
+
+    @Test
+    void restart_survival_new_service_reads_same_store_over_http() throws Exception {
+        receiveThroughHttp(ORDER, SITE_A, ORG);
+        mvc.perform(post("/api/v1/radiology/worklist/orders/{id}/schedule", ORDER)
+                        .contentType(MediaType.APPLICATION_JSON).content(scheduleBody)
+                        .header("X-Synthetic-Subject", SUBJECT)
+                        .header("X-Active-Organization", ORG))
+                .andExpect(status().isOk());
+
+        TransactionTemplate restartedTx = mock(TransactionTemplate.class);
+        when(restartedTx.execute(any())).thenAnswer(invocation ->
+                ((TransactionCallback<?>) invocation.getArgument(0)).doInTransaction(null));
+        org.mockito.Mockito.doAnswer(invocation -> {
+            ((java.util.function.Consumer<org.springframework.transaction.TransactionStatus>) invocation.getArgument(0))
+                    .accept(null);
+            return null;
+        }).when(restartedTx).executeWithoutResult(any());
+        WorklistService restarted = new WorklistService(store, Clock.fixed(Instant.parse(AT), ZoneOffset.UTC), restartedTx);
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("synthetic-auth");
+        MockMvc restartedMvc = MockMvcBuilders.standaloneSetup(
+                        new WorklistController(restarted, staff, transactions))
+                .setControllerAdvice(new ApiErrorHandler())
+                .addInterceptors(new TenantContextInterceptor(environment))
+                .build();
+
+        restartedMvc.perform(get("/api/v1/radiology/worklist/orders/{id}", ORDER)
+                        .param("site", SITE_A)
+                        .header("X-Synthetic-Subject", SUBJECT)
+                        .header("X-Active-Organization", ORG))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SCHEDULED"))
+                .andExpect(jsonPath("$.version").value(2));
     }
 }

@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Non-sensitive projection of one report revision at an HTTP boundary (LAB-02).
+ * Non-sensitive projection of one report revision at an HTTP boundary.
  *
  * <p>Only identifiers, bounded observation values and interpretation flags are
  * exposed. The owning organization and actor provenance are retained so a
@@ -22,7 +22,6 @@ import java.util.List;
  * @param effectiveAt       clinical effective instant
  * @param reason            linked correction or withdrawal reason
  * @param observations      immutable observations in capture order
- * @return this record
  */
 public record ReportView(String reportId, int version, Integer supersedesVersion, String state,
                          String patientId, String specimenId, String orderId, String actor,
@@ -32,7 +31,6 @@ public record ReportView(String reportId, int version, Integer supersedesVersion
     /**
      * Freeze the observation list.
      *
-     * @return this record with an immutable observation list
      */
     public ReportView {
         observations = List.copyOf(observations);
@@ -49,7 +47,7 @@ public record ReportView(String reportId, int version, Integer supersedesVersion
     }
 
     /**
-     * Non-sensitive projection of one observation and its derived flag (LAB-02).
+     * Non-sensitive projection of one observation and its derived flag.
      *
      * @param code          test code
      * @param kind          wire observation kind

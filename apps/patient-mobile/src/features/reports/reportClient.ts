@@ -1,3 +1,11 @@
+/**
+ * Authenticated released-report client and response parsing.
+ *
+ * All requests use the OS-backed session credential and validate server payloads
+ * at the trust boundary. Download authorization is bound to the verified patient,
+ * the exact tapped revision, and a still-current release to prevent stale or
+ * mismatched access.
+ */
 import type {
   DownloadAuthorization,
   ReleasedReport,
@@ -192,6 +200,12 @@ export class ReleasedReportClient {
     return parseAuthorization(body, reportId, revision, this.patientId);
   }
 
+  /**
+   * Read the current session credential or fail closed.
+   *
+   * @returns non-blank session credential
+   * @throws Error with code `NOT_AUTHENTICATED` when no credential is stored
+   */
   private async requireToken(): Promise<string> {
     const token = await this.tokens.read();
     if (!isText(token)) {
@@ -201,9 +215,16 @@ export class ReleasedReportClient {
   }
 }
 
-/** Result of loading the report list for display. */
+/**
+ * Result of loading the report list for display.
+ *
+ * A failed load yields no reports and a generic error so partial clinical data
+ * is never retained or rendered.
+ */
 export interface ReportLoadResult {
+  /** Released reports safe to display, or empty on failure. */
   readonly reports: ReleasedReport[];
+  /** Generic user-facing error message, or null on success. */
   readonly error: string | null;
 }
 

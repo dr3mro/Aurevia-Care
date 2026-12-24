@@ -163,12 +163,20 @@ export type HandoutAuthorizer = Pick<HandoutClient, 'authorizeDownload'>;
 /**
  * Client bound to one authenticated patient (PAT-02).
  *
- * @param transport protected handout transport
- * @param tokens OS-backed session credential store
- * @param patientId verified identity of the patient this client is bound to
- * @throws Error with code `INVALID_PATIENT` when the patient identity is blank
+ * The client is intentionally stateless between commands: it reads the
+ * OS-backed credential on every call and never caches clinical handout data.
+ * This keeps sign-out/token revocation effective without a separate in-memory
+ * session copy of credentials.
  */
 export class HandoutClient {
+  /**
+   * Create a handout client for one verified patient identity.
+   *
+   * @param transport protected handout transport
+   * @param tokens OS-backed session credential store
+   * @param patientId verified identity of the patient this client is bound to
+   * @throws Error with code `INVALID_PATIENT` when the patient identity is blank
+   */
   constructor(
     private readonly transport: HandoutTransport,
     private readonly tokens: TokenStore,
@@ -181,7 +189,15 @@ export class HandoutClient {
     }
   }
 
-  /** List handouts currently released to the authenticated patient. */
+  /**
+   * List handouts currently released to the authenticated patient.
+   *
+   * The response is parsed and filtered at the trust boundary so withheld or
+   * malformed entries are not rendered.
+   *
+   * @returns released handouts in server order
+   * @throws Error when unauthenticated or the response is malformed
+   */
   async listHandouts(): Promise<ReleasedHandout[]> {
     const token = await this.requireToken();
     const body = await this.transport.getJson(HANDOUT_PATH, token);
@@ -191,7 +207,17 @@ export class HandoutClient {
     return releasedOnly(body.map(parseReleasedHandout));
   }
 
-  /** Ask the server to authorize a download of one exact handout version. */
+  /**
+   * Ask the server to authorize a download of one exact handout version.
+   *
+   * The returned authorization is validated against the requested handout,
+   * version and authenticated patient before it is exposed to callers.
+   *
+   * @param handoutId handout identifier the patient selected
+   * @param version exact version the patient selected
+   * @returns a server-issued authorization bound to this patient/version
+   * @throws Error when inputs are invalid, auth is missing, or authorization is unsafe
+   */
   async authorizeDownload(handoutId: string, version: number): Promise<HandoutAuthorization> {
     if (!isText(handoutId)) {
       throw new Error('INVALID_HANDOUT_ID');
@@ -208,7 +234,12 @@ export class HandoutClient {
     return parseAuthorization(body, handoutId, version, this.patientId);
   }
 
-  /** Read the protected credential at the moment of each command. */
+  /**
+   * Read the protected credential at the moment of each command.
+   *
+   * @returns the current bearer token
+   * @throws Error with code `NOT_AUTHENTICATED` when no token is present
+   */
   private async requireToken(): Promise<string> {
     const token = await this.tokens.read();
     if (!isText(token)) {

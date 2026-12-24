@@ -397,7 +397,7 @@ class SwaggerUiHttpTest {
      */
     private static WebApplicationContextRunner runner(String profiles, Boolean docsEnabled) {
         WebApplicationContextRunner runner = new WebApplicationContextRunner()
-                .withUserConfiguration(SecurityConfiguration.class, StaffWebLoginConfiguration.class,
+                .withUserConfiguration(SecurityConfiguration.class, CorsConfiguration.class, StaffWebLoginConfiguration.class,
                         DocsEnabled.class, SwaggerUiConfiguration.class, Mvc.class, Stubs.class,
                         OpenApiContractController.class)
                 .withPropertyValues(ISSUER_PROPERTY + "=" + ISSUER,

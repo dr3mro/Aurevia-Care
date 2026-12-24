@@ -1,7 +1,7 @@
 package com.aurevia.labflow.results;
 
 /**
- * Command for verification, correction and withdrawal of one report (LAB-02).
+ * Command for verification, correction and withdrawal of one report.
  *
  * <p>The verifier is derived from the authenticated context, never from this
  * command. The patient and accession identity are re-presented so every
@@ -15,7 +15,6 @@ package com.aurevia.labflow.results;
  * @param owner           named result owner
  * @param queue           coverage queue
  * @param reason          reason for a correction or withdrawal
- * @return this record
  */
 public record ResultDecisionRequest(String patientId, String accessionNo, String accessionIssuer,
                                     int expectedVersion, String owner, String queue, String reason) {

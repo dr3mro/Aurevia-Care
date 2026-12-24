@@ -499,6 +499,8 @@ class IsolationAcrossSurfacesTest {
 
         assertEquals(HttpStatus.NOT_FOUND,
                 get("/api/v1/tenant/exports/" + unknownJob, "admin-b", ORG_B).getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND,
+                post("/api/v1/tenant/exports/" + unknownJob + "/expire", null, "admin-b", ORG_B).getStatusCode());
         assertEquals(HttpStatus.UNAUTHORIZED,
                 get("/api/v1/tenant/exports/" + unknownJob, null, ORG_A).getStatusCode());
         assertEquals(422,

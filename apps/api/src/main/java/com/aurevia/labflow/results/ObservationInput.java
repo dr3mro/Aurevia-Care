@@ -1,7 +1,7 @@
 package com.aurevia.labflow.results;
 
 /**
- * One bounded observation supplied at the result-entry boundary (LAB-02).
+ * One bounded observation supplied at the result-entry boundary.
  *
  * <p>The four wire kinds stay in one command shape so a caller cannot silently
  * drop a qualifier, a unit or a presence state. Values arrive as text and are
@@ -24,7 +24,6 @@ package com.aurevia.labflow.results;
  * @param referenceHigh approved reference upper bound, or {@code null}
  * @param criticalLow   approved critical lower bound, or {@code null}
  * @param criticalHigh  approved critical upper bound, or {@code null}
- * @return this record
  */
 public record ObservationInput(String code, String kind, String presence, String value,
                                String qualifier, String unit, String textValue, String codedValue,

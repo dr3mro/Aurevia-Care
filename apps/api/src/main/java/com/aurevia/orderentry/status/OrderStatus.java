@@ -3,7 +3,7 @@ package com.aurevia.orderentry.status;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * The one status exposed for a clinical order (LAB-01, LAB-02, RAD-01, XCH-03).
+ * The one status exposed for a clinical order.
  *
  * <p>The five workflow milestones are ordered by {@code rank} so a status can
  * advance but never go backwards. {@code RESULTED} and {@code CANCELLED} are

@@ -14,7 +14,7 @@ import com.aurevia.api.ApiException;
 import com.aurevia.exchange.result.ResultModel.ResultKind;
 
 /**
- * Domain kernel for the single status of a clinical order (LAB-01, LAB-02, RAD-01, XCH-03).
+ * Domain kernel for the single status of a clinical order.
  *
  * <p>One immutable projection and one append-only fact trail are kept per tenant
  * and order. Workflow milestones advance only forward; cancellation needs a
@@ -231,7 +231,7 @@ public final class OrderStatusLedger {
      *
      * <p>The exchange result disposition is reused unchanged. A critical result
      * is only linked here; verification, escalation, read-back and clinical
-     * acknowledgement remain owned by the XCH-05 critical-result workflow and
+ * acknowledgement remain owned by the critical-result workflow and
      * are never advanced by this command.</p>
      *
      * @param organizationId active tenant

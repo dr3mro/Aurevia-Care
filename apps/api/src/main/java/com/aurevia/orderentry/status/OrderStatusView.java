@@ -3,7 +3,7 @@ package com.aurevia.orderentry.status;
 import java.time.Instant;
 
 /**
- * The single current status projection of one order (LAB-01, LAB-02, RAD-01, XCH-03).
+ * The single current status projection of one order.
  *
  * <p>Exactly one view exists per tenant and order. A cancel request after
  * acceptance is a pending fact on the same status rather than a separate

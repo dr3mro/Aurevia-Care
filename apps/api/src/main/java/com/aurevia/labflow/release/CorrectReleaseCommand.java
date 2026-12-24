@@ -3,7 +3,7 @@ package com.aurevia.labflow.release;
 import com.aurevia.api.ApiException;
 
 /**
- * Command that supersedes a released report revision with a corrected one (LAB-02, XCH-06).
+ * Command that supersedes a released report revision with a corrected one.
  *
  * @param releaseId               release being corrected
  * @param expectedVersion         current version precondition

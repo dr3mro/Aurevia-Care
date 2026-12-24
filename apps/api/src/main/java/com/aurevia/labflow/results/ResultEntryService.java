@@ -42,18 +42,18 @@ import com.aurevia.lab.result.ReportRevision;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * LAB-02 result entry, verification and revision invariants.
+ * result entry, verification and revision invariants.
  *
  * <p>Observations are parsed and flagged against the site's approved reference
  * and critical bounds before a transaction opens. Inside one tenant-guarded unit
  * of work the service re-checks membership and duty, repeats the patient and
  * accession label match, delegates revision and state transitions to the
- * existing laboratory kernel, and starts the durable XCH-05 workflow for every
+ * existing laboratory kernel, and starts the durable workflow for every
  * critical finding. The verifier must be a different authenticated subject from
  * the enterer, so one person cannot capture and confirm the same report.
  * Accession and audit reads and writes run under forced row-level security, while
  * report revisions are additionally keyed by the active organization in the
- * kernel, so a peer tenant's report is concealed as not found. The XCH-05
+ * kernel, so a peer tenant's report is concealed as not found. The 
  * alert is registered once on first verification; a correction must not create
  * a duplicate alert for the same finding.</p>
  *
@@ -99,7 +99,7 @@ public class ResultEntryService {
      *
      * @param accessions      RLS-bounded accession repository
      * @param reports         append-only laboratory report kernel
-     * @param criticalResults XCH-05 critical-result workflow
+ * @param criticalResults critical-result workflow
      * @param transactions    tenant-guarded transaction template
      * @param audit           transactional audit appender
      * @param clock           application clock for effective time
@@ -323,7 +323,7 @@ public class ResultEntryService {
             }
             // Only first issuance registers an alert: CriticalResultService has no
             // source-level deduplication, so registering again on correction would
-            // create a second XCH-05 record for the same finding.
+ // create a second record for the same finding.
             if (VERIFY.equals(action)) {
                 for (LabObservation observation : revision.observations()) {
                     if (observation.abnormalFlag() == AbnormalFlag.CRITICAL) {

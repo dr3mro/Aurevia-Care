@@ -24,7 +24,7 @@ import com.aurevia.lab.accession.LabAccessionRepository.AccessionRow;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * Laboratory accession invariants (LAB-01, ARC-03, OPS-02).
+ * Laboratory accession invariants.
  *
  * <p>Each command re-derives membership and role inside one tenant-guarded
  * transaction, validates patient and accession identity at both collection and

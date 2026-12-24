@@ -8,7 +8,7 @@ import com.aurevia.api.ApiException;
 import com.aurevia.radiology.RadTypes.Modality;
 
 /**
- * Approved, effective-dated radiology configuration for one tenant (ADM-01, RAD-01).
+ * Approved, effective-dated radiology configuration for one tenant.
  *
  * <p>A modality may be scheduled only when the tenant has approved it. An
  * interpreter may sign only while holding an approved, effective privilege for
@@ -55,14 +55,13 @@ public final class RadPolicyCatalog {
     }
 
     /**
-     * One approved, effective-dated imaging privilege (ADM-01, RAD-01).
+     * One approved, effective-dated imaging privilege.
      *
      * @param subject       clinician subject
      * @param modality      imaging modality
      * @param approved      whether the privilege is approved
      * @param effectiveFrom effective start instant
      * @param effectiveTo   effective end instant, or {@code null}
-     * @return this record
      */
     public record InterpreterPrivilege(String subject, Modality modality, boolean approved,
                                        Instant effectiveFrom, Instant effectiveTo) {

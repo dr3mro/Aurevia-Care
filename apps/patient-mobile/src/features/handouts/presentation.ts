@@ -50,6 +50,9 @@ export function correctedNote(locale: Locale, handout: ReleasedHandout): string 
 /**
  * Whether a handout must be laid out right-to-left (UX-01).
  *
+ * Direction follows the handout's own language, not the app locale, so mixed
+ * language content keeps the correct reading direction.
+ *
  * @param handout handout to lay out
  * @returns true for an Arabic handout
  */

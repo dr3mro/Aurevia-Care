@@ -1,7 +1,7 @@
 package com.aurevia.labflow.rejection;
 
 /**
- * Immutable rejection command for one accessioned specimen (LAB-01, ARC-03).
+ * Immutable rejection command for one accessioned specimen.
  *
  * <p>The ordering clinician and the patient-notification request are carried so
  * the service can notify the right parties. Organization and actor are never
@@ -12,7 +12,6 @@ package com.aurevia.labflow.rejection;
  * @param orderingClinician  bounded target identifying the ordering clinician to notify
  * @param notifyPatient      whether the patient should be notified when policy allows it
  * @param expectedVersion    version read by the caller
- * @return this record
  */
 public record RejectSpecimenRequest(String reason, String detail, String orderingClinician,
                                     boolean notifyPatient, int expectedVersion) {

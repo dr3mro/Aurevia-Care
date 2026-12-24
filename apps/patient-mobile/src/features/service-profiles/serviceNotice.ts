@@ -1,3 +1,11 @@
+/**
+ * Service-profile notice selection and formatting.
+ *
+ * Builds patient-visible guidance from server-computed availability and approved
+ * profile content. Urgent guidance/channels are always surfaced before any
+ * routine next-handling line, and time is formatted for display only (no device
+ * clock service-hours arithmetic).
+ */
 import type {
   LocalizedText,
   ServiceAvailabilityView,

@@ -8,7 +8,7 @@ import com.aurevia.labflow.results.ObservationInput;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * Value contracts for the partner-outage manual result fallback (LAB-02, XCH-03, PRD-02).
+ * Value contracts for the partner-outage manual result fallback.
  *
  * <p>When a partner result interface is unavailable, an authorized operator
  * attaches the original report and keys the observations in by hand. The command

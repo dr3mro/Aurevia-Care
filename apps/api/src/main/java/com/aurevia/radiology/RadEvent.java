@@ -8,7 +8,7 @@ import com.aurevia.api.ApiException;
 import com.aurevia.radiology.RadTypes.RadEventType;
 
 /**
- * One immutable fact produced by the RAD-01 kernel (ARC-05, OPS-02).
+ * One immutable fact produced by the radiology imaging kernel.
  *
  * <p>The event identity is derived from the event type, tenant, order and
  * version so a replay of the same fact keeps the same identity while a new
@@ -16,8 +16,16 @@ import com.aurevia.radiology.RadTypes.RadEventType;
  * deduplicate inside the sender/type namespace. This is a domain fact;
  * persistence and delivery belong to a later outbox story.</p>
  *
- *                       clinical narrative itself, or {@code null}
- * @return this record
+ * @param organizationId  tenant that owns the event
+ * @param type            radiology event type
+ * @param orderId         imaging order identifier
+ * @param orderVersion    order revision that produced the event
+ * @param patientId       patient the event belongs to
+ * @param accession       accession reference, when present
+ * @param actor           authenticated actor who caused the event
+ * @param destination     destination or recipient context, when present
+ * @param payloadDigest   digest of the event payload, not the clinical narrative itself
+ * @param occurredAt      time the event fact was produced
  */
 public record RadEvent(String organizationId, RadEventType type, String orderId, int orderVersion,
                        String patientId, String accession, String actor, String destination,

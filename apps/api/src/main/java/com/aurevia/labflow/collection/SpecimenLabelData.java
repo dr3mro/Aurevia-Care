@@ -1,7 +1,7 @@
 package com.aurevia.labflow.collection;
 
 /**
- * Print-ready label data for one collected specimen (LAB-01).
+ * Print-ready label data for one collected specimen.
  *
  * <p>Only identifiers and the collection instant are returned; no clinical
  * result or free-text narrative is placed on a physical label.</p>
@@ -13,7 +13,6 @@ package com.aurevia.labflow.collection;
  * @param patientMrnIssuer issuer of the patient identifier
  * @param specimenType    collected specimen type code
  * @param collectedAt     collection time as recorded on the specimen
- * @return this record
  */
 public record SpecimenLabelData(String accessionNo, String accessionIssuer, String patientName,
                                 String patientMrn, String patientMrnIssuer, String specimenType,
