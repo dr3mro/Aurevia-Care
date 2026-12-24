@@ -1,5 +1,7 @@
 package com.aurevia.messaging.governance;
 
+import java.util.Set;
+
 import org.springframework.stereotype.Component;
 
 import com.aurevia.messaging.governance.MessagingAuditContract.AuditAction;
@@ -16,6 +18,11 @@ import com.aurevia.messaging.governance.MessagingAuditContract.AuditAction;
 @Component
 public class MessagingGovernanceActions {
 
+    /** Roles allowed on conversation actions; aligned with attachment message-sender roles. */
+    private static final Set<String> CONVERSATION_ROLES = Set.of(
+            "patient", "clinician", "unit_staff", "reception", "lab_collector", "lab_verifier",
+            "radiology_staff", "pt_clinician", "pharmacy_staff");
+
     /**
      * Decide whether a role may perform an action in its active organization.
      *
@@ -28,7 +35,7 @@ public class MessagingGovernanceActions {
             case AUDIT_READ, RETENTION_APPLY, EXPORT, HOLD_PLACE, HOLD_RELEASE -> governanceRole(role);
             case CHART_LINK, FILE, CORRECT -> "clinician".equals(role);
             case ASSIGN, RESTRICT -> "tenant_admin".equals(role);
-            case SEND, OPEN, VIEW, DOWNLOAD, ACKNOWLEDGE -> conversationRole(role);
+            case SEND, OPEN, VIEW, DOWNLOAD, ACKNOWLEDGE -> CONVERSATION_ROLES.contains(role);
             case COPY_REQUEST -> "patient".equals(role) || "tenant_admin".equals(role)
                     || "privacy_auditor".equals(role);
         };
@@ -36,9 +43,5 @@ public class MessagingGovernanceActions {
 
     private boolean governanceRole(String role) {
         return "tenant_admin".equals(role) || "privacy_auditor".equals(role);
-    }
-
-    private boolean conversationRole(String role) {
-        return "patient".equals(role) || "clinician".equals(role) || "unit_staff".equals(role);
     }
 }

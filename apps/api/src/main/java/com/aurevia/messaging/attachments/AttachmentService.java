@@ -27,6 +27,7 @@ import com.aurevia.messaging.attachments.AttachmentContract.ScanRequest;
 import com.aurevia.messaging.attachments.AttachmentContract.ScanVerdict;
 import com.aurevia.messaging.attachments.AttachmentContract.UploadRequest;
 import com.aurevia.messaging.attachments.AttachmentContract.View;
+import com.aurevia.messaging.governance.MessagingGovernanceService;
 
 /**
  * Domain service for message attachments.
@@ -53,6 +54,7 @@ public final class AttachmentService {
     private final AttachmentStore store;
     private final EncounterStore encounters;
     private final Clock clock;
+    private final MessagingGovernanceService governance;
 
     /**
      * Create the service over a tenant-scoped store and an injectable clock.
@@ -61,7 +63,7 @@ public final class AttachmentService {
      * @param clock  source of server timestamps
      */
     public AttachmentService(AttachmentStore store, Clock clock) {
-        this(store, null, clock);
+        this(store, null, clock, null);
     }
 
     /**
@@ -72,11 +74,8 @@ public final class AttachmentService {
      * @param encounters tenant-owned encounter-to-patient verifier
      * @param clock      source of server timestamps
      */
-    @Autowired
     public AttachmentService(AttachmentStore store, EncounterStore encounters, Clock clock) {
-        this.store = store;
-        this.encounters = encounters;
-        this.clock = clock;
+        this(store, encounters, clock, null);
     }
 
     /**
@@ -88,7 +87,29 @@ public final class AttachmentService {
      * @param encounters tenant-owned encounter-to-patient verifier
      */
     public AttachmentService(AttachmentStore store, Clock clock, EncounterStore encounters) {
-        this(store, encounters, clock);
+        this(store, encounters, clock, null);
+    }
+
+    /**
+     * Create the service over a tenant-scoped store, an encounter verifier, an
+     * injectable clock and the messaging governance guard.
+     *
+     * <p>This is the Spring-injected constructor used by production wiring. The
+     * governance service enforces revocation fail-closed decisions for mediated
+     * attachment access.</p>
+     *
+     * @param store      tenant-scoped persistence boundary
+     * @param encounters tenant-owned encounter-to-patient verifier
+     * @param clock      source of server timestamps
+     * @param governance messaging governance guard, or {@code null} in unit tests that do not exercise revocation
+     */
+    @Autowired
+    public AttachmentService(AttachmentStore store, EncounterStore encounters, Clock clock,
+                             MessagingGovernanceService governance) {
+        this.store = store;
+        this.encounters = encounters;
+        this.clock = clock;
+        this.governance = governance;
     }
 
     /**
@@ -258,6 +279,10 @@ public final class AttachmentService {
         }
         if (!participant(actor, current)) {
             throw deny(actor, current.id(), "WRONG_UNIT", "the actor cannot access this conversation");
+        }
+        // Fail closed on revoked connections before exposing a handle or recording a download fact.
+        if (governance != null) {
+            governance.requireAttachmentAccess(current.connectionId(), current.id());
         }
         event(actor, current.id(), EventType.DOWNLOADED, "success", null);
         return new MediatedDownload(current.objectKey(), current.objectVersion(), current.checksum(),
