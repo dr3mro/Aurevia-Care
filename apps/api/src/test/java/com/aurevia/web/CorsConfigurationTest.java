@@ -229,6 +229,72 @@ class CorsConfigurationTest {
     }
 
     /**
+     * A null origin entry is rejected at startup (fail closed), not treated as a wildcard.
+     */
+    @Test
+    void startupRejectsNullOrigin() {
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> new CorsConfiguration(java.util.Arrays.asList(ALLOWED_ORIGIN, null)));
+        assertTrue(failure.getMessage().contains("blank"));
+    }
+
+    /**
+     * A null configured list is treated as the empty default deny-all allowlist.
+     */
+    @Test
+    void nullOriginsListDefaultsToDeny() {
+        assertEquals(List.of(), CorsConfiguration.validateAllowedOrigins(null));
+    }
+
+    /**
+     * MVC CORS mapping registration is a no-op when the allowlist is empty, so no
+     * cross-origin mapping is exposed.
+     */
+    @Test
+    void addCorsMappingsSkipsEmptyAllowlist() {
+        CorsConfiguration configuration = new CorsConfiguration(List.of());
+        ExposedCorsRegistry registry = new ExposedCorsRegistry();
+
+        configuration.addCorsMappings(registry);
+
+        assertTrue(registry.exposedConfigurations().isEmpty());
+    }
+
+    /**
+     * MVC CORS mapping registration exposes the configured exact origin for API paths.
+     */
+    @Test
+    void addCorsMappingsRegistersApiPatternForAllowedOrigins() {
+        CorsConfiguration configuration = new CorsConfiguration(List.of(ALLOWED_ORIGIN));
+        ExposedCorsRegistry registry = new ExposedCorsRegistry();
+
+        configuration.addCorsMappings(registry);
+
+        org.springframework.web.cors.CorsConfiguration mapped = registry.exposedConfigurations().get("/api/**");
+        org.junit.jupiter.api.Assertions.assertNotNull(mapped);
+        assertEquals(List.of(ALLOWED_ORIGIN), mapped.getAllowedOrigins());
+        assertEquals(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"), mapped.getAllowedMethods());
+        assertEquals(List.of("Authorization", "Content-Type", "Idempotency-Key", "If-Match",
+                "X-Active-Organization", "X-XSRF-TOKEN"), mapped.getAllowedHeaders());
+        assertEquals(List.of("ETag", "Location", "Retry-After"), mapped.getExposedHeaders());
+        assertEquals(Boolean.TRUE, mapped.getAllowCredentials());
+        assertEquals(600L, mapped.getMaxAge());
+    }
+
+    /**
+     * Test-only registry that exposes the protected configuration map for assertions.
+     */
+    private static final class ExposedCorsRegistry
+            extends org.springframework.web.servlet.config.annotation.CorsRegistry {
+        /**
+         * @return the registered path-to-CORS mappings
+         */
+        java.util.Map<String, org.springframework.web.cors.CorsConfiguration> exposedConfigurations() {
+            return super.getCorsConfigurations();
+        }
+    }
+
+    /**
      * Size-limit and CORS properties are present in the application YAML.
      *
      * @throws Exception when the configuration resource cannot be read
