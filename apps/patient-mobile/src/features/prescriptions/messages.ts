@@ -7,12 +7,22 @@
  */
 import type { PrescriptionLocale, PrescriptionStatus } from './types';
 
-/** Screen-level copy for one locale. */
+/**
+ * Screen-level copy for one locale.
+ *
+ * Keys are identical across locales so parity tests can compare structure
+ * without rendering native views.
+ */
 export interface PrescriptionCopy {
+  /** Screen title. */
   readonly title: string;
+  /** Short supporting subtitle. */
   readonly subtitle: string;
+  /** Empty-state message when no released prescriptions are available. */
   readonly empty: string;
+  /** Generic load error message (no clinical/transport detail). */
   readonly error: string;
+  /** Label prefix shown before the prescription reference. */
   readonly reference: string;
 }
 

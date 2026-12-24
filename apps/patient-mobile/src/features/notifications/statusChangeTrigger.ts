@@ -28,32 +28,51 @@ import type { DeliveryOutcome, InboxItem, NoticeLogger, PushGateway } from './ty
 
 /** One authoritative status change emitted by the signed-in host. */
 export interface AppointmentStatusChange {
+  /** Organization claimed by the event; must match the verified session. */
   readonly organizationId: OrganizationId;
+  /** Patient claimed by the event; must match the verified linked patient. */
   readonly patientId: LocalId;
+  /** Organization-local appointment whose status changed. */
   readonly appointmentId: LocalId;
+  /** New authoritative appointment status. */
   readonly status: AppointmentStatus;
   /** Opaque tenant-scoped detail reference, never clinical content. */
   readonly detailRef: string;
 }
 
-/** Authentication outcome of one change; `none` means no fetch was attempted. */
+/**
+ * Authentication outcome of one change; `none` means no fetch was attempted.
+ *
+ * Detail is only present when the session was verified and the authorized fetch
+ * succeeded; auth-required and rejected paths expose no clinical value.
+ */
 export type StatusChangeDetail<T> =
-  | { readonly kind: 'none' }
-  | { readonly kind: 'auth_required' }
-  | { readonly kind: 'detail'; readonly value: T };
+  | { /** No detail fetch was attempted for this outcome. */ readonly kind: 'none' }
+  | { /** The patient must sign in before detail can be fetched. */ readonly kind: 'auth_required' }
+  | { /** Detail fetched through the authenticated boundary. */ readonly kind: 'detail'; readonly value: T };
 
-/** Injected boundaries of one status-change push. */
+/**
+ * Injected boundaries of one status-change push.
+ *
+ * The verified organization/patient come from the signed-in page, not the
+ * event, so an untrusted emit cannot select another tenant's devices or dedupe
+ * ledger. Side-effecting boundaries (gateway/logger/clock/fetch) are injected
+ * for deterministic tests and to keep this module free of I/O.
+ */
 export interface StatusChangeDependencies<T> {
   /** Verified organization from the signed-in page, never from the event. */
   readonly organizationId: OrganizationId;
   /** Verified linked patient from the signed-in page, never from the event. */
   readonly patientId: LocalId;
+  /** Current authentication state used to gate detail retrieval. */
   readonly auth: AuthState;
   /** Tenant-keyed registry filtered by `eligibleTokens` during dispatch. */
   readonly devices: ReadonlyMap<string, DeviceToken>;
   /** Authenticated inbox; delivery never filters or empties it. */
   readonly inbox: readonly InboxItem[];
+  /** Injected push boundary that returns provider dispositions. */
   readonly gateway: PushGateway;
+  /** Sanitized logger for invalid-token events (no provider token/PHI). */
   readonly logger: NoticeLogger;
   /** Fixed server instant, injected so a disposition log is deterministic. */
   readonly at: string;
@@ -65,7 +84,13 @@ export interface StatusChangeDependencies<T> {
   readonly onSessionExpired: () => void;
 }
 
-/** Observable outcome of one emitted status change. */
+/**
+ * Observable outcome of one emitted status change.
+ *
+ * Every outcome carries the fixed generic notice so callers never need to
+ * construct clinical text. `detail` is populated only for an authorized,
+ * successfully fetched dispatch.
+ */
 export interface StatusChangeResult<T> {
   /**
    * `dispatched` sent the notice; `duplicate` was already handled; `rejected`
@@ -83,7 +108,9 @@ export interface StatusChangeResult<T> {
   readonly notice: GenericNotice;
   /** Detail only when this change was both authorized and fetched. */
   readonly detail: StatusChangeDetail<T>;
+  /** Per-device delivery outcomes; empty when no dispatch was attempted. */
   readonly outcomes: readonly DeliveryOutcome[];
+  /** Inbox snapshot returned for caller convenience; never filtered by delivery. */
   readonly inbox: readonly InboxItem[];
 }
 
@@ -97,12 +124,19 @@ export interface StatusChangeResult<T> {
 export interface StatusNoticeSeam {
   /** Register one listener; returns its unsubscribe function. */
   subscribe(listener: (change: AppointmentStatusChange) => void): () => void;
+  /** Current authentication state for detail gating. */
   readonly auth: AuthState;
+  /** Tenant-keyed device registry available to the page. */
   readonly devices: ReadonlyMap<string, DeviceToken>;
+  /** Authenticated inbox items; delivery never removes them. */
   readonly inbox: readonly InboxItem[];
+  /** Injected push boundary. */
   readonly gateway: PushGateway;
+  /** Sanitized invalid-token logger. */
   readonly logger: NoticeLogger;
+  /** Fixed host instant used for deterministic disposition logs. */
   readonly at: string;
+  /** Authorized detail client; receives only the opaque detail reference. */
   readonly fetchDetail: (ref: string) => Promise<unknown>;
 }
 

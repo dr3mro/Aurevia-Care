@@ -10,15 +10,31 @@ import { isCancelled } from './status';
 import { rememberPrescriptions } from './store';
 import type { PrescriptionLocale, ReleasedPrescription } from './types';
 
-/** Minimal typed client supplied by the authenticated app shell. */
+/**
+ * Minimal typed client supplied by the authenticated app shell.
+ *
+ * The loader depends only on this narrow read capability so it can be tested
+ * with a fake client and cannot accidentally perform writes.
+ */
 export interface ReleasedPrescriptionClient {
-  /** Fetch the released prescriptions for the signed-in patient. */
+  /**
+   * Fetch the released prescriptions for the signed-in patient.
+   *
+   * @returns released prescription projections for the current session
+   */
   listReleasedPrescriptions(): Promise<readonly ReleasedPrescription[]>;
 }
 
-/** Result of loading prescriptions for display. */
+/**
+ * Result of loading prescriptions for display.
+ *
+ * On failure the prescription list is empty and `error` is a generic message so
+ * no partial clinical data is shown.
+ */
 export interface PrescriptionLoadResult {
+  /** Prescriptions safe to render, or empty on failure. */
   readonly prescriptions: readonly ReleasedPrescription[];
+  /** Generic user-facing error message, or null on success. */
   readonly error: string | null;
 }
 
