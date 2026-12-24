@@ -28,6 +28,12 @@ export interface TrackerScreenProps {
  * Render one plain-word step line per tracked item, hiding every internal step
  * the server did not release to the patient (PAT-02, XCH-03).
  *
+ * The screen is stateless presentation: it receives props and renders them with
+ * no fetch, local store or ref. Session clearing on sign-out/idle timeout is
+ * owned by {@link TrackerCache} and session handlers, not this view. The step
+ * line mirrors reading direction for Arabic (`row-reverse`) while canonical
+ * step order/data never changes; `ScreenFrame` owns the screen direction.
+ *
  * @param props tracked items and display locale
  * @returns the tracker screen
  */
@@ -41,6 +47,7 @@ export function TrackerScreen({ items, locale = resolveScreenLocale() }: Tracker
       subtitle={trackerText(locale, 'subtitle')}
       direction={isTrackerRtl(locale) ? 'rtl' : 'ltr'}>
       {items.length === 0 ? (
+        /* Explicit calm empty outcome (not a blank screen); never implies hidden/unreleased items. */
         <Text accessibilityLabel="tracker-empty" accessibilityLanguage={locale} style={styles.empty}>
           {trackerText(locale, 'empty')}
         </Text>
