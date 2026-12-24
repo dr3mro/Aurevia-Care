@@ -1181,6 +1181,57 @@ class IntegratorMergedPrRaceTest(unittest.TestCase):
         close.assert_not_called()
 
 
+class IntegratorFetchFailureTest(unittest.TestCase):
+    """A PR whose head cannot be fetched must not abort the rest of the batch."""
+
+    def test_prepare_isolates_a_missing_head_ref_and_continues(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        old = os.getcwd()
+        os.chdir(tmp.name)
+        self.addCleanup(os.chdir, old)
+        Path("tasks").mkdir()
+        Path("tasks/CW-001.md").write_text("- [ ] CW-001 · synthetic\n")
+        head = "b" * 40
+        view = {"headRefOid": head, "headRefName": "swarm/CW-001-1",
+                "state": "OPEN", "baseRefName": "main"}
+        fetch_error = subprocess.CalledProcessError(
+            128, "fetch", "", "fatal: couldn't find remote ref pull/2084/head")
+
+        def merge(pr):
+            if pr == 7:
+                raise fetch_error
+            return (head, "CW-001", [])
+
+        with mock.patch.object(swarm, "guard", return_value=[]), \
+                mock.patch.object(swarm, "gh_json", return_value=view), \
+                mock.patch.object(swarm, "git", return_value="abc\n"), \
+                mock.patch.object(swarm, "pr_already_in_main", return_value=False), \
+                mock.patch.object(swarm, "delivery_gate", return_value="merge"), \
+                mock.patch.object(swarm, "merge_local", side_effect=merge), \
+                mock.patch.object(swarm, "_checker", return_value=object()), \
+                mock.patch.object(swarm, "refresh_wiring_baseline", return_value=""), \
+                mock.patch.object(swarm, "gate_for", return_value=("gate.sh", {})), \
+                mock.patch.object(swarm, "run_gate", return_value=(True, "ok")):
+            result = swarm.integrate_prepare([7, 8], check_delivery=True)
+        self.assertEqual([(x["pr"], x["kind"]) for x in result["rejected"]],
+                         [(7, "fetch")])
+        self.assertEqual([x["pr"] for x in result["accepted"]], [8])
+
+    def test_reporting_a_fetch_failure_comments_without_failing_the_pr(self):
+        fake = FakeGh()
+        with mock.patch.object(swarm, "gh", fake), \
+                mock.patch.object(swarm, "fail") as failed:
+            swarm.report_validation(
+                {"rejected": [{"pr": 7, "kind": "fetch",
+                               "reason": "HEAD ref unavailable; retry on the next pass"}]},
+                report_evidence=False)
+        failed.assert_not_called()
+        comments = fake.calls_for("pr", "comment", "7")
+        self.assertEqual(len(comments), 1)
+        self.assertIn("HEAD ref unavailable", " ".join(comments[0]))
+
+
 class IntegratorTreeBindingTest(unittest.TestCase):
     """A candidate gate cannot substitute a different tree after validation."""
 
