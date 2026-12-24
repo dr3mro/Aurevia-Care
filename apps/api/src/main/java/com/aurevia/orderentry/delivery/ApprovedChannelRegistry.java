@@ -7,7 +7,7 @@ import java.util.Objects;
 import com.aurevia.api.ApiException;
 
 /**
- * Registry of partner interfaces this organization has approved for outbound order delivery (PRD-02).
+ * Registry of partner interfaces this organization has approved for outbound order delivery.
  *
  * <p>A partner with no entry has no approved interface: the kernel refuses an
  * electronic send and the order can only be recorded through the evidence-bearing

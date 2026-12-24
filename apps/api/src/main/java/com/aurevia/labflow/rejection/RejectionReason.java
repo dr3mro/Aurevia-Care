@@ -3,7 +3,7 @@ package com.aurevia.labflow.rejection;
 import com.aurevia.api.ApiException;
 
 /**
- * Bounded reasons a collected specimen may be rejected for (LAB-01).
+ * Bounded reasons a collected specimen may be rejected for.
  *
  * <p>Five stable wire values are accepted. The {@code other} value is the only
  * one that must carry free-text detail, which is retained on the rejected

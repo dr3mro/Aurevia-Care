@@ -10,7 +10,7 @@ import java.util.UUID;
 import com.aurevia.api.ApiException;
 
 /**
- * One immutable event produced when a laboratory revision is issued (XCH-04, XCH-05, ARC-05).
+ * One immutable event produced when a laboratory revision is issued.
  *
  * <p>The event identity is derived from the event type, tenant, aggregate and
  * version, so a replay of the same fact keeps the same identity and a new
@@ -18,7 +18,21 @@ import com.aurevia.api.ApiException;
  * namespace. This record is a domain fact; persistence and delivery belong to a
  * later outbox story.</p>
  *
- * @return this record
+ * @param organizationId  tenant that owns the event
+ * @param type            trigger event type
+ * @param reportId        report aggregate identifier
+ * @param reportVersion   report revision that produced the event
+ * @param patientId       patient the event belongs to
+ * @param specimenId      specimen reference for the report
+ * @param orderId         source order reference
+ * @param owner           responsible owner for follow-up, when applicable
+ * @param queue           work queue for follow-up, when applicable
+ * @param effectiveAt     effective time of the source revision
+ * @param dueAfter        configured response window, when applicable
+ * @param escalation      escalation target, when configured
+ * @param payloadDigest   digest of the event payload
+ * @param occurredAt      time the event fact was produced
+ * @param findingCode     finding code for critical-result events, otherwise {@code null}
  */
 public record TriggerEvent(String organizationId, TriggerType type, String reportId, int reportVersion,
                            String patientId, String specimenId, String orderId, String owner,

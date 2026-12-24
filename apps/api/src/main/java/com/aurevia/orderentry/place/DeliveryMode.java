@@ -5,7 +5,7 @@ import java.util.Locale;
 import com.aurevia.api.ApiException;
 
 /**
- * How a placed clinical order reaches the performing partner and the patient (LAB-01, RAD-01, XCH-01).
+ * How a placed clinical order reaches the performing partner and the patient.
  *
  * <p>The mode is chosen by the ordering clinician, validated at the HTTP trust
  * boundary and stored unchanged on the immutable placed order. It is a recorded

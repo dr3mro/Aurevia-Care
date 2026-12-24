@@ -8,7 +8,7 @@ import com.aurevia.lab.result.LabTypes.ObservationPresence;
 /**
  * Pure rules for laboratory comparability and role boundaries.
  *
- * <p>Comparability follows XCH-07: only exact measured numbers for the same test
+ * <p>Comparability follows : only exact measured numbers for the same test
  * identity may be compared or trended, and their units must match unless the
  * caller supplies a {@link com.aurevia.lab.result.LabConversionCatalog}
  * with a documented, versioned conversion for that exact direction. Qualified

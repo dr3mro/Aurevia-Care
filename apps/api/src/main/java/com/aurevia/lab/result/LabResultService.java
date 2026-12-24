@@ -24,10 +24,10 @@ import java.util.Optional;
 import com.aurevia.api.ApiException;
 
 /**
- * LAB-02 commands for observations, verification states and issued revisions.
+ * Laboratory result commands for observations, verification states and issued revisions.
  *
  * <p>This is a tenant-scoped domain kernel: it owns append-only revisions and the
- * immutable XCH-04/05 trigger facts, and it evaluates observations only against
+ * immutable trigger facts, and it evaluates observations only against
  * approved, effective configuration. It deliberately has no HTTP, persistence or
  * outbox dependency; a later story with a migration and controller persists the
  * returned revisions and events inside one guarded transaction. The caller
@@ -244,7 +244,7 @@ public final class LabResultService {
     }
 
     /**
-     * Return only the observations eligible for numeric trending (XCH-07).
+     * Return only the observations eligible for numeric trending.
      *
      * @param organizationId active tenant
      * @param reportId       tenant-local report identifier
@@ -257,7 +257,7 @@ public final class LabResultService {
     }
 
     /**
-     * Return the immutable trigger facts emitted for one tenant (ARC-02).
+     * Return the immutable trigger facts emitted for one tenant.
      *
      * @param organizationId active tenant
      * @return that tenant's events in emission order, or an empty list

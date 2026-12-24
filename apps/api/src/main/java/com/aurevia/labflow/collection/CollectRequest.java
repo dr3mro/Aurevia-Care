@@ -1,7 +1,7 @@
 package com.aurevia.labflow.collection;
 
 /**
- * Immutable collection command for one accessioned specimen (LAB-01).
+ * Immutable collection command for one accessioned specimen.
  *
  * <p>The presented patient and accession identity are carried so the service can
  * confirm the bedside match before any specimen detail is stored. Organization,
@@ -16,7 +16,6 @@ package com.aurevia.labflow.collection;
  * @param collectedAt     ISO-8601 collection instant
  * @param quality         bounded specimen quality code
  * @param expectedVersion version read by the caller
- * @return this record
  */
 public record CollectRequest(String patientId, String accessionNo, String accessionIssuer,
                              String specimenType, String siteCode, String collector,

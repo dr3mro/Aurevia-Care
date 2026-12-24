@@ -7,7 +7,7 @@ import com.aurevia.api.ApiException;
 
 /**
  * A documented, versioned conversion between two source units of one test
- * identity (LAB-02, XCH-07).
+ * identity.
  *
  * <p>The engine never invents a clinical factor. Every conversion must name the
  * approved document that establishes it, carry an explicit version and declare
@@ -18,7 +18,13 @@ import com.aurevia.api.ApiException;
  * caller that joins two units keeps each source value and unit visible beside
  * the converted value.</p>
  *
- * @return this record
+ * @param testCode      laboratory test identity the conversion applies to
+ * @param fromUnit      source unit
+ * @param toUnit        target unit
+ * @param factor        documented multiplicative factor
+ * @param scale         decimal scale for the converted value
+ * @param version       approved conversion version
+ * @param documentation reference to the approved document that establishes the conversion
  */
 public record LabUnitConversion(String testCode, String fromUnit, String toUnit, BigDecimal factor,
                                 int scale, int version, String documentation) {
@@ -26,6 +32,13 @@ public record LabUnitConversion(String testCode, String fromUnit, String toUnit,
     /**
      * Validate the documented conversion at the trust boundary.
      *
+     * @param testCode      laboratory test identity the conversion applies to
+     * @param fromUnit      source unit
+     * @param toUnit        target unit
+     * @param factor        documented multiplicative factor
+     * @param scale         decimal scale for the converted value
+     * @param version       approved conversion version
+     * @param documentation reference to the approved document that establishes the conversion
      * @throws ApiException when a unit, identity, factor, scale, version or
      *                      documentation reference is missing or unsound
      */

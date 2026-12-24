@@ -1,7 +1,7 @@
 package com.aurevia.lab.accession;
 
 /**
- * Immutable command payloads for the laboratory accession API (LAB-01, ARC-03).
+ * Immutable command payloads for the laboratory accession API.
  *
  * <p>Organization, actor and author are never accepted from the client; each
  * record carries only the bounded fields the server validates before opening a
@@ -19,7 +19,6 @@ public final class AccessionCommands {
      * @param accessionIssuer organization that issued the accession number
      * @param patientId       locally verified patient record
      * @param sourceOrderRef  bounded reference to the source order or requisition
- * @return this record
  */
 public record AccessionRequest(String accessionNo, String accessionIssuer,
                                    String patientId, String sourceOrderRef) {
@@ -36,7 +35,6 @@ public record AccessionRequest(String accessionNo, String accessionIssuer,
      * @param collector       recorded collector
      * @param collectedAt     ISO-8601 collection instant
      * @param expectedVersion version read by the caller
- * @return this record
  */
 public record CollectRequest(String patientId, String accessionNo, String accessionIssuer,
                                  String specimenType, String siteCode, String collector,
@@ -52,7 +50,6 @@ public record CollectRequest(String patientId, String accessionNo, String access
      * @param quality         bounded receipt quality code
      * @param receivedAt      ISO-8601 receipt instant
      * @param expectedVersion version read by the caller
- * @return this record
  */
 public record ReceiveRequest(String patientId, String accessionNo, String accessionIssuer,
                                  String quality, String receivedAt, int expectedVersion) {
@@ -64,7 +61,6 @@ public record ReceiveRequest(String patientId, String accessionNo, String access
      * @param reason          bounded rejection reason
      * @param notification    bounded notification target or channel
      * @param expectedVersion version read by the caller
- * @return this record
  */
 public record RejectRequest(String reason, String notification, int expectedVersion) {
     }
@@ -75,7 +71,6 @@ public record RejectRequest(String reason, String notification, int expectedVers
      * @param accessionNo     new issuer-scoped accession number for the recollection
      * @param accessionIssuer issuer of the new accession number
      * @param expectedVersion version of the rejected specimen read by the caller
- * @return this record
  */
 public record RecollectRequest(String accessionNo, String accessionIssuer, int expectedVersion) {
     }

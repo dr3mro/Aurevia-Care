@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Thin HTTP adapter for LAB-02 result entry and verification.
+ * Thin HTTP adapter for result entry and verification.
  *
  * <p>Every invariant lives in the injected
  * {@link com.aurevia.labflow.results.ResultEntryService}; this adapter

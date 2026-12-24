@@ -3,7 +3,7 @@ package com.aurevia.labflow.release;
 import com.aurevia.api.ApiException;
 
 /**
- * Command that withdraws an issued report as entered in error (LAB-02, CLN-05, XCH-06).
+ * Command that withdraws an issued report as entered in error.
  *
  * @param releaseId       release being withdrawn
  * @param expectedVersion current version precondition

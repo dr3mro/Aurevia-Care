@@ -8,7 +8,7 @@ import com.aurevia.api.ApiException;
 
 /**
  * Approved, documented conversions available to the laboratory comparability
- * kernel (LAB-02, XCH-07).
+ * kernel.
  *
  * <p>This is a pure value catalog: the caller supplies only conversions already
  * approved by the site, and the catalog invents no factor of its own. Lookup is

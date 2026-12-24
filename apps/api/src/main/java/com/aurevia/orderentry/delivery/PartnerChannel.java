@@ -1,7 +1,7 @@
 package com.aurevia.orderentry.delivery;
 
 /**
- * An approved outbound channel to a delivery partner (PRD-02).
+ * An approved outbound channel to a delivery partner.
  *
  * <p>Only channels registered in the
  * {@link com.aurevia.orderentry.delivery.ApprovedChannelRegistry}

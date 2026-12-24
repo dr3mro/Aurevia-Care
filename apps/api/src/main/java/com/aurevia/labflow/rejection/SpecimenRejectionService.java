@@ -20,7 +20,7 @@ import com.aurevia.lab.accession.LabInputs;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * Specimen rejection, notification and linked recollection invariants (LAB-01, ARC-02, OPS-02).
+ * Specimen rejection, notification and linked recollection invariants.
  *
  * <p>A rejection keeps a bounded reason (with detail for {@code other}), records
  * the ordering clinician as the notification target, notifies that clinician

@@ -3,7 +3,7 @@ package com.aurevia.orderentry.place;
 import java.time.Instant;
 
 /**
- * An immutable placed clinical order (LAB-01, RAD-01, XCH-01, XCH-02).
+ * An immutable placed clinical order.
  *
  * <p>Placement snapshots the final draft content, the chosen delivery mode and
  * the authenticated placer. Once placed, an order is never edited in place: a

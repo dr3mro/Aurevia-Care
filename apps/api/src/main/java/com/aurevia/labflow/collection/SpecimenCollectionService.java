@@ -18,7 +18,7 @@ import com.aurevia.patient.PatientRepository;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * Specimen collection invariants and label production (LAB-01, ARC-02, OPS-02).
+ * Specimen collection invariants and label production.
  *
  * <p>Collection is only recorded after the presented patient and accession
  * identity match the stored requisition. A mismatch writes an audit row and then

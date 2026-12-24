@@ -3,7 +3,7 @@ package com.aurevia.orderentry.place;
 import java.time.Instant;
 
 /**
- * An editable, versioned draft order before placement (XCH-01, XCH-02).
+ * An editable, versioned draft order before placement.
  *
  * <p>A draft is the only mutable phase of an order. Each edit returns a new
  * immutable revision sharing the tenant-local draft identifier, so a stale
