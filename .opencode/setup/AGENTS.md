@@ -24,10 +24,10 @@ Implement or update the production Spring wiring in the same change as the API b
 
 For HTTP behavior, name the route and trace it through the real controller and service to the store when applicable. Add or extend an HTTP integration test that exercises that path with the production Spring wiring. For a public contract change, update OpenAPI and regenerate the client. For a non-HTTP entry point, verify the real caller through an integration test.
 
-Before handing off API implementation, production Java, or Flyway migration changes, run `python3 -I scripts/check-wiring.py`. Fix new wiring violations in the code and rerun the check. Record the entry point, integration test, and checker result with the task evidence.
+**Require the wiring check before handoff after any production Java or Flyway migration change.** Run `python3 -I scripts/check-wiring.py` before handoff. Fix new wiring violations in the code and rerun the check until it passes. Record the entry point, integration test, and checker result with the task evidence.
 
-- **Interactive maintainer agents:** When the check passes and reports resolved entries, run `python3 -I scripts/check-wiring.py && python3 -I scripts/check-wiring.py --write-baseline` from the same checkout. Review the baseline diff for removals only, then run `python3 -I scripts/check-wiring.py --fail-on-stale`. Include the cleanup with the change that resolved the entries.
-- **Swarm workers:** Record resolved entries under `## Findings` in the assigned notes file. The trusted integrator regenerates the baseline before the merge gate. Keep the protected baseline out of worker pull requests.
+- **Interactive maintainer agents (removal-only baseline refresh):** After a passing check reports resolved entries, run `python3 -I scripts/check-wiring.py && python3 -I scripts/check-wiring.py --write-baseline` from the same checkout. Review the baseline diff for removals only (no new keys; remove only stale/resolved entries), then run `python3 -I scripts/check-wiring.py --fail-on-stale` and confirm it passes. Include the cleanup with the change that resolved the entries.
+- **Swarm workers (removal-only baseline refresh):** Never edit `scripts/wiring-baseline.json`. Record resolved entries under `## Findings` in the assigned notes file. The trusted integrator refreshes the baseline before the merge gate, and the refresh is removals only. Keep the protected baseline out of worker pull requests.
 
 ## Shared knowledge loop
 

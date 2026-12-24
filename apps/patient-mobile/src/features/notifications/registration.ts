@@ -1,3 +1,10 @@
+/**
+ * Session-driven push registration commands.
+ *
+ * Registration is derived only from verified session transitions and applied
+ * through tenant/patient-scoped device helpers, preventing cross-tenant or
+ * cross-patient device mutation and ensuring sign-out revokes push delivery.
+ */
 import { withRegisteredDevice, withRevokedDevice } from '../appointments/devices';
 import type { DeviceToken } from '../appointments/types';
 import type { RegistrationCommand, SessionEvent } from './types';

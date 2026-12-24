@@ -61,9 +61,10 @@ export interface ReleasedReportsScreenProps {
  * Patient-visible list of released reports with revision and correction context (PAT-02).
  *
  * The component is deliberately presentational: loading, confirmation and server authorization
- * live in the client and download flow so screen behavior stays traceable to a test. A withdrawn
- * release renders a dashed notice and no download control, because server authorization would
- * refuse it anyway (XCH-06).
+ * live in the client and download flow so screen behavior stays traceable to a test. It renders
+ * a generic error state, an empty state when no released reports exist, and the report list;
+ * a withdrawn release renders a dashed notice and no download control, because server
+ * authorization would refuse it anyway (XCH-06).
  *
  * Responsive presentation (decision 0005, UX-01) follows the current window, not the device:
  * every window class gets a centred content column and safe-area padding; large windows

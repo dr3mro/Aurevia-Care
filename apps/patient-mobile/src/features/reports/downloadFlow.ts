@@ -1,3 +1,10 @@
+/**
+ * Confirmed download handoff flow for released reports.
+ *
+ * The user must confirm intent before authorization is requested. The server
+ * authorization is then validated/bound by the client and only the resulting
+ * reference is handed to the platform save surface; no clinical bytes are kept.
+ */
 import { Alert } from 'react-native';
 
 import type { DownloadAuthorizer } from './reportClient';

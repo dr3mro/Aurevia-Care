@@ -3,7 +3,7 @@ package com.aurevia.lab.accession;
 import java.util.List;
 
 /**
- * One cursor-paginated page of accessions in the active organization (ARC-03).
+ * One cursor-paginated page of accessions in the active organization.
  *
  * <p>The {@code nextCursor} is the opaque {@code <createdAt>:<id>} of the last
  * returned row, or {@code null} when this is the final page. List rows carry no
@@ -11,13 +11,16 @@ import java.util.List;
  * so a page stays bounded. The list is frozen so a caller cannot mutate a
  * projection produced inside a protected transaction.</p>
  *
- * @return this record
+ * @param items      accessions on this page in creation-time descending order
+ * @param nextCursor opaque cursor for the next page, or {@code null} at the end
  */
 public record AccessionPage(List<AccessionView> items, String nextCursor) {
 
     /**
      * Freeze the page items so callers cannot mutate the returned projection.
      *
+     * @param items      accessions on this page
+     * @param nextCursor opaque cursor for the next page, or {@code null} at the end
      * @throws NullPointerException when items is null
      */
     public AccessionPage {

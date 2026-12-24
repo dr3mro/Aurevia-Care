@@ -134,7 +134,7 @@ class OpenApiContractHttpTest {
     /** @return a local runner with both production chains and stubbed OIDC settings */
     private static WebApplicationContextRunner newRunner() {
         return new WebApplicationContextRunner()
-                .withUserConfiguration(SecurityConfiguration.class,
+                .withUserConfiguration(SecurityConfiguration.class, CorsConfiguration.class,
                         StaffWebLoginConfiguration.class, DocsEnabled.class, Stubs.class)
                 .withPropertyValues(
                         ISSUER_PROPERTY + "=" + ISSUER,

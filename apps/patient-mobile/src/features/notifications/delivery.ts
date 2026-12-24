@@ -1,3 +1,10 @@
+/**
+ * Generic push dispatch for verified patient devices.
+ *
+ * Dispatch selects only tenant/patient-eligible tokens, sends the fixed generic
+ * notice (never clinical content), invalidates provider-rejected tokens, and
+ * leaves the authenticated inbox unchanged so a missed push is still visible.
+ */
 import { eligibleTokens, invalidateToken, withInvalidatedDevice } from '../appointments/devices';
 import type { DeviceToken, GenericNotice, OrganizationId } from '../appointments/types';
 import type {
@@ -9,16 +16,30 @@ import type {
   PushGateway,
 } from './types';
 
-/** Everything needed to dispatch one generic notice to one patient's devices. */
+/**
+ * Everything needed to dispatch one generic notice to one patient's devices.
+ *
+ * All boundaries are injected so the function is deterministic in tests and
+ * never reads device state, time, or a provider SDK directly. `devices` is the
+ * tenant-keyed registry; only entries matching the verified organization and
+ * patient are eligible.
+ */
 export interface DispatchInput {
+  /** Tenant-keyed device registry to read and, on invalidation, copy. */
   readonly devices: ReadonlyMap<string, DeviceToken>;
+  /** Verified organization used to scope eligible-device selection. */
   readonly organizationId: OrganizationId;
+  /** Verified patient whose eligible devices receive the notice. */
   readonly patientId: string;
   /** Items already in the authenticated inbox; delivery never filters them. */
   readonly inbox: readonly InboxItem[];
+  /** Fixed generic notice; it must not contain clinical content. */
   readonly notice: GenericNotice;
+  /** Injected push boundary that reports provider disposition. */
   readonly gateway: PushGateway;
+  /** Sanitized logger for invalid-token events (no provider token). */
   readonly logger: NoticeLogger;
+  /** Fixed server/host instant used when recording an invalidation. */
   readonly at: string;
 }
 

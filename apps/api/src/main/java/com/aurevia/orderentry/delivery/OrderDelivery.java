@@ -3,7 +3,7 @@ package com.aurevia.orderentry.delivery;
 import java.time.Instant;
 
 /**
- * Current delivery projection of one placed order (XCH-01, XCH-02, PRD-02).
+ * Current delivery projection of one placed order.
  *
  * <p>Exactly one projection exists per tenant and order. A retry or a switch to
  * print updates this projection in place and never creates a second order. The

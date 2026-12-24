@@ -230,10 +230,19 @@ class SubstitutionPersistenceIntegrationTest {
 
     private void decide(String proposalId, String action, String subject, String ifMatch, String key,
                         String attestation) {
+        decide(proposalId, action, subject, ORG, ifMatch, key, attestation);
+    }
+
+    /**
+     * Issue a decision as {@code subject} in {@code org} so cross-tenant real-PostgreSQL
+     * deny paths can be exercised (the six-arg overload keeps existing same-tenant calls).
+     */
+    private void decide(String proposalId, String action, String subject, String org, String ifMatch,
+                        String key, String attestation) {
         String body = "{\"attestation\":" + (attestation == null ? "null" : "\"" + attestation + "\"")
                 + ",\"note\":null}";
         rest.post().uri("/api/v1/pharmacy/substitutions/" + proposalId + "/" + action)
-                .headers(headers(subject, ORG)).header("If-Match", ifMatch)
+                .headers(headers(subject, org)).header("If-Match", ifMatch)
                 .header("Idempotency-Key", key).body(body).retrieve().toBodilessEntity();
     }
 
@@ -439,5 +448,26 @@ class SubstitutionPersistenceIntegrationTest {
         assertNotNull(id);
         assertEquals(404, statusOf(() -> rest.get().uri("/api/v1/pharmacy/substitutions/" + id)
                 .headers(headers(PHARMACIST, OTHER_ORG)).retrieve().toBodilessEntity()));
+
+        // A foreign-tenant prescriber must not be able to approve through the real
+        // HTTP decide path: PostgreSQL RLS conceals the proposal row, so the service
+        // denies with 404 and no revision/prescription/proposal mutation is committed.
+        assertEquals(404, statusOf(() -> decide(id, "approve", PRESCRIBER, OTHER_ORG, "1",
+                "it-tenant-decide", "synthetic attestation")));
+
+        JsonNode ownerView = view(id, PHARMACIST, ORG);
+        assertEquals("pending", ownerView.path("proposal").path("state").asText(),
+                "foreign decide must not close the owning tenant's proposal");
+        assertEquals(0, count("SELECT count(*) FROM public.pharmacy_substitution_revision "
+                + "WHERE organization_id = CAST(? AS uuid) AND proposal_id = CAST('" + id + "' AS uuid)"),
+                "foreign decide must not create a revision row");
+        assertTrue(draftMatches(prescription, 1, DRUG_ORIGINAL),
+                "foreign decide must not mutate the owning tenant's prescription draft");
+        assertEquals(1, count("SELECT count(*) FROM public.pharmacy_substitution_proposal "
+                + "WHERE organization_id = CAST(? AS uuid) AND id = CAST('" + id + "' AS uuid) "
+                + "AND state = 'pending'"),
+                "owning tenant proposal row must remain pending");
+        assertEquals(0, auditSuccessCount(id),
+                "foreign decide must not append a success audit row");
     }
 }

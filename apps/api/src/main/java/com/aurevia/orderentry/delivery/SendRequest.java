@@ -1,7 +1,7 @@
 package com.aurevia.orderentry.delivery;
 
 /**
- * Opaque instruction handed to an approved partner channel (XCH-01, XCH-02).
+ * Opaque instruction handed to an approved partner channel.
  *
  * <p>The submission identifier is stable for the lifetime of the order so a
  * bounded retry is deduplicated by the partner as the same submission. The

@@ -22,7 +22,7 @@ import com.aurevia.staff.StaffRepository;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * Thin HTTP adapter for placing a clinical order from the chart (LAB-01, RAD-01, XCH-01).
+ * Thin HTTP adapter for placing a clinical order from the chart.
  *
  * <p>The tenant, acting subject and active roles are derived from the request
  * context and freshly resolved membership; none is taken from the body. Draft

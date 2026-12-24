@@ -1,10 +1,23 @@
+/**
+ * Generic notification payload assembly.
+ *
+ * The push text is always the fixed generic notice; clinical detail is never
+ * embedded and is resolved only through the authentication-gated detail fetch.
+ */
 import { buildGenericNotice, detailAfterAuth } from '../appointments/notifications';
 import type { DetailResult } from '../appointments/notifications';
 import type { AuthState, GenericNotice } from '../appointments/types';
 
-/** A generic push payload: fixed text plus an opaque reference resolved after sign-in. */
+/**
+ * A generic push payload: fixed text plus an opaque reference resolved after sign-in.
+ *
+ * `detailRef` is a tenant-scoped opaque pointer; it carries no clinical value and
+ * is only meaningful to an authorized detail fetch after authentication.
+ */
 export interface PushPayload {
+  /** Fixed generic notice shown before/without clinical detail. */
   readonly notice: GenericNotice;
+  /** Opaque tenant-scoped reference for the auth-gated detail fetch. */
   readonly detailRef: string;
 }
 

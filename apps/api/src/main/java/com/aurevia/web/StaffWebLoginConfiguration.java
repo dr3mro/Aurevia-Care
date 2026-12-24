@@ -133,6 +133,7 @@ public class StaffWebLoginConfiguration {
             DocsEnabled docsEnabled) throws Exception {
         return http
                 .securityMatcher(request -> !SecurityConfiguration.isBearerRequest(request))
+                .cors(withDefaults())
                 // A null request-attribute name makes the handler resolve the
                 // deferred token on every response, so XSRF-TOKEN is actually
                 // written for the single-page client to read.

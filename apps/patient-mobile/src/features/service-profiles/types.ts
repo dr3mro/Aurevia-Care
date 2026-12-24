@@ -9,7 +9,9 @@
 
 /** One approved piece of static guidance copy in a supported language. */
 export interface LocalizedText {
+  /** BCP-47 language key supported by the patient app. */
   readonly language: 'en' | 'ar';
+  /** Approved guidance text in that language. */
   readonly value: string;
 }
 
@@ -29,6 +31,7 @@ export interface ServiceWindowView {
 export interface ServiceHoursView {
   /** Facility IANA time-zone identifier, for display. */
   readonly timeZone: string;
+  /** Published local service windows; empty means no routine handling promise. */
   readonly windows: readonly ServiceWindowView[];
 }
 
@@ -44,10 +47,15 @@ export interface UrgentChannelView {
 
 /** The effective, named-approved service profile of one care unit. */
 export interface ServiceProfileView {
+  /** Care-unit identifier this profile belongs to. */
   readonly unitId: string;
+  /** Owning organization identifier (tenant boundary). */
   readonly organizationId: string;
+  /** Patient-facing unit name. */
   readonly unitName: string;
+  /** Approved profile version number. */
   readonly version: number;
+  /** Published service hours and facility time zone. */
   readonly serviceHours: ServiceHoursView;
   /** First-response target in minutes. */
   readonly responseTargetMinutes: number;
@@ -57,18 +65,28 @@ export interface ServiceProfileView {
   readonly urgentInstructions: readonly LocalizedText[];
   /** Site-approved urgent and downtime channels. */
   readonly urgentChannels: readonly UrgentChannelView[];
+  /** Named queue owner role/person label for routine handling. */
   readonly queueOwner: string;
+  /** Named backup coverage roles/person labels. */
   readonly backupCoverage: readonly string[];
+  /** Escalation channel used when response targets are missed. */
   readonly escalationChannel: string;
   /** ISO-8601 instant from which this version is effective. */
   readonly effectiveFrom: string;
 }
 
-/** Server-computed availability at one instant. */
+/**
+ * Server-computed availability at one instant.
+ *
+ * Availability is computed on the server; the app renders it and never uses the
+ * device clock to decide whether the unit is open.
+ */
 export interface ServiceAvailabilityView {
+  /** Whether the unit is currently open for routine handling. */
   readonly open: boolean;
   /** Absolute UTC ISO-8601 instant the routine queue next opens, if closed. */
   readonly nextHandlingAt?: string;
+  /** Facility IANA time-zone identifier used for display formatting. */
   readonly timeZone: string;
 }
 

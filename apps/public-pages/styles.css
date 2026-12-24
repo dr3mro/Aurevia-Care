@@ -1,44 +1,54 @@
 /* Shared stylesheet for the separately hosted public information pages.
-   Plain CSS only: no JavaScript, no external fonts, no imported resources. */
+   Plain CSS only: no JavaScript, no external fonts, no imported resources.
+   Sections below: design tokens, base/reset, accessibility helpers, layout
+   (header/main/footer), typography/links/callout, and small-screen adjustments.
+   There are no print-specific rules: the default single-column layout and
+   readable contrast print acceptably without hiding content. */
 
+/* Design tokens (custom properties). Values are reused by layout rules so a
+   single change keeps spacing and colors consistent across every page. */
 :root {
-  color-scheme: light;
-  /* One gutter drives both the body padding and the full-bleed header/footer
-     margins, so narrowing it at small widths cannot cause horizontal scroll. */
+  color-scheme: light; /* Force light form controls/scrollbars for readable contrast. */
+  /* One gutter drives both body padding and the full-bleed header/footer
+     margins (see margin-inline below), so narrowing it at small widths cannot
+     cause horizontal scroll. */
   --gutter: 1rem;
-  --page: #ffffff;
-  --surface: #eef2f6;
-  --footer: #f7f9fb;
-  --ink: #1b2430;
-  --ink-soft: #33404f;
-  --link: #1a4f8b;
-  --border: #c9d3de;
+  --page: #ffffff;    /* Main page background. */
+  --surface: #eef2f6; /* Header band background. */
+  --footer: #f7f9fb;  /* Footer/callout background, slightly softer than header. */
+  --ink: #1b2430;     /* Primary text color. */
+  --ink-soft: #33404f; /* Secondary text color for footer content. */
+  --link: #1a4f8b;    /* Link/outline color with clear contrast on light surfaces. */
+  --border: #c9d3de;  /* Divider lines around header/footer/callout areas. */
 }
 
+/* Base / reset: predictable sizing and a readable, wrapping text column. */
 * {
-  box-sizing: border-box;
+  box-sizing: border-box; /* Include padding/border in width to prevent overflow. */
 }
 
 html {
-  font-size: 100%;
+  font-size: 100%; /* Respect the browser/user default text size. */
 }
 
 body {
   margin: 0;
   padding: 0 var(--gutter) 2rem;
   max-width: 48rem;
-  margin-inline: auto;
+  margin-inline: auto; /* Center the reading column on wide screens. */
   background: var(--page);
   color: var(--ink);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial,
-    sans-serif;
+    sans-serif; /* System fonts only: no external font requests. */
   line-height: 1.6;
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; /* Prevent long addresses/URLs from forcing horizontal scroll. */
 }
 
+/* Accessibility helper: skip link is offscreen until focused so keyboard users
+   can jump past repeated navigation without a visual clutter cost for others. */
 .skip-link {
   position: absolute;
-  left: -10000px;
+  left: -10000px; /* Far offscreen rather than display:none so it stays focusable. */
   top: 0;
   padding: 0.5rem 0.75rem;
   background: var(--ink);
@@ -50,11 +60,14 @@ body {
   top: 0;
 }
 
+/* Site header: full-bleed band. Negative inline margin mirrors the body gutter
+   and inner padding restores it, so the band reaches the viewport edge while
+   content stays aligned with the page column. */
 .site-header {
   margin-inline: calc(-1 * var(--gutter));
   padding: 1rem var(--gutter);
   background: var(--surface);
-  border-block-end: 1px solid var(--border);
+  border-block-end: 1px solid var(--border); /* Logical property: works for LTR/RTL. */
 }
 
 .site-name {
@@ -63,8 +76,9 @@ body {
   font-weight: 700;
 }
 
+/* Main content column. */
 main {
-  padding-block: 1.5rem;
+  padding-block: 1.5rem; /* Logical vertical padding. */
 }
 
 h1 {
@@ -83,6 +97,7 @@ p {
   margin: 0 0 1rem;
 }
 
+/* Links: underline is kept (not color-only) and focus is visibly outlined. */
 a {
   color: var(--link);
   text-decoration: underline;
@@ -93,20 +108,22 @@ a:focus-visible {
   outline-offset: 2px;
 }
 
+/* Callout: highlights key notices without relying on color alone (border + text). */
 .callout {
   padding: 0.75rem 1rem;
-  border-inline-start: 4px solid var(--link);
+  border-inline-start: 4px solid var(--link); /* Logical property for LTR/RTL. */
   background: var(--footer);
   border-radius: 4px;
 }
 
+/* Footer: same full-bleed pairing as the header, with compact policy links. */
 .site-footer {
   margin: 2rem 0 0;
   margin-inline: calc(-1 * var(--gutter));
   padding: 1rem var(--gutter);
   background: var(--footer);
   color: var(--ink-soft);
-  border-block-start: 1px solid var(--border);
+  border-block-start: 1px solid var(--border); /* Logical property for LTR/RTL. */
   font-size: 0.9375rem;
 }
 
@@ -115,7 +132,7 @@ a:focus-visible {
   margin: 0 0 1rem;
   padding: 0;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: wrap; /* Wraps links on narrow screens instead of overflowing. */
   gap: 0.5rem 1rem;
 }
 
@@ -123,6 +140,8 @@ a:focus-visible {
   margin: 0;
 }
 
+/* Small-screen adjustment: reduce the shared gutter (which also reduces the
+   full-bleed negative margins) and scale the h1 down for narrow viewports. */
 @media (max-width: 360px) {
   :root {
     --gutter: 0.75rem;

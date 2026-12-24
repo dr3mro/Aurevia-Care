@@ -1,3 +1,11 @@
+/**
+ * Patient care-unit directory view (MSG-01, UX-01, PAT-02).
+ *
+ * Presentational only: it renders units already scoped by verified relationship
+ * rules and never infers eligibility or stores clinical data. Layout adapts to
+ * window class and safe-area insets while keeping the same roles/labels/reading
+ * order across sizes.
+ */
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import type { ViewStyle } from 'react-native';
 import * as SafeAreaContext from 'react-native-safe-area-context';
@@ -47,9 +55,14 @@ export interface CareUnitDirectoryProps {
  * component never infers eligibility from its own props or from demographics.
  * Layout follows the current window (decision 0005): large windows get a centred
  * bounded reading column, content wraps so 200% text reflows instead of clipping,
- * controls keep a 44pt touch floor and safe-area insets pad all four edges. The
- * roles, labels and reading order are the same at every class. This is
- * presentation only — it adds no persistent clinical cache (PAT-02).
+ * interactive controls keep a 44pt/dp touch floor, and safe-area insets pad all
+ * four edges. Under RTL the row direction mirrors reading order and start/end
+ * padding swaps physical left/right insets so safe areas stay on the correct
+ * edges. The roles, labels and reading order are the same at every class. This
+ * is presentation only — it adds no persistent clinical cache (PAT-02).
+ *
+ * @param props pre-scoped units, RTL direction flag, and explicit connect callback
+ * @returns the care-unit directory view
  */
 export function CareUnitDirectory({ units, isRTL, onConnect }: CareUnitDirectoryProps) {
   const { width } = useWindowDimensions();
@@ -78,6 +91,7 @@ export function CareUnitDirectory({ units, isRTL, onConnect }: CareUnitDirectory
   return (
     <View testID="unit-directory" style={listStyle}>
       {units.length === 0 ? (
+        /* Explicit empty outcome; no browsing/search of unverified units is offered. */
         <Text accessibilityRole="text">No eligible care units</Text>
       ) : (
         units.map((unit) => (

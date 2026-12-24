@@ -15,7 +15,7 @@ import com.aurevia.labflow.outage.OutageModel.ManualResultRequest;
 import com.aurevia.labflow.outage.OutageModel.OutageEvent;
 
 /**
- * Thin HTTP adapter for the partner-outage manual result fallback (ARC-03, ARC-04).
+ * Thin HTTP adapter for the partner-outage manual result fallback.
  *
  * <p>No domain decision lives here: validation, matching, queueing, history and
  * audit are owned by the injected

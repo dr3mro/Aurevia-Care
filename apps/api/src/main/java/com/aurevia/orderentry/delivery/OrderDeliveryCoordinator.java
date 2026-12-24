@@ -13,7 +13,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import com.aurevia.api.ApiException;
 
 /**
- * Domain kernel for delivering a placed order to a partner with evidence and a print fallback (XCH-01, XCH-02, XCH-03, PRD-02).
+ * Domain kernel for delivering a placed order to a partner with evidence and a print fallback.
  *
  * <p>The kernel keeps two projections per tenant and order: one current
  * {@link com.aurevia.orderentry.delivery.OrderDelivery} and an

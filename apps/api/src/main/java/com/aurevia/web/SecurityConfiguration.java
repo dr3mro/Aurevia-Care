@@ -21,6 +21,8 @@ import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.web.SecurityFilterChain;
 
+import static org.springframework.security.config.Customizer.withDefaults;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -101,7 +103,8 @@ public class SecurityConfiguration {
         if (!allowSyntheticAuth) {
             throw new IllegalStateException(SYNTHETIC_OPT_IN_MESSAGE);
         }
-        return http.csrf(csrf -> csrf.disable())
+        return http.cors(withDefaults())
+                .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
                 .build();
     }
@@ -134,6 +137,7 @@ public class SecurityConfiguration {
             throw new IllegalStateException("AUREVIA_OIDC_AUDIENCE must be set");
         }
         return http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .cors(withDefaults())
                 .csrf(csrf -> csrf.ignoringRequestMatchers(SecurityConfiguration::isBearerRequest))
                 .authorizeHttpRequests(authorize -> {
                     // WEB-05/WEB-06: exact unauthenticated routes only; never a /health/** wildcard.

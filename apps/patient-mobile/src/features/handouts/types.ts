@@ -25,9 +25,15 @@ export type HandoutReleaseState = 'released' | 'withheld';
 /** Lifecycle of the exact handout version at download time. */
 export type HandoutAuthorizationState = 'current' | 'withdrawn';
 
-/** The newer version that replaced this one, with the clinician's reason. */
+/**
+ * The newer version that replaced this one, with the clinician's reason.
+ *
+ * Both fields are required so the UI can show an unambiguous correction note.
+ */
 export interface HandoutSupersededBy {
+  /** Replacement version number. */
   readonly version: number;
+  /** Clinician-provided reason the replacement was issued. */
   readonly reason: string;
 }
 
@@ -40,14 +46,21 @@ export interface HandoutSupersededBy {
  * authorization.
  */
 export interface ReleasedHandout {
+  /** Stable handout identifier shared across versions. */
   readonly handoutId: string;
+  /** Monotonic version number for the immutable rendered handout. */
   readonly version: number;
+  /** Patient-visible handout kind. */
   readonly kind: HandoutKind;
+  /** Organization that issued the handout. */
   readonly issuingOrganization: string;
   /** Civil date the handout was released, `YYYY-MM-DD` (UX-01). */
   readonly releasedDate: string;
+  /** Language of the rendered handout content. */
   readonly language: HandoutLanguage;
+  /** Server-declared visibility state; only `released` may be shown. */
   readonly releaseState: HandoutReleaseState;
+  /** Correction context when a newer version replaced this one, else null. */
   readonly supersededBy: HandoutSupersededBy | null;
 }
 
@@ -59,10 +72,15 @@ export interface ReleasedHandout {
  * checksum so the fetched bytes can be checked for integrity (CLN-07).
  */
 export interface HandoutAuthorization {
+  /** Handout identifier the authorization applies to. */
   readonly handoutId: string;
+  /** Exact version the authorization applies to. */
   readonly version: number;
+  /** Server document reference to fetch after authorization. */
   readonly documentId: string;
+  /** Expected checksum for integrity verification of fetched bytes. */
   readonly checksum: string;
+  /** Language of the authorized document. */
   readonly language: HandoutLanguage;
   /** Patient the document is linked to; must equal the authenticated patient. */
   readonly patientId: string;

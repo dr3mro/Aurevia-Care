@@ -5,7 +5,7 @@ import java.util.Locale;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * Kind of an immutable fact recorded in one order's status trail (LAB-01, LAB-02, RAD-01, XCH-03).
+ * Kind of an immutable fact recorded in one order's status trail.
  *
  * <p>Each kind is a distinct fact. Workflow milestones are separate from cancel
  * requests, partner notifications and result links so a status view can always

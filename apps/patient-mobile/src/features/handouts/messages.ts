@@ -5,6 +5,9 @@
  * handout-specific labels live here. Both bundles carry exactly the same keys;
  * a parity test in the acceptance suite keeps them in step. Only plain words
  * are stored here: no handout content, patient data or identifiers.
+ *
+ * Centralizing keys also prevents screen code from inventing locale-specific
+ * strings that could drift between English and Arabic.
  */
 import type { Locale } from '../appointments/patientDesign';
 

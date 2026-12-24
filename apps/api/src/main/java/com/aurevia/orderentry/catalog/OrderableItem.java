@@ -8,7 +8,7 @@ import com.aurevia.exchange.order.OrderInputs;
 import com.aurevia.radiology.RadTypes.Modality;
 
 /**
- * One immutable, versioned, effective-dated orderable laboratory test or imaging study (LAB-01, RAD-01, XCH-01).
+ * One immutable, versioned, effective-dated orderable laboratory test or imaging study.
  *
  * <p>An item is tenant- and facility-owned and addressed by a stable local
  * {@code itemId} plus an append-only {@code version}. A new definition appends a
@@ -21,7 +21,20 @@ import com.aurevia.radiology.RadTypes.Modality;
  * discriminates the two. Default priority reuses the order-exchange priority
  * rule instead of defining a second vocabulary.</p>
  *
- * @return the validated immutable orderable item
+ * @param organizationId          tenant that owns the catalog item
+ * @param facilityId              facility that owns the catalog item
+ * @param itemId                  stable local item identifier
+ * @param version                 append-only definition version
+ * @param code                    local or coded orderable code
+ * @param name                    display name
+ * @param kind                    whether the item is a laboratory test or imaging study
+ * @param specimenOrModality      specimen type for labs or approved modality wire code for imaging
+ * @param preparationInstructions preparation instructions shown to staff
+ * @param defaultPriority         default order priority
+ * @param partnerId               destination partner identifier
+ * @param effectiveFrom           instant the version becomes effective
+ * @param effectiveTo             instant the version stops being effective, or {@code null}
+ * @param status                  lifecycle status of the version
  */
 public record OrderableItem(String organizationId, String facilityId, String itemId, int version,
                             String code, String name, OrderableKind kind, String specimenOrModality,

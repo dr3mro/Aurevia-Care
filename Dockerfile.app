@@ -8,7 +8,7 @@
 # stop and restored on the next start.
 
 # node:22-alpine (digest pinned; Dependabot bumps it)
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS web
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS web
 WORKDIR /src
 COPY project.json ./project.json
 COPY apps/staff-web/package.json apps/staff-web/package-lock.json ./apps/staff-web/
@@ -17,7 +17,7 @@ COPY apps/staff-web ./apps/staff-web
 RUN cd apps/staff-web && npm run build
 
 # maven:3.9-eclipse-temurin-21 (digest pinned; Dependabot bumps it)
-FROM maven:3.10.0-eclipse-temurin-27@sha256:a83dca2f65c72ace081f55a63231adbd6d88741caa4fdc68f7d5c9e450d1070c AS api
+FROM maven:3.10.2-eclipse-temurin-27@sha256:f290c21ed5f807f94c4d9cb4bfd7d73fa2be3b3905ee508130352935eea0e23f AS api
 WORKDIR /src
 COPY apps/api/pom.xml ./apps/api/pom.xml
 RUN mvn -B -q -f apps/api/pom.xml dependency:go-offline -Pno-security || true
@@ -27,7 +27,7 @@ RUN mvn -B -q -f apps/api/pom.xml -Pno-security -DskipTests package spring-boot:
  && cp apps/api/target/*.jar /api.jar
 
 # postgres:17-alpine (digest pinned; Dependabot bumps it)
-FROM postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+FROM postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
 RUN apk add --no-cache nginx openjdk21-jre-headless
 ARG VERSION=dev
 ARG REVISION=unknown

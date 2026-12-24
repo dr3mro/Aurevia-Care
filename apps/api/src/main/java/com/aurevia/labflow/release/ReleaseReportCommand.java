@@ -3,7 +3,7 @@ package com.aurevia.labflow.release;
 import com.aurevia.api.ApiException;
 
 /**
- * Command that releases one immutable laboratory report revision (XCH-06, PAT-02).
+ * Command that releases one immutable laboratory report revision.
  *
  * <p>The tenant, actor and issuing organization are derived from the guarded request
  * context; only the referenced immutable revision, the linked patient and the facility

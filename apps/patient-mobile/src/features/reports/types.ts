@@ -25,19 +25,29 @@ export type ReleaseState = 'current' | 'withdrawn';
  * original without opening the document (PAT-02, XCH-06).
  */
 export interface ReleasedReport {
+  /** Stable report identifier scoped to the patient projection. */
   readonly reportId: string;
+  /** Immutable revision number for this released document. */
   readonly revision: number;
+  /** Organization that issued the report; always shown to the patient. */
   readonly issuingOrganization: string;
+  /** Clinical effective date (YYYY-MM-DD) for the release. */
   readonly effectiveDate: string;
+  /** Language of the rendered report, used for direction/layout. */
   readonly language: ReportLanguage;
+  /** Human-readable correction reason, or null when not a correction. */
   readonly correctionReason: string | null;
+  /** Revision number this release supersedes, or null when original. */
   readonly supersedesRevision: number | null;
   /** Optional document title; the issuer remains shown even when present. */
   readonly title?: string;
   /** One patient-visible result value shown on a second card, when released. */
   readonly result?: {
+    /** Result label (e.g. test name). */
     readonly label: string;
+    /** Result value as displayed to the patient. */
     readonly value: string;
+    /** Reference range shown alongside the value. */
     readonly referenceRange: string;
   };
   /** Current releases may be downloaded; withdrawn releases may not (XCH-06). */
@@ -51,10 +61,15 @@ export interface ReleasedReport {
  * current verified link and current release (PAT-02).
  */
 export interface DownloadAuthorization {
+  /** Report identifier the authorization is bound to. */
   readonly reportId: string;
+  /** Exact revision the authorization is bound to. */
   readonly revision: number;
+  /** Server document identifier for the authorized revision. */
   readonly documentId: string;
+  /** Checksum of the authorized document bytes for integrity verification. */
   readonly checksum: string;
+  /** Language of the authorized document. */
   readonly language: ReportLanguage;
   /** Patient the document is linked to; must equal the authenticated patient. */
   readonly patientId: string;

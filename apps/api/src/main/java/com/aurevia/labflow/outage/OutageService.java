@@ -28,7 +28,7 @@ import com.aurevia.labflow.outage.OutageModel.OutageEvent;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * LAB-02 / XCH-03 / PRD-02 partner-outage manual result fallback.
+ * Partner-outage manual laboratory result fallback.
  *
  * <p>When the partner result interface is down, an authorized laboratory user
  * attaches the original report and keys the observations in against the order
@@ -36,12 +36,12 @@ import com.aurevia.tenant.TenantContext;
  * inside one tenant-guarded unit of work the service re-derives membership and
  * role, repeats the accession label match, and either links the evidence to the
  * order or queues the entry for a named owner. Both outcomes append an outage
- * history fact and an OPS-02 audit event with identifiers only - never the
+ * history fact and an audit event with identifiers only, never the
  * inbound clinical payload. Entries and history are keyed by the active tenant,
  * so a peer organization sees neither queue nor history.</p>
  *
  * <p>The queue, order links and history are bounded in-memory projections, the
- * same pattern as the XCH-04 reconciliation decisions: this story reserves no
+ * same pattern as reconciliation decisions: this slice reserves no
  * migration version and cannot create durable RLS tables. A persistence story
  * must move them behind a tenant-owned JDBC store before multi-replica use.
  * Refusals that must leave an audit row return {@code null} from the guarded
@@ -150,7 +150,7 @@ public class OutageService {
      *
      * <p>Reads are tenant-scoped but deliberately not role-gated: outage status
      * and queue metadata are operational facts available to any authenticated
-     * member of the active organization, as for the XCH-04 reconciliation reads.
+ * member of the active organization, as for reconciliation reads.
      * The write command still requires a laboratory role.</p>
      *
      * @param orderId opaque order identifier
