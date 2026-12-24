@@ -2,6 +2,7 @@ package com.aurevia.it.patientidentity;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -11,15 +12,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -29,7 +35,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aurevia.api.ApiErrorHandler;
 import com.aurevia.api.ApiException;
+import com.aurevia.audit.AuditAppender;
+import com.aurevia.messaging.conversations.ConversationActions;
+import com.aurevia.messaging.conversations.ConversationController;
 import com.aurevia.messaging.conversations.ConversationInputs;
+import com.aurevia.messaging.conversations.ConversationRepository;
+import com.aurevia.messaging.conversations.ConversationService;
+import com.aurevia.messaging.conversations.PatientConnectionVerifier;
 import com.aurevia.patient.identity.IdentityActionPolicy;
 import com.aurevia.patient.identity.IdentityProofingController;
 import com.aurevia.patient.identity.IdentityProofingRepository;
@@ -65,9 +77,16 @@ class SubjectValidationConsistencyTest {
     private IdentityProofingRepository repository;
     @Mock
     private IdentityActionPolicy policy;
+    @Mock
+    private ConversationRepository conversationRepository;
+    @Mock
+    private AuditAppender conversationAudit;
+    @Mock
+    private PatientConnectionVerifier connections;
 
     private IdentityProofingService service;
     private MockMvc mvc;
+    private MockMvc conversationMvc;
 
     @BeforeEach
     void setUp() {
@@ -82,6 +101,28 @@ class SubjectValidationConsistencyTest {
         lenient().when(repository.findAccount(anyString())).thenAnswer(invocation -> Optional.of(
                 new PatientAccount("acct-1", invocation.getArgument(0), VALID_NAME)));
         mvc = MockMvcBuilders.standaloneSetup(new IdentityProofingController(service))
+                .setControllerAdvice(new ApiErrorHandler())
+                .build();
+
+        // Conversation side: real controller + real service with real action matrix
+        // and mocked boundaries. A valid subject passes validation and completes the
+        // open flow (201); an invalid subject is rejected at ConversationInputs (422)
+        // before execute(). Staff role "reception" can open clinic conversations.
+        ConversationService conversationService = new ConversationService(conversationRepository,
+                new ConversationActions(), new TransactionTemplate(new PassthroughTransactionManager()),
+                conversationAudit, connections);
+        lenient().when(conversationRepository.hasActiveMembership(STAFF)).thenReturn(true);
+        lenient().when(conversationRepository.activeRoles(STAFF)).thenReturn(List.of("reception"));
+        lenient().when(conversationRepository.patientExists(anyString())).thenReturn(true);
+        lenient().when(conversationRepository.patientLinkActive(anyString(), anyString())).thenReturn(true);
+        lenient().when(conversationRepository.find(anyString())).thenAnswer(invocation -> Optional.of(
+                new com.aurevia.messaging.conversations.ConversationContract.Conversation(
+                        invocation.getArgument(0), 1,
+                        "11111111-1111-1111-1111-111111111111", "patient-one", "clinic",
+                        "conn-1", "t",
+                        com.aurevia.messaging.conversations.ConversationContract.State.AWAITING_PATIENT,
+                        null, 0, 0, null)));
+        conversationMvc = MockMvcBuilders.standaloneSetup(new ConversationController(conversationService))
                 .setControllerAdvice(new ApiErrorHandler())
                 .build();
     }
@@ -203,5 +244,64 @@ class SubjectValidationConsistencyTest {
                         .content("{\"subject\":\"patient.one\",\"displayName\":\"" + VALID_NAME + "\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.subject").value("patient.one"));
+    }
+
+    /**
+     * HTTP parity: identity enrollment and conversation open apply the same subject
+     * accept/reject rule so the two boundaries can never diverge. A rejected subject
+     * yields 422 (identity returns INVALID_SUBJECT; conversation uses its own field
+     * code, so only the 422 decision is compared). An accepted subject passes validation
+     * and completes the command (201) on both endpoints.
+     *
+     * @param subject         candidate subject value
+     * @param expectedAccept  whether the canonical rule accepts the subject
+     * @param label           case label for assertion messages
+     * @throws Exception when MockMvc execution fails
+     */
+    @ParameterizedTest(name = "{2}: {0}")
+    @MethodSource("subjectCases")
+    void subjectValidationParityAcrossIdentityAndConversationEndpoints(String subject, boolean expectedAccept,
+                                                                        String label) throws Exception {
+        String identityBody = "{\"subject\":\"" + subject + "\",\"displayName\":\"" + VALID_NAME + "\"}";
+        MvcResult identityResult = mvc.perform(post("/api/v1/patient-identity/accounts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(identityBody))
+                .andReturn();
+        int identityStatus = identityResult.getResponse().getStatus();
+
+        String conversationBody = "{\"patientId\":\"11111111-1111-1111-1111-111111111111\","
+                + "\"patientSubject\":\"" + subject + "\",\"unitKey\":\"clinic\","
+                + "\"connectionId\":\"conn-1\",\"topic\":\"t\"}";
+        MvcResult conversationResult = conversationMvc.perform(post("/api/v1/conversations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(conversationBody))
+                .andReturn();
+        int conversationStatus = conversationResult.getResponse().getStatus();
+
+        if (expectedAccept) {
+            assertAll(label,
+                    () -> assertEquals(201, identityStatus, "identity should accept valid subject"),
+                    () -> assertEquals(201, conversationStatus,
+                            "conversation should accept valid subject"));
+        } else {
+            assertAll(label,
+                    () -> assertEquals(422, identityStatus, "identity should reject invalid subject"),
+                    () -> assertEquals(INVALID, identityResult.getResponse().getContentAsString().contains("\"code\":\"" + INVALID + "\"")
+                            ? INVALID : identityResult.getResponse().getContentAsString(),
+                            "identity should return INVALID_SUBJECT code"),
+                    () -> assertEquals(422, conversationStatus,
+                            "conversation should reject invalid subject"));
+        }
+    }
+
+    static Stream<Arguments> subjectCases() {
+        return Stream.of(
+                Arguments.of("patient-one", true, "valid-hyphenated"),
+                Arguments.of("patient.one", true, "dotted"),
+                Arguments.of("patient_one", true, "underscored"),
+                Arguments.of("patient:one", false, "colon-bearing"),
+                Arguments.of("a".repeat(64), true, "64-char"),
+                Arguments.of("a".repeat(65), false, "65-char"),
+                Arguments.of("مريض", false, "arabic-rtl"));
     }
 }
