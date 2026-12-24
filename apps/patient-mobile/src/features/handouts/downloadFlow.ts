@@ -5,6 +5,9 @@
  * verified patient link, the exact version and the current release. Returning
  * `null` on cancel means no document reference is ever produced without an
  * explicit patient choice.
+ *
+ * The prompt text is generic and constructed for the selected handout only;
+ * no clinical payload is passed into the OS alert layer.
  */
 import { Alert } from 'react-native';
 
@@ -26,6 +29,10 @@ export interface ConfirmedHandoutDownload {
 /**
  * Confirm intent, then ask the server to authorize the exact tapped version.
  *
+ * Authorization is requested only after an explicit save/share choice. A cancel
+ * returns `null` before any authorization call, so no download reference is
+ * created without patient intent.
+ *
  * @param client download authorizer
  * @param handout the handout the patient tapped
  * @param confirm intent prompt
@@ -40,6 +47,7 @@ export async function confirmAndAuthorizeDownload(
   if (intent === 'cancel') {
     return null;
   }
+  // Authorize the exact version the patient tapped; server re-validates release/patient.
   const authorization = await client.authorizeDownload(handout.handoutId, handout.version);
   return { authorization, intent };
 }

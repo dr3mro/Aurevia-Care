@@ -1,3 +1,10 @@
+/**
+ * Patient messaging governance panel (MSG-07, PAT-01, UX-01).
+ *
+ * Renders only non-sensitive audit facts and revocation consequences that were
+ * already authorized for the viewer. The panel never displays message bodies,
+ * attachment bytes or clinical details, and it does not cache the data it shows.
+ */
 import { Pressable, Text, View } from 'react-native';
 import type { ViewStyle } from 'react-native';
 import * as SafeArea from 'react-native-safe-area-context';
@@ -38,7 +45,10 @@ export interface MessagingAuditPanelProps {
   readonly revocationEffect?: RevocationEffect;
   /** Mirrors column direction for Arabic and other RTL locales (UX-01). */
   readonly isRTL: boolean;
-  /** Called only after the patient explicitly requests a copy. */
+  /**
+   * Called only after the patient explicitly requests a copy.
+   * The explicit press prevents accidental copy/export actions.
+   */
   readonly onRequestCopy: () => void;
 }
 
@@ -56,6 +66,9 @@ export interface MessagingAuditPanelProps {
  * touch target. No content is stored or cached and no text is fixed to a line
  * count, so facts reflow at 200% font scale. Text, labels, focus order, RTL
  * mirroring and the explicit copy behaviour are unchanged across all classes.
+ *
+ * @param props authorized audit events, optional revocation effect and handlers
+ * @returns the governance panel view
  */
 export function MessagingAuditPanel({
   events,

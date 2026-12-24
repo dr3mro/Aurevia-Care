@@ -1,10 +1,3 @@
-import type {
-  DisplayInstruction,
-  InstructionKind,
-  PatientInstruction,
-  TextDirection,
-} from './types';
-
 /**
  * Pure, side-effect-free projections for the patient instruction inbox.
  *
@@ -13,7 +6,19 @@ import type {
  * current instructions. All functions accept synthetic fixtures and keep the
  * server as the sole owner of clinical content.
  */
+import type {
+  DisplayInstruction,
+  InstructionKind,
+  PatientInstruction,
+  TextDirection,
+} from './types';
 
+/**
+ * Generic notification labels by instruction kind.
+ *
+ * Used only for content-free push text; the actual instruction body is loaded
+ * after authentication inside the app.
+ */
 const KIND_LABELS: Record<InstructionKind, string> = {
   collection: 'collection',
   imaging_preparation: 'imaging preparation',
@@ -27,7 +32,8 @@ const KIND_LABELS: Record<InstructionKind, string> = {
  * Select the current revision of each thread.
  *
  * Draft and superseded revisions are hidden; withdrawn revisions remain
- * visible with their state so the app can show that access ended.
+ * visible with their state so the app can show that access ended. The newest
+ * remaining revision by number is kept per thread.
  *
  * @param instructions instructions supplied by the authenticated API client
  * @return at most one current revision per thread
@@ -37,6 +43,7 @@ export function currentInstructions(
 ): PatientInstruction[] {
   const latest = new Map<string, PatientInstruction>();
   for (const instruction of instructions) {
+    // Draft content was never sent; superseded content was replaced by a newer revision.
     if (instruction.state === 'draft' || instruction.state === 'superseded') {
       continue;
     }
@@ -70,6 +77,7 @@ export function isWithdrawn(instruction: PatientInstruction): boolean {
  */
 function directionFor(language: string): TextDirection {
   const subtags = language.toLowerCase().split('-');
+  // `ar-Latn` is Arabic transliterated in Latin script, so it must not flip to RTL.
   return subtags[0] === 'ar' && !subtags.includes('latn') ? 'rtl' : 'ltr';
 }
 
@@ -111,6 +119,9 @@ export function actionDueLabel(
 /**
  * Build a push-notification string that reveals no clinical content.
  *
+ * The text names only the kind and sending unit; it omits instruction body,
+ * diagnosis, dates and identifiers so push channels do not carry PHI.
+ *
  * @param instruction instruction that triggered the notification
  * @return generic notification text; the app fetches details after auth
  */
@@ -150,6 +161,8 @@ export function canOpenAttachment(
   instruction: PatientInstruction,
   attachmentId: string,
 ): boolean {
+  // Only the current sent revision may expose its attachment; withdrawn/superseded
+  // revisions must not grant access through a stale local projection.
   return (
     instruction.state === 'sent' &&
     instruction.supersededBy === null &&

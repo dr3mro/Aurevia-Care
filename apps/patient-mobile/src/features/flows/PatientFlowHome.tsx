@@ -1,3 +1,11 @@
+/**
+ * Accessible, responsive patient flow home (PAT-01–03, MSG-01–07, UX-01).
+ *
+ * This screen is presentation-only: it renders server-authored policy and the
+ * flows the caller already resolved. It does not fetch, cache or authorize
+ * clinical data, and it keeps text/layout responsive for rotation, split-screen
+ * and larger font scales.
+ */
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import type { ViewStyle } from 'react-native';
 import * as SafeArea from 'react-native-safe-area-context';
@@ -26,7 +34,9 @@ const TOUCH_TARGET_STYLE: ViewStyle = {
   flexShrink: 1,
 };
 
+/** Insets shape reused from the shared window layout contract. */
 type Insets = WindowLayout['insets'];
+/** Neutral insets used when a safe-area provider/hook is unavailable. */
 const ZERO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /**
@@ -38,9 +48,13 @@ const useSafeAreaInsetsOrDefault: () => Insets =
   typeof SafeArea.useSafeAreaInsets === 'function' ? SafeArea.useSafeAreaInsets : () => ZERO_INSETS;
 
 /**
- * Read the window's responsive values. The class comes from the shared
- * `windowClassFor` classifier, so rotation, split-screen and Slide Over all
- * follow the single width rule from decision 0005.
+ * Read the window's responsive values.
+ *
+ * The class comes from the shared `windowClassFor` classifier, so rotation,
+ * split-screen and Slide Over all follow the single width rule from decision
+ * 0005. Layout is derived from live window dimensions, not device identity.
+ *
+ * @returns current window layout including class, size, font scale and insets
  */
 function useFlowHomeLayout(): WindowLayout {
   const { width, height, fontScale } = useWindowDimensions();
@@ -57,15 +71,15 @@ function useFlowHomeLayout(): WindowLayout {
 
 /** Props for the accessible patient flow home (PAT-01–03, MSG-01–07, UX-01). */
 export interface PatientFlowHomeProps {
-  /** Server-authored presentation policy applied by the app. */
+  /** Server-authored presentation policy applied by the app; must not be inferred locally. */
   readonly presentation: FlowPresentation;
-  /** Flows the verified patient may open. */
+  /** Flows the verified patient may open; empty means no accessible flow is available. */
   readonly flows: readonly PatientFlow[];
   /** Approved generic notice previewed without clinical detail. */
   readonly previewNotice: NoticeKind;
   /** Called with the flow the patient explicitly selected. */
   readonly onSelectFlow: (flow: PatientFlow) => void;
-  /** Opens platform-appropriate account settings for re-authentication. */
+  /** Opens platform-appropriate account settings for re-authentication/recovery. */
   readonly onOpenSettings: () => void;
 }
 
@@ -75,6 +89,11 @@ export interface PatientFlowHomeProps {
  *
  * Direction and content come entirely from the server-authored policy; this
  * component never infers locale, authorization or clinical content itself.
+ * Safe-area insets are applied as logical start/end padding so RTL layouts do
+ * not swap physical edges incorrectly across platforms.
+ *
+ * @param props presentation policy, available flows and explicit action handlers
+ * @returns the flow home view
  */
 export function PatientFlowHome({
   presentation,
