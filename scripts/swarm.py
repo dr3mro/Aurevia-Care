@@ -6299,9 +6299,16 @@ def restore_trackers():
 def merge_local(pr):
     """Merge the pull request into the checked-out main with a merge commit.
 
-    Returns (tip sha, task id, conflicting files). A conflict aborts the merge."""
+    Returns (tip sha, task id, conflicting files). A conflict aborts the merge.
+    The head branch is fetched before GitHub's synthetic ``pull/<pr>/head`` ref
+    because the synthetic ref can be missing while the PR and its branch remain
+    open; downstream head-SHA binding still rejects a moved branch."""
     info = gh_json("pr", "view", str(pr), "--json", "headRefName,title")
-    authed_git("fetch", "origin", f"pull/{pr}/head:pr-{pr}")
+    head_fetch = f"refs/heads/pr-{pr}"
+    try:
+        authed_git("fetch", "origin", f"+refs/heads/{info['headRefName']}:{head_fetch}")
+    except subprocess.CalledProcessError:
+        authed_git("fetch", "origin", f"+refs/pull/{pr}/head:{head_fetch}")
     done = subprocess.run(
         [
             "git",
@@ -6875,7 +6882,20 @@ def integrate_prepare(
             )
             continue
         base = git("rev-parse", "HEAD").strip()
-        sha, task_id, conflicts = merge_local(pr)
+        try:
+            sha, task_id, conflicts = merge_local(pr)
+        except subprocess.CalledProcessError as exc:
+            # A PR with an unavailable head ref must never abort the whole batch.
+            # Report it for a retry without labelling it as needing a human.
+            result["rejected"].append(
+                {
+                    "pr": pr,
+                    "kind": "fetch",
+                    "reason": f"Could not fetch the head of PR #{pr}; retry on the next pass: {exc}",
+                }
+            )
+            git("reset", "--hard", base)
+            continue
         if sha is None:
             reason = (
                 f"Merge conflict with main in {', '.join(conflicts[:10]) or 'unknown files'}; "
@@ -6950,6 +6970,8 @@ def report_validation(result, report_evidence=True):
         kind = item["kind"]
         if kind in ("tracker", "protected", "files", "lines", "override"):
             guard(pr, is_repair(pr))
+        elif kind == "fetch":
+            gh("pr", "comment", str(pr), "--body", item["reason"], check=False)
         elif kind == "evidence" and report_evidence:
             delivery_gate(pr, item.get("head_sha"))
         else:

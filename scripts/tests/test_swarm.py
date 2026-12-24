@@ -3605,6 +3605,7 @@ class GitTests(unittest.TestCase):
         self.run_git("commit", "-qm", "change")
         if pr_ref:
             self.run_git("push", "-q", "origin", f"HEAD:refs/pull/{pr_ref}/head")
+            self.run_git("push", "-q", "origin", f"HEAD:refs/heads/{name}")
         self.run_git("switch", "-q", "main")
 
     def worker_dir(self, branch="swarm/CW-001-1", result="ok", checks="passed", extra=None):
@@ -3896,13 +3897,46 @@ class GitTests(unittest.TestCase):
         self.assertFalse(fake.said("pr", "create"))
 
     def test_merge_local_merges_and_reports_the_task(self):
-        self.commit_branch("b", pr_ref=9)
+        self.commit_branch("swarm/CW-001-1", pr_ref=9)
         fake = FakeGh(pr_view={"headRefName": "swarm/CW-001-1", "title": "t"})
         with mock.patch.object(swarm, "gh", fake):
             sha, task, files = swarm.merge_local(9)
         self.assertEqual((task, files), ("CW-001", []))
         self.assertTrue((self.repo / "f.txt").exists())
         self.assertEqual(sha, self.run_git("rev-parse", "pr-9").strip())
+
+    def test_merge_local_uses_the_head_branch_when_the_pull_ref_is_missing(self):
+        # GitHub's synthetic refs/pull/<n>/head can disappear while the PR and its
+        # head branch are still open; the integrator must not abort the batch.
+        self.commit_branch("swarm/CW-001-1")
+        self.run_git("push", "-q", "origin", "refs/heads/swarm/CW-001-1:refs/heads/swarm/CW-001-1")
+        self.assertNotIn("refs/pull/9/head",
+                         self.run_git("ls-remote", "origin", "refs/pull/9/head"))
+        fake = FakeGh(pr_view={"headRefName": "swarm/CW-001-1", "title": "t"})
+        with mock.patch.object(swarm, "gh", fake):
+            sha, task, files = swarm.merge_local(9)
+        self.assertEqual((task, files), ("CW-001", []))
+        self.assertEqual(sha, self.run_git("rev-parse", "pr-9").strip())
+        self.assertTrue((self.repo / "f.txt").exists())
+
+    def test_merge_local_falls_back_to_the_pull_ref_when_the_branch_is_missing(self):
+        self.commit_branch("swarm/CW-001-1", pr_ref=9)
+        self.run_git("push", "-q", "origin", ":refs/heads/swarm/CW-001-1")
+        self.assertIn("refs/pull/9/head",
+                      self.run_git("ls-remote", "origin", "refs/pull/9/head"))
+        self.assertNotIn("refs/heads/swarm/CW-001-1",
+                         self.run_git("ls-remote", "origin", "refs/heads/swarm/CW-001-1"))
+        fake = FakeGh(pr_view={"headRefName": "swarm/CW-001-1", "title": "t"})
+        with mock.patch.object(swarm, "gh", fake):
+            sha, task, files = swarm.merge_local(9)
+        self.assertEqual((task, files), ("CW-001", []))
+        self.assertEqual(sha, self.run_git("rev-parse", "pr-9").strip())
+
+    def test_merge_local_raises_when_neither_head_ref_exists(self):
+        self.commit_branch("swarm/CW-001-1")
+        fake = FakeGh(pr_view={"headRefName": "swarm/CW-001-1", "title": "t"})
+        with mock.patch.object(swarm, "gh", fake), self.assertRaises(subprocess.CalledProcessError):
+            swarm.merge_local(9)
 
     def test_merge_local_reports_conflicts_and_leaves_main_clean(self):
         self.commit_branch("b", filename="a.txt", text="from pr\n", pr_ref=9)
