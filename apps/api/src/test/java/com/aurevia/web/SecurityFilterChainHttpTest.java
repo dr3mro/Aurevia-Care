@@ -24,6 +24,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.aurevia.api.ApiErrorHandler;
 import com.aurevia.tenant.TenantContext;
@@ -78,6 +80,18 @@ class SecurityFilterChainHttpTest {
         }
     }
 
+    /** Empty CORS source keeps security-chain tests focused on auth behavior. */
+    @TestConfiguration
+    static class CorsSourceStub {
+        /**
+         * @return a source with no cross-origin allowances
+         */
+        @Bean
+        CorsConfigurationSource corsConfigurationSource() {
+            return new UrlBasedCorsConfigurationSource();
+        }
+    }
+
     @AfterEach
     void clearTenant() {
         TenantContext.clear();
@@ -90,7 +104,7 @@ class SecurityFilterChainHttpTest {
     @Test
     void syntheticWithoutOptInFailsStartup() {
         new WebApplicationContextRunner()
-                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class)
+                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class, CorsSourceStub.class)
                 .withPropertyValues("spring.profiles.active=synthetic-auth")
                 .run(context -> {
                     Throwable failure = context.getStartupFailure();
@@ -108,7 +122,7 @@ class SecurityFilterChainHttpTest {
     @Test
     void syntheticOptInAllowsUnauthenticatedProbeGet() throws Throwable {
         new WebApplicationContextRunner()
-                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class)
+                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class, CorsSourceStub.class)
                 .withPropertyValues("spring.profiles.active=synthetic-auth", OPT_IN_PROPERTY + "=true")
                 .run(context -> {
                     assertNull(context.getStartupFailure());
@@ -133,7 +147,7 @@ class SecurityFilterChainHttpTest {
     @Test
     void unauthenticatedGetReturns401() throws Throwable {
         new WebApplicationContextRunner()
-                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class)
+                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class, CorsSourceStub.class)
                 .withPropertyValues(ISSUER_PROPERTY + "=https://issuer.example.test", AUDIENCE_PROPERTY + "=synthetic-api")
                 .run(context -> {
                     assertNull(context.getStartupFailure());
@@ -146,7 +160,7 @@ class SecurityFilterChainHttpTest {
     @Test
     void unauthenticatedLiveProbeReturns200() throws Throwable {
         new WebApplicationContextRunner()
-                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class)
+                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class, CorsSourceStub.class)
                 .withPropertyValues(ISSUER_PROPERTY + "=https://issuer.example.test", AUDIENCE_PROPERTY + "=synthetic-api")
                 .run(context -> {
                     assertNull(context.getStartupFailure());
@@ -159,7 +173,7 @@ class SecurityFilterChainHttpTest {
     @Test
     void unauthenticatedReadyProbeReturns200() throws Throwable {
         new WebApplicationContextRunner()
-                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class)
+                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class, CorsSourceStub.class)
                 .withPropertyValues(ISSUER_PROPERTY + "=https://issuer.example.test", AUDIENCE_PROPERTY + "=synthetic-api")
                 .run(context -> {
                     assertNull(context.getStartupFailure());
@@ -172,7 +186,7 @@ class SecurityFilterChainHttpTest {
     @Test
     void postWithoutAuthorizationIsRejectedByCsrf() {
         new WebApplicationContextRunner()
-                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class)
+                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class, CorsSourceStub.class)
                 .withPropertyValues(ISSUER_PROPERTY + "=https://issuer.example.test", AUDIENCE_PROPERTY + "=synthetic-api")
                 .run(context -> mvc(context).perform(post("/api/v1/probe")
                                 .header("X-Active-Organization", ORG))
@@ -182,7 +196,7 @@ class SecurityFilterChainHttpTest {
     @Test
     void postWithNonBearerAuthorizationIsRejectedByCsrf() {
         new WebApplicationContextRunner()
-                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class)
+                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class, CorsSourceStub.class)
                 .withPropertyValues(ISSUER_PROPERTY + "=https://issuer.example.test", AUDIENCE_PROPERTY + "=synthetic-api")
                 .run(context -> mvc(context).perform(post("/api/v1/probe")
                                 .header("Authorization", "Basic dXNlcjpwYXNz")
@@ -193,7 +207,7 @@ class SecurityFilterChainHttpTest {
     @Test
     void postWithBearerAuthorizationSkipsCsrfAndRequiresAuthentication() {
         new WebApplicationContextRunner()
-                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class)
+                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class, DecoderStub.class, CorsSourceStub.class)
                 .withPropertyValues(ISSUER_PROPERTY + "=https://issuer.example.test", AUDIENCE_PROPERTY + "=synthetic-api")
                 .run(context -> mvc(context).perform(post("/api/v1/probe")
                                 .header("Authorization", "Bearer synthetic-token")

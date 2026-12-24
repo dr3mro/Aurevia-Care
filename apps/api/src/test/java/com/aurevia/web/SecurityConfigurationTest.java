@@ -44,7 +44,7 @@ class SecurityConfigurationTest {
     @Test
     void syntheticProfileWithoutOptInFailsStartup() {
         new WebApplicationContextRunner()
-                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class)
+                .withUserConfiguration(SecurityConfiguration.class, CorsConfiguration.class, DocsEnabled.class)
                 .withPropertyValues("spring.profiles.active=synthetic-auth")
                 .run(context -> {
                     Throwable failure = context.getStartupFailure();
@@ -64,7 +64,7 @@ class SecurityConfigurationTest {
     @Test
     void syntheticProfileWithOptInBuildsPermissiveChain() {
         new WebApplicationContextRunner()
-                .withUserConfiguration(SecurityConfiguration.class, DocsEnabled.class)
+                .withUserConfiguration(SecurityConfiguration.class, CorsConfiguration.class, DocsEnabled.class)
                 .withPropertyValues("spring.profiles.active=synthetic-auth", OPT_IN_PROPERTY + "=true")
                 .run(context -> {
                     assertNull(context.getStartupFailure());
@@ -75,7 +75,7 @@ class SecurityConfigurationTest {
     @Test
     void productionProfileBuildsTheOidcChainWithAnIssuerAndAudience() {
         new WebApplicationContextRunner()
-                .withUserConfiguration(SecurityConfiguration.class, DecoderStub.class, DocsEnabled.class)
+                .withUserConfiguration(SecurityConfiguration.class, CorsConfiguration.class, DecoderStub.class, DocsEnabled.class)
                 .withPropertyValues(ISSUER_PROPERTY + "=" + ISSUER, AUDIENCE_PROPERTY + "=" + AUDIENCE)
                 .run(context -> {
                     assertNull(context.getStartupFailure());
@@ -86,7 +86,7 @@ class SecurityConfigurationTest {
     @Test
     void productionProfileFailsClosedWithoutAnIssuer() {
         new WebApplicationContextRunner()
-                .withUserConfiguration(SecurityConfiguration.class, DecoderStub.class, DocsEnabled.class)
+                .withUserConfiguration(SecurityConfiguration.class, CorsConfiguration.class, DecoderStub.class, DocsEnabled.class)
                 .run(context -> {
                     Throwable failure = context.getStartupFailure();
                     assertNotNull(failure);
@@ -97,7 +97,7 @@ class SecurityConfigurationTest {
     @Test
     void productionProfileFailsClosedWithoutAnAudience() {
         new WebApplicationContextRunner()
-                .withUserConfiguration(SecurityConfiguration.class, DecoderStub.class, DocsEnabled.class)
+                .withUserConfiguration(SecurityConfiguration.class, CorsConfiguration.class, DecoderStub.class, DocsEnabled.class)
                 .withPropertyValues(ISSUER_PROPERTY + "=" + ISSUER)
                 .run(context -> {
                     Throwable failure = context.getStartupFailure();
