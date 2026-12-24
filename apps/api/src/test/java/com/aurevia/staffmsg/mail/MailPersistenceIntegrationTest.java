@@ -131,10 +131,12 @@ class MailPersistenceIntegrationTest {
 
         MailService restarted = service(new JdbcMailStore(new NamedParameterJdbcTemplate(dataSource),
                 transactions(dataSource)), dataSource);
-        MailViewAfterRestart sent = new MailViewAfterRestart(
-                restarted.view(ORG_A, SENDER, messageId),
-                restarted.listFolder(ORG_A, SENDER, MailFolder.SENT),
-                restarted.listFolder(ORG_A, READER, MailFolder.INBOX));
+        as(SENDER, ORG_A);
+        MailView senderView = restarted.view(ORG_A, SENDER, messageId);
+        List<MailView> sentFolder = restarted.listFolder(ORG_A, SENDER, MailFolder.SENT);
+        as(READER, ORG_A);
+        List<MailView> readerInbox = restarted.listFolder(ORG_A, READER, MailFolder.INBOX);
+        MailViewAfterRestart sent = new MailViewAfterRestart(senderView, sentFolder, readerInbox);
         assertEquals("sent", sent.senderFolder.viewerFolder().wire());
         assertEquals(messageId, sent.sentFolder.get(0).message().id());
         assertEquals(messageId, sent.readerInbox.get(0).message().id());
@@ -160,8 +162,9 @@ class MailPersistenceIntegrationTest {
         assertEquals(1, count("SELECT count(*) FROM public.staff_mail_idempotency"));
 
         String failingDraft = idOf(compose(SENDER, ORG_A, "Unsendable", List.of(Recipient.person(GHOST))));
-        assertThrows(Exception.class,
-                () -> send(failingDraft, SENDER, ORG_A, List.of(GHOST), "rollback-key"));
+        send(failingDraft, SENDER, ORG_A, List.of(GHOST), "rollback-key")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("UNKNOWN_RECIPIENT"));
         assertEquals(1, count("SELECT count(*) FROM public.staff_message"));
         assertEquals(1, count("SELECT count(*) FROM public.staff_mail_idempotency"));
         assertTrue(store.draft(ORG_A, failingDraft, SENDER).isPresent());
@@ -174,10 +177,20 @@ class MailPersistenceIntegrationTest {
         String messageId = idOf(send(draftId, SENDER, ORG_A, List.of(READER), "tenant-key")
                 .andExpect(status().isOk()));
 
+        // A subject who is not an active member of the other tenant is denied before lookup.
         as(SENDER, ORG_B);
         mvc.perform(withHeaders(get(BASE + "/messages/{id}", messageId), SENDER, ORG_B))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
         mvc.perform(withHeaders(get(BASE + "/folders/{folder}", "inbox"), READER, ORG_B))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        // An active member of the other tenant still cannot see the message (tenant concealment).
+        as(OTHER_ORG_READER, ORG_B);
+        mvc.perform(withHeaders(get(BASE + "/messages/{id}", messageId), OTHER_ORG_READER, ORG_B))
+                .andExpect(status().isNotFound());
+        mvc.perform(withHeaders(get(BASE + "/folders/{folder}", "inbox"), OTHER_ORG_READER, ORG_B))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0]").doesNotExist());
 
@@ -279,6 +292,7 @@ class MailPersistenceIntegrationTest {
             statement.execute("SET app.current_org = '" + organization + "'");
             statement.execute("SET app.actor = '" + subject + "'");
         }
+        TenantContext.set(new TenantContext(organization, subject, "STAFF_MAIL", "it-corr"));
     }
 
     private static void createRoles() throws Exception {
@@ -300,8 +314,24 @@ class MailPersistenceIntegrationTest {
             statement.execute("SET app.current_org = '" + ORG_A + "'");
             statement.execute("INSERT INTO public.facility (organization_id, id, code, name) "
                     + "VALUES ('" + ORG_A + "', '" + FACILITY_C + "', 'f-c', 'Facility C')");
+            // SENDER needs an active membership for the new mail-command guard, but must
+            // not hold the "nurse" role in FACILITY_A or it would change the role-recipient
+            // resolution expectations below.
+            statement.execute("SET app.current_org = '" + ORG_A + "'");
+            statement.execute("SET app.actor = '" + SENDER + "'");
             statement.execute("INSERT INTO public.user_identity (organization_id, subject, display_name) "
                     + "VALUES ('" + ORG_A + "', '" + SENDER + "', '" + SENDER + "')");
+            statement.execute("INSERT INTO public.membership (organization_id, user_id, status) "
+                    + "SELECT '" + ORG_A + "', id, 'active' FROM public.user_identity "
+                    + "WHERE organization_id = '" + ORG_A + "' AND subject = '" + SENDER + "'");
+            statement.execute("INSERT INTO public.role_assignment (organization_id, membership_id, role_key, granted_by) "
+                    + "SELECT '" + ORG_A + "', m.id, 'scheduler', u.id FROM public.membership m "
+                    + "JOIN public.user_identity u ON u.organization_id = m.organization_id AND u.id = m.user_id "
+                    + "WHERE u.subject = '" + SENDER + "'");
+            statement.execute("INSERT INTO public.membership_facility (organization_id, membership_id, facility_id) "
+                    + "SELECT '" + ORG_A + "', m.id, '" + FACILITY_A + "' FROM public.membership m "
+                    + "JOIN public.user_identity u ON u.organization_id = m.organization_id AND u.id = m.user_id "
+                    + "WHERE u.subject = '" + SENDER + "'");
             seedRoleHolder(statement, ORG_A, READER, FACILITY_A, "active");
             seedRoleHolder(statement, ORG_A, OTHER_FACILITY_READER, FACILITY_C, "active");
             seedRoleHolder(statement, ORG_A, INACTIVE_READER, FACILITY_A, "revoked");

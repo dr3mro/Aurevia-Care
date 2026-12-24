@@ -32,6 +32,7 @@ import com.aurevia.staffmsg.mail.MailContract.RecipientKind;
 import com.aurevia.staffmsg.mail.MailContract.SentMail;
 import com.aurevia.staffmsg.mail.MailContract.ThreadView;
 import com.aurevia.staffmsg.model.StaffMessagingContract.MailFolder;
+import com.aurevia.tenant.TenantContext;
 
 /**
  * Domain kernel for email-like staff messages.
@@ -57,6 +58,8 @@ public final class MailService {
     private final RecipientDirectory directory;
     private final MailStore store;
     private final StaffAttachmentPublication attachments;
+    private final StaffRepository staff;
+    private final TransactionTemplate transactions;
 
     /**
      * Create the service with the production directory and durable store.
@@ -75,23 +78,28 @@ public final class MailService {
                        StaffDirectoryService directory, AccessRepository access, DirectoryPolicy policy,
                        MailStore store, StaffAttachmentPublication attachments) {
         this(clock, new StaffRecipientDirectory(staff, transactions, directory, access, policy), store,
-                attachments);
+                attachments, staff, transactions);
     }
 
     /**
      * Create the service with an explicit recipient directory and store.
      *
-     * @param clock       application clock for server timestamps
-     * @param directory   role-holder resolver used when a message is sent
-     * @param store       mail persistence port
-     * @param attachments publication seam for files bound to the draft
+     * @param clock        application clock for server timestamps
+     * @param directory    role-holder resolver used when a message is sent
+     * @param store        mail persistence port
+     * @param attachments  publication seam for files bound to the draft
+     * @param staff        authoritative staff membership source used for command authorization
+     * @param transactions tenant-guarded transaction template for authorization checks
      */
     public MailService(Clock clock, RecipientDirectory directory, MailStore store,
-                       StaffAttachmentPublication attachments) {
+                       StaffAttachmentPublication attachments, StaffRepository staff,
+                       TransactionTemplate transactions) {
         this.clock = clock;
         this.directory = directory;
         this.store = store;
         this.attachments = attachments;
+        this.staff = staff;
+        this.transactions = transactions;
     }
 
     /**
@@ -116,12 +124,115 @@ public final class MailService {
      * Create the service without attachment publication, for callers that do not
      * own a message send (unit fixtures and clause-level checks).
      *
+     * @param clock        application clock for server timestamps
+     * @param directory    role-holder resolver used when a message is sent
+     * @param store        mail persistence port
+     * @param staff        authoritative staff membership source used for command authorization
+     * @param transactions tenant-guarded transaction template for authorization checks
+     */
+    public MailService(Clock clock, RecipientDirectory directory, MailStore store, StaffRepository staff,
+                       TransactionTemplate transactions) {
+        this(clock, directory, store, StaffAttachmentPublication.none(), staff, transactions);
+    }
+
+    /**
+     * Compatibility constructor for existing fixtures that do not exercise the
+     * active-membership guard. Production wiring uses the constructors that supply
+     * a {@link com.aurevia.staff.StaffRepository} and a tenant-guarded
+     * {@link org.springframework.transaction.support.TransactionTemplate}.
+     *
+     * @param clock       application clock for server timestamps
+     * @param directory   role-holder resolver used when a message is sent
+     * @param store       mail persistence port
+     * @param attachments publication seam for files bound to the draft
+     */
+    public MailService(Clock clock, RecipientDirectory directory, MailStore store,
+                       StaffAttachmentPublication attachments) {
+        this(clock, directory, store, attachments, null, null);
+    }
+
+    /**
+     * Compatibility constructor for existing fixtures that do not exercise the
+     * active-membership guard. Production wiring uses the constructors that supply
+     * a {@link com.aurevia.staff.StaffRepository} and a tenant-guarded
+     * {@link org.springframework.transaction.support.TransactionTemplate}.
+     *
      * @param clock     application clock for server timestamps
      * @param directory role-holder resolver used when a message is sent
      * @param store     mail persistence port
      */
     public MailService(Clock clock, RecipientDirectory directory, MailStore store) {
-        this(clock, directory, store, StaffAttachmentPublication.none());
+        this(clock, directory, store, StaffAttachmentPublication.none(), null, null);
+    }
+
+    /**
+     * Require that the acting subject holds an active staff membership in the
+     * current tenant. The check runs inside a tenant-guarded transaction so the
+     * authoritative membership fold and the denial audit are evaluated against the
+     * same organization context that owns the request.
+     *
+     * <p>A missing tenant context fails closed with a forbidden error because the
+     * membership check cannot be trusted without it. A non-member or inactive
+     * subject is recorded as a denied action and then rejected; the audit is
+     * appended inside the transaction and the rejection is thrown only after the
+     * transaction completes so the denial evidence is committed.</p>
+     *
+     * @param action         audit action name recorded when the subject is denied
+     * @param organizationId active tenant identifier supplied by the command
+     * @param actor          authenticated subject attempting the command
+     * @throws ApiException with status 403 when tenant context is missing or the
+     *         subject has no active staff membership
+     */
+    private void requireActiveMember(String action, String organizationId, String actor) {
+        if (staff == null) {
+            // Compatibility path for fixtures that do not wire the membership guard;
+            // production constructors always supply both collaborators.
+            return;
+        }
+        TenantContext context = TenantContext.current();
+        if (context == null) {
+            throw new ApiException(403, "MISSING_TENANT_CONTEXT",
+                    "an authenticated tenant context is required");
+        }
+        Boolean denied = transactions.execute(status -> {
+            if (!staff.hasActiveMembership(actor)) {
+                staff.appendAudit(context, action, actor, "DENIED");
+                return Boolean.TRUE;
+            }
+            return Boolean.FALSE;
+        });
+        if (Boolean.TRUE.equals(denied)) {
+            throw new ApiException(403, "FORBIDDEN", "the subject has no active staff membership");
+        }
+    }
+
+    /**
+     * Require that a person recipient is an active staff member in the current
+     * tenant before the recipient is accepted into a send. This prevents mail from
+     * being addressed to unknown or inactive subjects even when the caller supplies
+     * a syntactically valid identifier.
+     *
+     * <p>The caller has already established an authenticated tenant context; this
+     * check runs in the same tenant-guarded transaction template so the membership
+     * fold is evaluated under the active organization's row-level scope.</p>
+     *
+     * @param subject person recipient subject to validate
+     * @throws ApiException with status 422 when the recipient is not an active
+     *         staff member
+     */
+    private void requireActiveRecipient(String subject) {
+        if (staff == null) {
+            // Compatibility path for fixtures that do not wire the membership guard;
+            // production constructors always supply both collaborators.
+            return;
+        }
+        transactions.execute(status -> {
+            if (!staff.hasActiveMembership(subject)) {
+                throw new ApiException(422, "UNKNOWN_RECIPIENT",
+                        "recipient is not an active staff member in this organization");
+            }
+            return null;
+        });
     }
 
     /**
@@ -134,12 +245,13 @@ public final class MailService {
     public DraftView createDraft(CreateDraftCommand command) {
         String organizationId = MailInputs.requireText(command.organizationId(),
                 "INVALID_ORGANIZATION", "active organization is required");
-        MailInputs.requireText(command.actor(), "INVALID_ACTOR", "actor is required");
+        String actor = MailInputs.requireText(command.actor(), "INVALID_ACTOR", "actor is required");
         String facilityId = MailInputs.requireText(command.facilityId(), "INVALID_FACILITY",
                 "facility is required");
         if (command.bcc() != null && !command.bcc().isEmpty()) {
             throw new ApiException(422, "BLIND_COPY_NOT_ALLOWED", "blind copy is not available for staff mail");
         }
+        requireActiveMember("MAIL_CREATE_DRAFT", organizationId, actor);
         DraftView draft = new DraftView(organizationId, MailInputs.newId(), facilityId, command.actor(), 1,
                 command.subject(), command.body(), MailInputs.orEmpty(command.to()),
                 MailInputs.orEmpty(command.cc()), MailInputs.orEmpty(command.attachmentDocumentIds()),
@@ -164,6 +276,7 @@ public final class MailService {
         if (command.bcc() != null && !command.bcc().isEmpty()) {
             throw new ApiException(422, "BLIND_COPY_NOT_ALLOWED", "blind copy is not available for staff mail");
         }
+        requireActiveMember("MAIL_SAVE_DRAFT", organizationId, actor);
         DraftView current = draft(organizationId, command.draftId(), actor);
         if (current.version() != expected) {
             throw new ApiException(412, "STALE_VERSION", "the mail draft changed since it was read");
@@ -192,6 +305,7 @@ public final class MailService {
         String actor = MailInputs.requireText(command.actor(), "INVALID_ACTOR", "actor is required");
         String clientMessageId = MailInputs.requireText(command.clientMessageId(),
                 "INVALID_IDEMPOTENCY_KEY", "an idempotency key is required");
+        requireActiveMember("MAIL_SEND", organizationId, actor);
         // Replay the original message before any new row is written: a retried send must
         // return the same message rather than append a duplicate to the conversation.
         var replayed = store.replay(organizationId, actor, clientMessageId);
@@ -241,6 +355,7 @@ public final class MailService {
         String organizationId = MailInputs.requireText(command.organizationId(),
                 "INVALID_ORGANIZATION", "active organization is required");
         String actor = MailInputs.requireText(command.actor(), "INVALID_ACTOR", "actor is required");
+        requireActiveMember("MAIL_REPLY", organizationId, actor);
         SentMail original = visible(organizationId, command.messageId(), actor);
         List<Recipient> recipients = new ArrayList<>();
         if (command.replyAll()) {
@@ -272,6 +387,7 @@ public final class MailService {
         String organizationId = MailInputs.requireText(command.organizationId(),
                 "INVALID_ORGANIZATION", "active organization is required");
         String actor = MailInputs.requireText(command.actor(), "INVALID_ACTOR", "actor is required");
+        requireActiveMember("MAIL_FORWARD", organizationId, actor);
         SentMail original = visible(organizationId, command.messageId(), actor);
         DraftView draft = new DraftView(organizationId, MailInputs.newId(), original.facilityId(), actor, 1,
                 "Fwd: " + MailRules.normalizeSubject(original.subject()), command.body(),
@@ -295,6 +411,7 @@ public final class MailService {
         if (command.folder() == null) {
             throw new ApiException(422, "INVALID_FOLDER", "a target folder is required");
         }
+        requireActiveMember("MAIL_MOVE", organizationId, actor);
         SentMail message = visible(organizationId, command.messageId(), actor);
         store.setFolder(organizationId, message.id(), actor, command.folder());
         return new MailView(message, command.folder());
@@ -312,6 +429,7 @@ public final class MailService {
                 "INVALID_ORGANIZATION", "active organization is required");
         String actor = MailInputs.requireText(command.actor(), "INVALID_ACTOR", "actor is required");
         String flag = MailInputs.requireText(command.flag(), "INVALID_FLAG", "a flag is required");
+        requireActiveMember("MAIL_FLAG", organizationId, actor);
         SentMail message = visible(organizationId, command.messageId(), actor);
         List<String> flags = new ArrayList<>(message.flags());
         if (command.enabled()) {
@@ -344,6 +462,7 @@ public final class MailService {
         if (folder == null) {
             throw new ApiException(422, "INVALID_FOLDER", "a folder is required");
         }
+        requireActiveMember("MAIL_LIST_FOLDER", organizationId, actor);
         Map<String, MailFolder> folders = store.folders(organizationId, actor);
         List<MailView> result = new ArrayList<>();
         for (SentMail message : store.messages(organizationId)) {
@@ -365,6 +484,7 @@ public final class MailService {
     public List<ThreadView> listThreads(String organizationId, String actor) {
         MailInputs.requireText(organizationId, "INVALID_ORGANIZATION", "active organization is required");
         MailInputs.requireText(actor, "INVALID_ACTOR", "actor is required");
+        requireActiveMember("MAIL_LIST_THREADS", organizationId, actor);
         Map<String, MailFolder> folders = store.folders(organizationId, actor);
         Map<String, List<MailView>> grouped = new LinkedHashMap<>();
         Map<String, String> references = new LinkedHashMap<>();
@@ -398,6 +518,7 @@ public final class MailService {
     public MailView view(String organizationId, String actor, String messageId) {
         MailInputs.requireText(organizationId, "INVALID_ORGANIZATION", "active organization is required");
         MailInputs.requireText(actor, "INVALID_ACTOR", "actor is required");
+        requireActiveMember("MAIL_VIEW", organizationId, actor);
         SentMail message = visible(organizationId, messageId, actor);
         return new MailView(message, folderFor(organizationId, messageId, actor));
     }
@@ -408,6 +529,9 @@ public final class MailService {
             if (recipient.kind() == RecipientKind.ROLE) {
                 result.addAll(directory.holders(organizationId, draft.facilityId(), recipient.value()));
             } else {
+                if (recipient.kind() == RecipientKind.PERSON) {
+                    requireActiveRecipient(recipient.value());
+                }
                 result.add(recipient.value());
             }
         }
