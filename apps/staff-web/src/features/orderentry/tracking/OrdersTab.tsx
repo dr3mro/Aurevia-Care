@@ -384,7 +384,7 @@ export function OrdersTab(props: OrdersTabProps) {
                   onStart={startAction}
                   onOpenResult={onOpenResult}
                 />
-                {activeOrder !== null && activeOrder.id === order.id ? (
+                {activeOrder?.id === order.id ? (
                   <tr data-testid="order-action-row">
                     <td colSpan={5}>
                       <ReasonForm
