@@ -27,7 +27,7 @@ RUN mvn -B -q -f apps/api/pom.xml -Pno-security -DskipTests package spring-boot:
  && cp apps/api/target/*.jar /api.jar
 
 # postgres:17-alpine (digest pinned; Dependabot bumps it)
-FROM postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+FROM postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
 RUN apk add --no-cache nginx openjdk21-jre-headless
 ARG VERSION=dev
 ARG REVISION=unknown
