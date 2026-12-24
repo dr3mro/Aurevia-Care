@@ -1,3 +1,7 @@
+/**
+ * Development-only design preview for shared UI primitives. It renders synthetic
+ * data and exercises layout/states without calling application endpoints.
+ */
 import { useState } from 'react';
 import { Button } from '../components/Button';
 import { DataTable } from '../components/DataTable';

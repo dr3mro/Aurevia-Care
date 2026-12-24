@@ -1,3 +1,7 @@
+/**
+ * Print-policy model for chart summaries and signed reports. It computes what is
+ * included and what must be named as left out (unsigned/withheld) before print.
+ */
 import type { PersonName } from '../../../i18n/format';
 
 /**

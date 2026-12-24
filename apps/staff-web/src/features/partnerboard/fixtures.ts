@@ -1,3 +1,8 @@
+/**
+ * Synthetic partner-board fixtures for outage and backlog scenarios.
+ *
+ * All partner names, references and timestamps are deterministic test data.
+ */
 import type { PartnerBoardWire, WaitingItemWire } from './domain';
 
 /**

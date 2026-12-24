@@ -1,3 +1,9 @@
+/**
+ * Synthetic administration fixtures (organizations, configuration versions,
+ * staff history, audit chain and access probes). Values are deterministic and
+ * tenant-scoped so isolation and access-review rendering can be exercised
+ * without real identities or endpoints.
+ */
 import { defined } from '../../components/invariant';
 import { syntheticOrganizations } from '../../fixtures/synthetic';
 import { ADMIN_CHAIN_GENESIS, recomputeHash } from './domain';
@@ -12,8 +18,9 @@ import type {
 /** Civil date anchor for the synthetic configuration review. */
 export const adminAnchorCivilDate = '2026-03-09';
 
-/** The two synthetic tenants; their local identifiers intentionally collide. */
+/** Alpha tenant used by admin fixtures; shares local ids with beta on purpose. */
 export const alphaOrganizationId = defined(syntheticOrganizations[0], 'alpha organization').id;
+/** Beta tenant used by admin fixtures to prove tenant-scoped isolation. */
 export const betaOrganizationId = defined(syntheticOrganizations[1], 'beta organization').id;
 
 /** The tenant whose stored audit chain is deliberately tampered for review. */

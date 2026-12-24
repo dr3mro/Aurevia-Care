@@ -10,8 +10,8 @@ import com.aurevia.messaging.flows.PatientFlowContract.FlowPresentation;
 import com.aurevia.messaging.flows.PatientFlowContract.PresentationQuery;
 
 /**
- * Thin HTTP entry point for server-authored patient-flow presentation (PAT-01–03,
- * MSG-01–07, UX-01).
+ * Thin HTTP entry point for server-authored patient-flow presentation (,
+ *,).
  *
  * <p>All tenant derivation, active-membership checks, locale/platform validation
  * and approved-notice policy live in

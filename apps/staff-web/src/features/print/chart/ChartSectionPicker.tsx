@@ -1,3 +1,7 @@
+/**
+ * Controlled picker for chart print scope (visit or date range) and sections.
+ * It emits choices to the parent so selections survive preview close/reopen.
+ */
 import { MixedScriptText } from '../../../components/MixedScriptText';
 import type { Locale } from '../../../i18n/messages';
 import { useTheme } from '../../../theme/ThemeProvider';
@@ -7,6 +11,7 @@ import { chartPrintText, chartSectionMessageKey } from './labels';
 
 /** Bounded default range used when a clinician switches to a date range. */
 export const DEFAULT_FROM = '2026-01-01';
+/** End of the bounded default range used when a clinician switches to a date range. */
 export const DEFAULT_TO = '2026-12-31';
 
 /** Props for the scope and section chooser used before a chart summary prints. */

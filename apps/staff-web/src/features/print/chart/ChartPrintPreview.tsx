@@ -1,3 +1,7 @@
+/**
+ * Read-only preview of a chart summary or signed report before printing. It
+ * shows included sections and names any omitted unsigned/withheld items.
+ */
 import { MixedScriptText } from '../../../components/MixedScriptText';
 import { displayLocalName } from '../../../i18n/format';
 import type { Locale } from '../../../i18n/messages';

@@ -1,3 +1,8 @@
+/**
+ * Pure chart domain types and rules for coded entries, vitals, notes and
+ * document associations. Functions are deterministic and tenant-aware; UI/API
+ * layers handle I/O and command transport.
+ */
 import type { PersonName } from '../../i18n/format';
 
 /** Verification state of a coded chart entry, including explicit none/unknown (CLN-03). */

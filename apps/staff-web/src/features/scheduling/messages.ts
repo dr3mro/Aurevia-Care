@@ -1,3 +1,8 @@
+/**
+ * Bilingual scheduling message dictionary (en/ar) kept inside the feature so
+ * label key parity and display text can change without touching the shared i18n
+ * bundle. Keys must stay identical across locales.
+ */
 import type { Locale } from '../../i18n/messages';
 import type { VisitState } from './domain';
 

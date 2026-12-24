@@ -1,3 +1,8 @@
+/**
+ * Chart/note API client for unpublished chart routes. Uses shared request
+ * descriptors so tenant, correlation, idempotency and version headers stay
+ * consistent; response text is not copied into errors.
+ */
 import type { PersonName } from '../../i18n/format';
 import type { ApiPath, RequestDescriptor, RequestMeta } from '../../api/client';
 import { buildRequestDescriptor } from '../../api/client';

@@ -1,3 +1,9 @@
+/**
+ * Laboratory result-entry route/page container.
+ *
+ * Owns local draft values and verification outcome for one synthetic report so
+ * the presentational screen stays pure.
+ */
 import { useState } from 'react';
 
 import { EmptyState } from '../../components/StateViews';

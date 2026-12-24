@@ -1,3 +1,7 @@
+/**
+ * Localized text badge for an imaging worklist status. It conveys state in
+ * words (not color) for accessibility.
+ */
 import type { Locale } from '../../i18n/messages';
 import type { WorklistStatus } from './domain';
 import { radworklistText, statusMessageKey } from './labels';

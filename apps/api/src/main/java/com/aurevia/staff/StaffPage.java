@@ -8,7 +8,6 @@ import java.util.List;
  * <p>The {@code nextCursor} is the opaque {@code <subject>:<id>} of the last
  * returned row, or {@code null} when this is the final page.</p>
  *
- * @return this record
  */
 public record StaffPage(List<StaffMember> items, String nextCursor) {
 

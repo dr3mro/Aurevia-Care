@@ -1,9 +1,16 @@
+/**
+ * Synthetic order-tracking fixtures for the chart Orders tab.
+ *
+ * Tenants, order ids and delivery references are invented; the same local order
+ * ids across tenants exist to prove tenant-scoped rendering and state reset.
+ */
 import { defined } from '../../../components/invariant';
 import { syntheticOrganizations } from '../../../fixtures/synthetic';
 import type { DeliveryEvidence, OrderResultLink, TrackedOrder } from './domain';
 
-/** Two synthetic tenants; the same local order ids are reused across them. */
+/** Alpha tenant id for tracking fixtures. */
 export const alphaOrganizationId = defined(syntheticOrganizations[0], 'alpha organization').id;
+/** Beta tenant id used to prove tenant isolation in the Orders tab. */
 export const betaOrganizationId = defined(syntheticOrganizations[1], 'beta organization').id;
 
 /** Deterministic, clearly synthetic delivery proof in UTC. */

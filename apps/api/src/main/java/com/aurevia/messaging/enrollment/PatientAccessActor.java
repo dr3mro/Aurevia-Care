@@ -6,7 +6,7 @@ import java.util.Set;
  * Caller identity for a patient-access command: active organization, subject and roles.
  *
  * <p>The integrating caller must derive this snapshot from active membership on
- * every protected request (IAM-01, IAM-02). A patient subject is the verified
+ * every protected request. A patient subject is the verified
  * account owner, never a demographic claim.</p>
  *
  * @return this record

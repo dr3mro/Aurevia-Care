@@ -1,9 +1,12 @@
 /**
- * Bilingual labels for the S-G3-06 attachment review surface (UX-01).
+ * Bilingual labels for the patient attachment review surface (UX-01).
  *
  * The feature owns a small, parity-checked en/ar dictionary so it can be
  * verified without the application shell. Arabic strings are RTL and the
  * screen mirrors its layout from the same locale prop.
+ *
+ * WHY: key parity is enforced by tests so English and Arabic never drift; labels
+ * stay generic and contain no patient data or real identifiers.
  */
 
 /** Supported display locales. */
@@ -114,7 +117,13 @@ const labels: Record<Locale, Record<AttachmentMessageKey, string>> = {
   },
 };
 
-/** Look up one attachment label for the active locale. */
+/**
+ * Look up one attachment label for the active locale.
+ *
+ * @param locale active display locale
+ * @param key stable attachment label key
+ * @returns localized label text
+ */
 export function attachmentText(locale: Locale, key: AttachmentMessageKey): string {
   return labels[locale][key];
 }

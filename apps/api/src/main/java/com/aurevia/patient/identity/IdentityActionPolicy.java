@@ -5,7 +5,7 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * Bounded action policy for patient identity proofing (IAM-05).
+ * Bounded action policy for patient identity proofing.
  *
  * <p>Site-verified enrollment and invitation issuance are clerical actions;
  * re-verification and unlinking a verified relationship are privacy-sensitive

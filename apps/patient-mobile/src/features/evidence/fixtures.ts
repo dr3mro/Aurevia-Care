@@ -1,3 +1,10 @@
+/**
+ * Synthetic UI descriptors used by UX-01 accessibility evidence tests.
+ *
+ * Fixtures are deterministic and contain no patient or clinic data. They cover
+ * English LTR, Arabic RTL mixed-script, and a non-interactive text case so the
+ * pure evaluator can prove both pass and fail behavior without a device.
+ */
 import type { UiElementDescriptor } from './types';
 
 /** Synthetic bilingual label used by the Arabic RTL fixture (no patient data). */

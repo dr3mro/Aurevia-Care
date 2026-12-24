@@ -1,3 +1,8 @@
+/**
+ * Central route table for the staff web. Feature modules self-register routes via
+ * `../features/* /routes.ts`; this module merges them deterministically, rejects
+ * reserved/duplicate patterns, and appends the catch-all route last.
+ */
 import { lazy } from 'react';
 import type { ComponentType } from 'react';
 import { defined } from '../components/invariant';
@@ -5,6 +10,7 @@ import { defined } from '../components/invariant';
 // module reads, so strict TypeScript accepts glob without a global d.ts edit.
 declare global {
   interface ImportMeta {
+    /** Build-time environment flags read by route registration. */
     readonly env: { readonly DEV: boolean };
     /** Vite's eager glob: every matching module, keyed by its path. */
     readonly glob: <Module>(pattern: string, options: { eager: true }) => Record<string, Module>;
@@ -13,12 +19,15 @@ declare global {
 
 /** One registered route: an exact path and its lazily loaded page. */
 export interface AppRoute {
+  /** Route pattern matched by the router (exact segments or `:param`). */
   pattern: string;
+  /** Lazily loaded page component rendered when the pattern matches. */
   component: ComponentType;
 }
 
 /** The contract every feature route module exports. */
 export interface FeatureRouteModule {
+  /** Routes contributed by the feature, in the feature's own display order. */
   routes: AppRoute[];
 }
 

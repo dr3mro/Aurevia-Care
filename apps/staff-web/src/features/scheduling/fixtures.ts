@@ -1,3 +1,8 @@
+/**
+ * Synthetic scheduling fixtures for local UI development and tests. All records
+ * are fake and tenant-scoped; local ids intentionally collide across tenants to
+ * prove the UI never mixes tenant data or identity.
+ */
 import { defined } from '../../components/invariant';
 import type { PersonName } from '../../i18n/format';
 import { syntheticOrganizations, syntheticTimeZone } from '../../fixtures/synthetic';
@@ -13,8 +18,9 @@ import type {
 /** Monday anchor used by the day and week worklist fixtures. */
 export const schedulingAnchorCivilDate = '2026-03-09';
 
-/** The two synthetic tenants; their local identifiers intentionally collide. */
+/** Synthetic alpha tenant id; local appointment ids intentionally collide with beta. */
 export const alphaOrganizationId = defined(syntheticOrganizations[0], 'alpha organization').id;
+/** Synthetic beta tenant id; local appointment ids intentionally collide with alpha. */
 export const betaOrganizationId = defined(syntheticOrganizations[1], 'beta organization').id;
 
 /** Synthetic walk-in used when the form creates a local booking. */
@@ -190,10 +196,13 @@ export const receptionFacilities: readonly ReceptionFacility[] = [
 /** Synthetic receptionist whose name is recorded on local check-ins. */
 export const receptionChecker = 'Synthetic Receptionist';
 
-/** Synthetic role and idle countdown shown in the navigation footer. */
+/** Synthetic role label shown in the navigation footer. */
 export const receptionRole = 'Reception';
+/** Synthetic idle countdown (minutes) shown in the navigation footer. */
 export const receptionIdleMinutes = 14;
+/** Synthetic unread message count shown on the Messages nav item. */
 export const receptionUnreadMessages = 3;
+/** Synthetic "updated N seconds ago" value shown in the worklist footer. */
 export const receptionLastUpdatedSeconds = 12;
 
 /**

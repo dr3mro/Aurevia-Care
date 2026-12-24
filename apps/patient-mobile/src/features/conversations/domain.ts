@@ -4,8 +4,8 @@
  * This module is deterministic and has no React, storage or network
  * dependencies: every function returns a new value and is exhaustively
  * testable. Server authorization, work-item assignment and audit belong to the
- * API slice of S-G3-05; the app only renders the projection and derives unread
- * state from it.
+ * API slice; the app only renders the projection and derives unread state from
+ * it.
  */
 
 /** Lifecycle state of a conversation and its staff work item. */

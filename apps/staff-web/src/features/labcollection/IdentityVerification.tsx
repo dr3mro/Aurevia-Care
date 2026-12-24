@@ -1,3 +1,7 @@
+/**
+ * Bedside identity verification panel. Compares presented identifiers against the
+ * selected order and requires explicit confirmations before collection actions.
+ */
 import { FormField } from '../../components/FormField';
 import { MixedScriptText } from '../../components/MixedScriptText';
 import { useI18n } from '../../i18n/I18nProvider';

@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Domain contract for the PT-01 physical-therapy workflow.
+ * Domain contract for the physical-therapy workflow.
  *
  * <p>Every clinically significant fact is an immutable value: an accepted
  * referral becomes an episode, evaluation and outcome readings are bound to the
@@ -21,7 +21,6 @@ public final class TherapyContract {
     /**
      * Caller identity: active organization, subject and roles in that organization.
      *
- * @return this record
  */
 public record Actor(String organizationId, String subject, Set<String> roles) {
 
@@ -101,7 +100,6 @@ public record Actor(String organizationId, String subject, Set<String> roles) {
     /**
      * A therapy goal with a target and a target date.
      *
- * @return this record
  */
 public record Goal(String description, String target, String targetDate) {
     }
@@ -109,7 +107,6 @@ public record Goal(String description, String target, String targetDate) {
     /**
      * The immutable header of an accepted therapy episode.
      *
- * @return this record
  */
 public record Episode(String id, String organizationId, String patientId, String referralId,
                           String referrerOrg, String referrerSubject, EpisodeState state, int version,
@@ -119,7 +116,6 @@ public record Episode(String id, String organizationId, String patientId, String
     /**
      * The initial evaluation: problems, baseline measurements, goals and plan.
      *
- * @return this record
  */
 public record Evaluation(String episodeId, String patientId, List<String> problems,
                              List<Measurement> baselines, List<Goal> goals, int frequencyPerWeek,
@@ -206,7 +202,6 @@ public record Evaluation(String episodeId, String patientId, List<String> proble
     /**
      * One recorded therapy intervention.
      *
- * @return this record
  */
 public record Intervention(String description, String performedAt, String author) {
     }
@@ -214,7 +209,6 @@ public record Intervention(String description, String performedAt, String author
     /**
      * A session, progress or discharge note, draft until signed.
      *
- * @return this record
  */
 public record ClinicalNote(NoteKind kind, int version, String patientId, String content,
                                String author, String effectiveAt, Integer templateVersion,
@@ -225,7 +219,6 @@ public record ClinicalNote(NoteKind kind, int version, String patientId, String 
     /**
      * An approved summary disclosed to the referring organization.
      *
- * @return this record
  */
 public record Summary(int version, String content, String referrerOrg, String referrerSubject,
                           boolean approved, String approvedBy, Instant sentAt) {
@@ -234,7 +227,6 @@ public record Summary(int version, String content, String referrerOrg, String re
     /**
      * The referrer's acknowledgment of one exact summary revision.
      *
- * @return this record
  */
 public record ReturnAcknowledgment(int summaryVersion, String receivedAt, String receivedBy,
                                        String note) {
@@ -244,7 +236,6 @@ public record ReturnAcknowledgment(int summaryVersion, String receivedAt, String
      * The complete clinical state of one episode. All collections are defensive
      * copies so callers cannot mutate the domain through a view.
      *
- * @return this record
  */
 public record TherapyAggregate(Episode episode, Evaluation evaluation,
                                    List<Intervention> interventions, List<OutcomeReading> readings,
@@ -384,7 +375,7 @@ public record TherapyAggregate(Episode episode, Evaluation evaluation,
     }
 
     /**
-     * Append-only audit fact for one PT-01 command.
+     * Append-only audit fact for one therapy command.
      *
      */
     public record TherapyAuditEvent(String organizationId, String actorSubject, String action,
@@ -394,7 +385,6 @@ public record TherapyAggregate(Episode episode, Evaluation evaluation,
     /**
      * Command to accept a referral into a new episode.
      *
- * @return this record
  */
 public record ReferralRequest(String referralId, String patientId, String referrerOrg,
                                   String referrerSubject, String receivedAt, String clinicalQuestion) {
@@ -403,7 +393,6 @@ public record ReferralRequest(String referralId, String patientId, String referr
     /**
      * Command to record an initial evaluation.
      *
- * @return this record
  */
 public record EvaluationRequest(List<String> problems, List<Measurement> baselines,
                                     List<Goal> goals, int frequencyPerWeek, int durationWeeks) {
@@ -495,7 +484,6 @@ public record EvaluationRequest(List<String> problems, List<Measurement> baselin
      *
      * @param description intervention description
      * @param performedAt clinical time
- * @return this record
  */
 public record InterventionRequest(String description, String performedAt) {
     }
@@ -507,7 +495,6 @@ public record InterventionRequest(String description, String performedAt) {
      * @param content        note content
      * @param effectiveAt    clinical effective time
      * @param templateVersion template version used
- * @return this record
  */
 public record NoteRequest(NoteKind kind, String content, String effectiveAt,
                               Integer templateVersion) {
@@ -519,7 +506,6 @@ public record NoteRequest(NoteKind kind, String content, String effectiveAt,
      * @param content        summary content
      * @param referrerOrg    referring organization
      * @param referrerSubject referring clinician
- * @return this record
  */
 public record SummaryRequest(String content, String referrerOrg, String referrerSubject) {
     }
@@ -531,7 +517,6 @@ public record SummaryRequest(String content, String referrerOrg, String referrer
      * @param receivedAt     acknowledgment time
      * @param receivedBy     acknowledging subject
      * @param note           acknowledgment note
- * @return this record
  */
 public record AckRequest(int summaryVersion, String receivedAt, String receivedBy, String note) {
     }

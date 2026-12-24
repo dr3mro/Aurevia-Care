@@ -20,7 +20,7 @@ import com.aurevia.messaging.service.ServiceProfileContract.ServiceProfile;
 import com.aurevia.messaging.service.ServiceProfileContract.SupervisorSnapshot;
 
 /**
- * Thin HTTP adapter for the MSG-06 service-profile slice.
+ * Thin HTTP adapter for the service-profile slice.
  *
  * <p>All tenant derivation, authorization, approval and time decisions live in
  * {@link com.aurevia.messaging.service.ServiceProfileService}. This adapter binds path, query and header

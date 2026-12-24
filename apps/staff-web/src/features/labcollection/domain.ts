@@ -1,3 +1,7 @@
+/**
+ * Pure lab-collection domain types and rules for order selection, identity
+ * matching, label/rejection validation and command-body shaping.
+ */
 import type { PersonName } from '../../i18n/format';
 
 /** The authoritative lifecycle states of a lab accession (LAB-01). */

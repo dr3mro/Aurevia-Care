@@ -6,7 +6,7 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * Domain contract for MSG-07 messaging audit, retention, legal hold,
+ * Domain contract for messaging audit, retention, legal hold,
  * provenance, copy requests and revocation effects.
  *
  * <p>Every type here is a non-sensitive governance fact. No field carries a
@@ -21,7 +21,7 @@ public final class MessagingAuditContract {
     }
 
     /**
-     * The complete MSG-07 action vocabulary. The first nine actions cover
+     * The complete action vocabulary. The first nine actions cover
      * opening, viewing, sending, assigning, downloading, acknowledging, filing,
      * correcting and restricting conversations or files; the remainder record
      * the governance commands that own retention, holds, exports, provenance,
@@ -101,7 +101,7 @@ public final class MessagingAuditContract {
 
     /**
      * Recorded outcome of an audited action. Failure facts are appended in the
-     * same way as successes so denials are never silently dropped (OPS-02).
+     * same way as successes so denials are never silently dropped.
      */
     public enum Outcome {
         /** The action completed. */
@@ -152,7 +152,7 @@ public final class MessagingAuditContract {
     }
 
     /**
-     * One append-only, non-sensitive audit fact (OPS-02).
+     * One append-only, non-sensitive audit fact.
      *
      * @param id             opaque fact identifier
      * @param organizationId owning organization
@@ -278,7 +278,7 @@ public final class MessagingAuditContract {
     }
 
     /**
-     * A scoped, expiring export record (OPS-07).
+     * A scoped, expiring export record.
      *
      * <p>The provenance is part of the durable record: an authorized review can
      * establish where the exported copy came from even after the source
@@ -334,7 +334,7 @@ public final class MessagingAuditContract {
 
     /**
      * Distinct retention duties owed to the sender and the recipient of a
-     * messaging resource (MSG-07). A legal hold on one party never waives the
+     * messaging resource. A legal hold on one party never waives the
      * other party's duty; both are preserved as immutable facts.
      *
      * @param organizationId       owning organization
@@ -451,6 +451,15 @@ public final class MessagingAuditContract {
      */
     public record PlaceHoldRequest(String resourceId, String reason) {
     }
+    /**
+     * Release a legal hold on one resource.
+     *
+     * @param reason non-sensitive release reason
+     * @return the command
+     */
+    public record ReleaseHoldRequest(String reason) {
+    }
+
 
     /**
      * Link a source message or instruction to a chart with provenance.

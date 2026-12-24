@@ -1,3 +1,9 @@
+/**
+ * Final delivery-choice step for an order.
+ *
+ * Presents mode selection, confirmation wording and recovery actions based on a
+ * container-supplied send outcome; it never sends network requests itself.
+ */
 import { Button } from '../../../components/Button';
 import { MixedScriptText } from '../../../components/MixedScriptText';
 import { useI18n } from '../../../i18n/I18nProvider';

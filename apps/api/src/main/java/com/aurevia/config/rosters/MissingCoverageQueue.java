@@ -6,7 +6,7 @@ import java.util.List;
 import com.aurevia.config.queues.OperationalQueueItem;
 
 /**
- * Derives the ADM-02 {@code missing_coverage} queue from roster facts (ADM-01, XCH-05).
+ * Derives the {@code missing_coverage} operational queue from tenant roster facts.
  *
  * <p>The queue is recalculated on read: once a roster has both a named owner and
  * a named backup it stops appearing, so no stale queue row can survive. Only the
@@ -15,9 +15,12 @@ import com.aurevia.config.queues.OperationalQueueItem;
  */
 public final class MissingCoverageQueue {
 
-    /** Stable ADM-02 queue name. */
+    /** Stable queue name for units missing primary or backup coverage. */
     public static final String QUEUE = "missing_coverage";
 
+    /**
+     * Prevent instantiation of this static projection utility.
+     */
     private MissingCoverageQueue() {
     }
 

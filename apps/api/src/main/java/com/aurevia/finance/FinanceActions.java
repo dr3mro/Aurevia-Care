@@ -3,7 +3,7 @@ package com.aurevia.finance;
 import org.springframework.stereotype.Component;
 
 /**
- * Bounded action matrix for the FIN-01 slice (PRD-04).
+ * Bounded action matrix for the self-pay finance slice.
  *
  * <p>Finance data is not clinical data: finance staff, tenant administrators
  * and privacy auditors may read invoices or reconciliation totals for audit and

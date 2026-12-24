@@ -1,7 +1,7 @@
 package com.aurevia.messaging.reports;
 
 /**
- * One immutable revision of a report that has been considered for patient release (PAT-02, XCH-06).
+ * One immutable revision of a report that has been considered for patient release.
  *
  * <p>A correction is a new revision with a
  * {@link com.aurevia.messaging.reports.ReleasedReport.CorrectionContext} that points at the revision it
@@ -11,7 +11,7 @@ package com.aurevia.messaging.reports;
  * @param id                  stable report identifier, shared by all revisions
  * @param revision            monotonically increasing revision number
  * @param patientId           patient whose chart owns the report
- * @param organizationId      tenant that owns the report (ARC-02)
+ * @param organizationId      tenant that owns the report
  * @param issuingOrganization organization shown to the patient as the issuer
  * @param effectiveDate       ISO civil date from which the revision may be released
  * @param language            language of the rendered document ({@code en} or {@code ar})
@@ -19,14 +19,13 @@ package com.aurevia.messaging.reports;
  * @param checksum            checksum of the rendered artifact
  * @param status              current release status of this revision
  * @param correction          correction context, or {@code null} for an original revision
- * @return this record
  */
 public record ReleasedReport(String id, int revision, String patientId, String organizationId,
                              String issuingOrganization, String effectiveDate, String language,
                              String documentId, String checksum, Status status,
                              CorrectionContext correction) {
 
-    /** Release lifecycle visible to the patient access service (XCH-06). */
+    /** Release lifecycle visible to the patient access service. */
     public enum Status {
         /** Released and currently eligible for patient access. */
         RELEASED,
@@ -37,11 +36,10 @@ public record ReleasedReport(String id, int revision, String patientId, String o
     }
 
     /**
-     * Correction provenance displayed with a released revision (PAT-02, XCH-04).
+     * Correction provenance displayed with a released revision.
      *
      * @param supersedesRevision revision replaced by this correction
      * @param reason             non-sensitive correction reason shown to the patient
- * @return this record
  */
 public record CorrectionContext(int supersedesRevision, String reason) {
     }

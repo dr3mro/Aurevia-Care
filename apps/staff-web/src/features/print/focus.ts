@@ -1,3 +1,8 @@
+/**
+ * Focus helpers for print dialogs. They limit Tab containment to real controls
+ * so modal previews stay keyboard-reachable without trapping focus on static
+ * content such as sheets or iframes.
+ */
 /** Native controls only; sheets, iframes and static text are not tab stops. */
 const focusableSelector = 'button:not([disabled]), select:not([disabled]), input:not([disabled])';
 

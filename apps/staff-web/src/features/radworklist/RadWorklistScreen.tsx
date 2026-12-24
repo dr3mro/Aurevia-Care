@@ -1,3 +1,7 @@
+/**
+ * Presentational radiology worklist screen. It renders site/status filters, the
+ * scoped order table, and the action form for the selected order.
+ */
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';

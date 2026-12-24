@@ -16,7 +16,7 @@ import com.aurevia.messaging.units.MessagingContract.PatientUnitConnection;
 import com.aurevia.messaging.units.MessagingContract.UnitDirectory;
 
 /**
- * Thin HTTP adapter for the MSG-01 / ARC-07 care-unit directory.
+ * Thin HTTP adapter for the care-unit directory and patient-unit connections.
  *
  * <p>All tenant derivation, verification and connection-scoping decisions live
  * in {@link com.aurevia.messaging.units.CareUnitDirectoryService}. This adapter only binds fields and maps

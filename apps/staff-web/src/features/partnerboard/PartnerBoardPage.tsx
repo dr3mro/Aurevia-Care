@@ -1,3 +1,9 @@
+/**
+ * Partner outage board route page.
+ *
+ * Renders the synthetic board overview; live partner health wiring is intentionally
+ * out of scope for this feature surface.
+ */
 import { useI18n } from '../../i18n/I18nProvider';
 import { PartnerBoardOverview } from './PartnerBoardScreen';
 import { syntheticBoards } from './fixtures';

@@ -636,6 +636,71 @@ class SchedulingBookingTest {
     }
 
     @Test
+    void fallBackIntervalOutsideAvailabilityIsRejectedButValidOffsetsRemainBookable() throws Exception {
+        execute(ORG_A, "admin-a",
+                "INSERT INTO public.facility (organization_id, code, name, time_zone) "
+                        + "VALUES ('" + ORG_A + "', 'NYC', 'New York clinic', 'America/New_York')");
+        execute(ORG_A, "admin-a",
+                "INSERT INTO public.scheduling_resource "
+                        + "(organization_id, facility_id, kind, code, display_name) "
+                        + "SELECT '" + ORG_A + "', id, 'clinician', 'DR-NY', 'Synthetic DR-NY' "
+                        + "FROM public.facility WHERE code = 'NYC'");
+        execute(ORG_A, "admin-a",
+                "INSERT INTO public.scheduling_resource "
+                        + "(organization_id, facility_id, kind, code, display_name) "
+                        + "SELECT '" + ORG_A + "', id, 'room', 'RM-NY', 'Synthetic RM-NY' "
+                        + "FROM public.facility WHERE code = 'NYC'");
+        // Sunday (ISODOW 7) 01:15-01:30 local New York time for both protected resources.
+        for (String resource : List.of("DR-NY", "RM-NY")) {
+            execute(ORG_A, "admin-a",
+                    "INSERT INTO public.resource_availability "
+                            + "(organization_id, resource_id, weekday, start_local, end_local) "
+                            + "SELECT '" + ORG_A + "', r.id, 7, TIME '01:15', TIME '01:30' "
+                            + "FROM public.scheduling_resource r WHERE r.code = '" + resource + "'");
+        }
+
+        // 2027-11-07 fall-back: 05:50Z is 01:50 EDT, 06:20Z is 01:20 EST (DST fold).
+        // The local ends appear inside 01:15-01:30 when compared separately, but the
+        // interval crosses the fall-back and must be rejected.
+        Instant foldStart = Instant.parse("2027-11-07T05:50:00Z");
+        ResponseEntity<String> folded = send(HttpMethod.POST, "/api/v1/appointments",
+                bookingBody("NYC", patientId(ORG_A), "NEW", "DR-NY", "RM-NY", foldStart, null),
+                "reception-a", ORG_A);
+        assertEquals(422, folded.getStatusCode().value(), folded.getBody());
+        assertEquals("OUTSIDE_AVAILABILITY", text(folded, "/code"));
+
+        // Same local window on the EDT side is fully inside 01:15-01:30.
+        Instant edtStart = Instant.parse("2027-11-07T05:15:00Z");
+        ResponseEntity<String> edt = send(HttpMethod.POST, "/api/v1/appointments",
+                bookingBody("NYC", patientId(ORG_A), "FOLLOW", "DR-NY", "RM-NY", edtStart, null),
+                "reception-a", ORG_A);
+        assertEquals(HttpStatus.CREATED, edt.getStatusCode(), edt.getBody());
+
+        // Same local window on the EST side is fully inside 01:15-01:30.
+        Instant estStart = Instant.parse("2027-11-07T06:15:00Z");
+        ResponseEntity<String> est = send(HttpMethod.POST, "/api/v1/appointments",
+                bookingBody("NYC", patientId(ORG_A), "FOLLOW", "DR-NY", "RM-NY", estStart, null),
+                "reception-a", ORG_A);
+        assertEquals(HttpStatus.CREATED, est.getStatusCode(), est.getBody());
+
+        // Regular-day booking still works (Sunday 2027-10-31, EDT, no DST transition).
+        Instant regular = Instant.parse("2027-10-31T05:15:00Z");
+        ResponseEntity<String> regularBooking = send(HttpMethod.POST, "/api/v1/appointments",
+                bookingBody("NYC", patientId(ORG_A), "FOLLOW", "DR-NY", "RM-NY", regular, null),
+                "reception-a", ORG_A);
+        assertEquals(HttpStatus.CREATED, regularBooking.getStatusCode(), regularBooking.getBody());
+
+        // Out-of-window slot remains bookable only with a recorded override.
+        Instant outOfWindow = Instant.parse("2027-10-31T06:00:00Z");
+        ResponseEntity<String> overridden = send(HttpMethod.POST, "/api/v1/appointments",
+                bookingBody("NYC", patientId(ORG_A), "NEW", "DR-NY", "RM-NY", outOfWindow,
+                        "urgent DST add-on approved by duty clinician"),
+                "reception-a", ORG_A);
+        assertEquals(HttpStatus.CREATED, overridden.getStatusCode(), overridden.getBody());
+        assertEquals("urgent DST add-on approved by duty clinician", text(overridden, "/overrideReason"));
+    }
+
+    @Test
     void outsideAvailabilityNeedsARecordedOverride() {
         Instant outside = riyadhMonday(2, 20, 0);
         ResponseEntity<String> refused = book("DR-A", "ROOM-1", outside, "reception-a", ORG_A);
@@ -690,8 +755,65 @@ class SchedulingBookingTest {
     }
 
     @Test
+    void rescheduleRejectsSlotsOutsideConfiguredBookingWindow() {
+        String minNotice = "{\"key\":\"booking.min_notice_minutes\",\"value\":\"10080\"}";
+        String maxAdvance = "{\"key\":\"booking.max_advance_days\",\"value\":\"9\"}";
+        assertEquals(HttpStatus.CREATED, send(HttpMethod.POST, "/api/v1/configuration", minNotice,
+                "admin-b", ORG_B).getStatusCode());
+        assertEquals(HttpStatus.OK, send(HttpMethod.POST,
+                "/api/v1/configuration/booking.min_notice_minutes/versions/1/approve", "{}",
+                "admin-b", ORG_B).getStatusCode());
+        assertEquals(HttpStatus.CREATED, send(HttpMethod.POST, "/api/v1/configuration", maxAdvance,
+                "admin-b", ORG_B).getStatusCode());
+        assertEquals(HttpStatus.OK, send(HttpMethod.POST,
+                "/api/v1/configuration/booking.max_advance_days/versions/1/approve", "{}",
+                "admin-b", ORG_B).getStatusCode());
+
+        Instant original = utcInDays(8);
+        ResponseEntity<String> created = book("DR-A", "ROOM-1", original, "reception-b", ORG_B);
+        assertEquals(HttpStatus.CREATED, created.getStatusCode(), created.getBody());
+        String id = text(created, "/id");
+
+        Instant tooSoon = utcInDays(2);
+        ResponseEntity<String> min = send(HttpMethod.POST, "/api/v1/appointments/" + id + "/reschedule",
+                "{\"startsAt\":\"" + iso(tooSoon) + "\"}", "reception-b", ORG_B, Map.of("If-Match", "1"));
+        assertEquals(422, min.getStatusCode().value(), min.getBody());
+        assertEquals("MIN_NOTICE_NOT_MET", text(min, "/code"));
+
+        ResponseEntity<String> afterMin = send(HttpMethod.GET, "/api/v1/appointments/" + id, null,
+                "reception-b", ORG_B);
+        assertEquals(HttpStatus.OK, afterMin.getStatusCode(), afterMin.getBody());
+        assertEquals(original, Instant.parse(text(afterMin, "/appointment/startsAt")));
+        assertEquals("1", text(afterMin, "/appointment/version"));
+        assertEquals(1, json(afterMin).at("/history").size());
+        assertEquals("booked", text(afterMin, "/appointment/state"));
+
+        Instant tooFar = utcInDays(15);
+        ResponseEntity<String> max = send(HttpMethod.POST, "/api/v1/appointments/" + id + "/reschedule",
+                "{\"startsAt\":\"" + iso(tooFar) + "\"}", "reception-b", ORG_B, Map.of("If-Match", "1"));
+        assertEquals(422, max.getStatusCode().value(), max.getBody());
+        assertEquals("MAX_ADVANCE_EXCEEDED", text(max, "/code"));
+
+        ResponseEntity<String> afterMax = send(HttpMethod.GET, "/api/v1/appointments/" + id, null,
+                "reception-b", ORG_B);
+        assertEquals(HttpStatus.OK, afterMax.getStatusCode(), afterMax.getBody());
+        assertEquals(original, Instant.parse(text(afterMax, "/appointment/startsAt")));
+        assertEquals("1", text(afterMax, "/appointment/version"));
+        assertEquals(1, json(afterMax).at("/history").size());
+        assertEquals("booked", text(afterMax, "/appointment/state"));
+
+        Instant inWindow = utcInDays(8).plusSeconds(3600);
+        ResponseEntity<String> moved = send(HttpMethod.POST, "/api/v1/appointments/" + id + "/reschedule",
+                "{\"startsAt\":\"" + iso(inWindow) + "\"}", "reception-b", ORG_B, Map.of("If-Match", "1"));
+        assertEquals(HttpStatus.OK, moved.getStatusCode(), moved.getBody());
+        assertEquals(inWindow, Instant.parse(text(moved, "/startsAt")));
+        assertEquals("2", text(moved, "/version"));
+        assertEquals("booked", text(moved, "/state"));
+    }
+
+    @Test
     void tenantsWithIdenticalIdentifiersStayIsolated() {
-        Instant start = utcDay(1, 10, 0);
+        Instant start = utcInDays(8).plusSeconds(7200);
         ResponseEntity<String> beta = book("DR-A", "ROOM-1", start, "reception-b", ORG_B);
         assertEquals(HttpStatus.CREATED, beta.getStatusCode(), beta.getBody());
         String id = text(beta, "/id");

@@ -1,3 +1,7 @@
+/**
+ * Compact status badge used by admin screens to pair a glyph with a localized
+ * label; tone is visual only and the label carries the meaning.
+ */
 import { MixedScriptText } from '../../components/MixedScriptText';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useTheme } from '../../theme/ThemeProvider';

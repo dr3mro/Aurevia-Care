@@ -1,3 +1,7 @@
+/**
+ * Bilingual labels and coded reason vocabularies for the shared print preview
+ * dialog. The dialog owns this dictionary to keep preview wording parity-checked.
+ */
 import type { Locale } from '../../../i18n/messages';
 
 /** Language of the generated handout, independent of the interface locale. */

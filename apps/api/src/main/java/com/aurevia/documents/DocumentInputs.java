@@ -17,7 +17,7 @@ import com.aurevia.api.ApiException;
  */
 public final class DocumentInputs {
 
-    /** Upper bound for a synthetic original; production object limits belong to X-03. */
+    /** Upper bound for a synthetic original; production object limits are configured separately. */
     public static final int MAX_ORIGINAL_BYTES = 1024 * 1024;
 
     private static final int MAX_LINES = 40;

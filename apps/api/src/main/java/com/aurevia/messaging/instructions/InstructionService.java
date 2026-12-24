@@ -25,7 +25,7 @@ import com.aurevia.messaging.instructions.InstructionNotificationPort.Outcome;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * MSG-04 typed patient instructions.
+ * Typed patient instructions.
  *
  * <p>Every command runs in one guarded operation: membership and roles are
  * re-derived for the active tenant, the connection and unit assignment are
@@ -211,7 +211,7 @@ public class InstructionService {
             requireOwnership(current);
             List<String> roles = store.activeRoles(context.subject());
             // A replacement carries new free text, so it needs the same clinical
-            // authorization as an original free-text send (MSG-04).
+            // authorization as an original free-text send.
             if (!allowsAny(roles, InstructionActions.CLINICAL_SEND)) {
                 throw forbidden("replacement text requires clinician authorization");
             }
@@ -291,7 +291,7 @@ public class InstructionService {
         return execute(InstructionActions.READ, patient, () -> {
             String subject = context().subject();
             if (isPatient()) {
-                // A patient is bound to its own verified charts (IAM-05): the
+                // A patient is bound to its own verified charts: the
                 // caller-supplied chart identifier is checked against the charts
                 // linked to the authenticated account, never trusted on its own.
                 if (!store.verifiedPatientCharts(subject).contains(patient)) {
@@ -305,7 +305,7 @@ public class InstructionService {
             // READ permission is not a care relationship. Mirror get() and the
             // mutation guards: a caller only sees revisions from units they are
             // assigned to over a still-active, verified patient connection
-            // (IAM-01, MSG-01, MSG-07, ARC-02).
+            // (active membership and roles, verified connection, and tenant isolation).
             return store.forPatient(patient).stream()
                     .filter(revision -> store.staffAssignedToUnit(subject, revision.unitId()))
                     .filter(revision -> store.connectionActive(
@@ -322,8 +322,8 @@ public class InstructionService {
     /**
      * Bind a patient caller to a chart linked to its verified account and to an
      * active patient-unit connection before releasing instruction content.
-     * Another patient's chart is concealed (404, ARC-04) and a revoked
-     * connection denies (403), per IAM-05, MSG-01, MSG-07 and PAT-02.
+     * Another patient's chart is concealed as not found and a revoked
+     * connection denies access, because access requires a verified chart link and an active patient-unit connection.
      *
      * @param subject  authenticated patient account subject
      * @param revision current revision being read
@@ -402,7 +402,7 @@ public class InstructionService {
      * Re-check that the caller may still mutate an existing thread: they must be
      * assigned to its care unit over an active, verified patient connection.
      * Without this, a role that can withdraw could rewrite another unit's
-     * instruction merely by knowing its thread identifier (ARC-02, ARC-07).
+     * instruction merely by knowing its thread identifier across tenant or connection boundaries.
      *
      * @param revision current revision of the thread
      */
@@ -422,7 +422,7 @@ public class InstructionService {
 
     /**
      * Pick a deterministic authoring role that actually permits the gate action,
-     * independent of role ordering in the membership fold (IAM-01).
+     * independent of role ordering in the membership fold.
      *
      * @param roles  active role keys
      * @param action gate the recording role must satisfy

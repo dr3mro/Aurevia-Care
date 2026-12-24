@@ -14,7 +14,7 @@ import com.aurevia.messaging.instructions.InstructionContract.Template;
 import com.aurevia.tenant.TenantContext;
 
 /**
- * Persistence port for MSG-04 instructions.
+ * Persistence port for patient instructions.
  *
  * <p>Every operation is tenant-scoped: the active organization is part of each
  * internal key, so two tenants with identical local identifiers can never see
@@ -27,7 +27,7 @@ public interface InstructionStore {
     List<String> activeRoles(String subject);
 
     /**
-     * Patient charts verified for a patient account subject (IAM-05).
+     * Patient charts verified for a patient account subject through a verified chart link.
      *
      * <p>A verified account may link to several independently verified charts;
      * patient reads must bind the caller to one of these rather than trust a
@@ -90,21 +90,40 @@ public interface InstructionStore {
         private final ConcurrentHashMap<String, List<String>> patientThreads = new ConcurrentHashMap<>();
 
         @Override
+/**
+ * @return active role keys for the authenticated subject in this tenant
+ * @param subject authenticated subject identifier
+ */
         public synchronized List<String> activeRoles(String subject) {
             return List.copyOf(roles.getOrDefault(key(subject), List.of()));
         }
 
         @Override
+/**
+ * @return verified linked patient chart identifiers for the subject in this tenant
+ * @param subject authenticated patient account subject
+ */
         public synchronized Set<String> verifiedPatientCharts(String subject) {
             return Set.copyOf(verifiedCharts.getOrDefault(key(subject), Set.of()));
         }
 
         @Override
+/**
+ * @return {@code true} when the subject is assigned to the care unit in this tenant
+ * @param subject authenticated subject identifier
+ * @param unitId care-unit identifier
+ */
         public synchronized boolean staffAssignedToUnit(String subject, String unitId) {
             return unitStaff.getOrDefault(key(subject), List.of()).contains(unitId);
         }
 
         @Override
+/**
+ * @return {@code true} when the connection is active for the patient and unit in this tenant
+ * @param connectionId patient-unit connection identifier
+ * @param patientId patient chart identifier
+ * @param unitId care-unit identifier
+ */
         public synchronized boolean connectionActive(String connectionId, String patientId, String unitId) {
             Connection connection = connections.get(key(connectionId));
             return connection != null && connection.active()
@@ -112,22 +131,39 @@ public interface InstructionStore {
         }
 
         @Override
+/**
+ * @return the approved template when it belongs to the unit in this tenant
+ * @param unitId care-unit identifier
+ * @param templateId template identifier
+ */
         public synchronized Optional<Template> approvedTemplate(String unitId, String templateId) {
             Template template = templates.get(key(templateId));
             return Optional.ofNullable(template).filter(value -> value.unitId().equals(unitId));
         }
 
         @Override
+/**
+ * Store an approved template version in this tenant.
+ * @param template approved template to store
+ */
         public synchronized void saveTemplate(Template template) {
             templates.put(key(template.id()), template);
         }
 
         @Override
+/**
+ * @return the latest revision of the thread, or empty when unknown in this tenant
+ * @param threadId instruction thread identifier
+ */
         public synchronized Optional<Revision> current(String threadId) {
             return history(threadId).stream().max(Comparator.comparingInt(Revision::revision));
         }
 
         @Override
+/**
+ * @return all revisions of the thread in ascending order
+ * @param threadId instruction thread identifier
+ */
         public synchronized List<Revision> history(String threadId) {
             // Revisions are stored newest-first for cheap appends, but the port
             // and View contracts promise ascending order to every reader.
@@ -137,6 +173,10 @@ public interface InstructionStore {
         }
 
         @Override
+/**
+ * @return current revisions visible for the patient in this tenant
+ * @param patientId patient chart identifier
+ */
         public synchronized List<Revision> forPatient(String patientId) {
             List<Revision> result = new ArrayList<>();
             for (String threadId : patientThreads.getOrDefault(key(patientId), List.of())) {
@@ -146,6 +186,10 @@ public interface InstructionStore {
         }
 
         @Override
+/**
+ * Store a new instruction revision in this tenant.
+ * @param revision revision to store
+ */
         public synchronized void save(Revision revision) {
             String threadKey = key(revision.threadId());
             List<Revision> revisions = new ArrayList<>(threads.getOrDefault(threadKey, List.of()));
@@ -160,6 +204,12 @@ public interface InstructionStore {
         }
 
         @Override
+/**
+ * Mark a prior revision as superseded by a linked later revision.
+ * @param threadId instruction thread identifier
+ * @param priorRevision revision being superseded
+ * @param newRevision replacement revision number
+ */
         public synchronized void supersede(String threadId, int priorRevision, int newRevision) {
             replaceState(threadId, priorRevision,
                     revision -> new Revision(revision.threadId(), revision.revision(), revision.templateId(),
@@ -172,6 +222,12 @@ public interface InstructionStore {
         }
 
         @Override
+/**
+ * Mark the current revision as withdrawn.
+ * @param threadId instruction thread identifier
+ * @param revision revision being withdrawn
+ * @param reason withdrawal reason
+ */
         public synchronized void withdraw(String threadId, int revision, String reason) {
             replaceState(threadId, revision, current -> new Revision(current.threadId(),
                     current.revision(), current.templateId(), current.kind(), current.title(),
@@ -183,6 +239,10 @@ public interface InstructionStore {
         }
 
         @Override
+/**
+ * Append an immutable instruction fact.
+ * @param fact fact to append
+ */
         public synchronized void append(Fact fact) {
             String threadKey = key(fact.threadId());
             List<Fact> existing = new ArrayList<>(factsByThread.getOrDefault(threadKey, List.of()));
@@ -191,6 +251,10 @@ public interface InstructionStore {
         }
 
         @Override
+/**
+ * @return immutable facts for the thread in occurrence order
+ * @param threadId instruction thread identifier
+ */
         public synchronized List<Fact> facts(String threadId) {
             return List.copyOf(factsByThread.getOrDefault(key(threadId), List.of()));
         }
@@ -200,7 +264,7 @@ public interface InstructionStore {
             this.roles.put(key(subject), List.copyOf(roles));
         }
 
-        /** Link a verified patient chart to a patient account subject (IAM-05). */
+        /** Link a verified patient chart to a patient account subject through a verified chart link. */
         public synchronized void linkPatientChart(String subject, String patientId) {
             verifiedCharts.computeIfAbsent(key(subject), ignored -> ConcurrentHashMap.newKeySet())
                     .add(patientId);

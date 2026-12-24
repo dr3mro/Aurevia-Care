@@ -1,3 +1,8 @@
+/**
+ * Tenant-scoped configuration version editor/list. Shows version history and
+ * collects a local draft for proposing a new version; command submission is
+ * owned by the caller so conflict/error handling stays at the page boundary.
+ */
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { Form } from '../../components/Form';

@@ -148,7 +148,10 @@ public class SchedulingRepository {
      *
      * <p>A resource with no window is never bookable without a recorded override.
      * A window that would span midnight is not allowed by the schema, so a slot
-     * whose local start and end fall on different days is outside availability.</p>
+     * whose local start and end fall on different days is outside availability.
+     * The real instant duration must equal the local wall-clock duration in the
+     * facility zone, so an interval that crosses a DST fold or gap cannot be
+     * accepted by comparing its local endpoints separately.</p>
      *
      * @param resourceId resource identifier
      * @param timeZone   facility IANA time zone
@@ -172,6 +175,9 @@ public class SchedulingRepository {
                                AT TIME ZONE CAST(:timeZone AS text))
                          = date_trunc('day', CAST(:endsAt AS timestamptz)
                                AT TIME ZONE CAST(:timeZone AS text))
+                       AND (CAST(:endsAt AS timestamptz) - CAST(:startsAt AS timestamptz))
+                         = ((CAST(:endsAt AS timestamptz) AT TIME ZONE CAST(:timeZone AS text))
+                               - (CAST(:startsAt AS timestamptz) AT TIME ZONE CAST(:timeZone AS text)))
                 )
                 """, new MapSqlParameterSource().addValue("resourceId", resourceId)
                 .addValue("timeZone", timeZone).addValue("startsAt", startsAt.toString())

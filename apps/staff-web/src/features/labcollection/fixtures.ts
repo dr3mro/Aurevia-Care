@@ -1,9 +1,15 @@
+/**
+ * Synthetic lab-collection fixtures. Orders are deterministic and tenant-scoped
+ * so desk selection, verification and label/rejection flows can be exercised
+ * without real patient or specimen data.
+ */
 import { defined } from '../../components/invariant';
 import { syntheticOrganizations } from '../../fixtures/synthetic';
 import type { CollectionOrder, LabelData, PresentedIdentity } from './domain';
 
-/** The two synthetic tenants; their local identifiers intentionally collide. */
+/** Alpha tenant used by lab-collection fixtures. */
 export const alphaOrganizationId = defined(syntheticOrganizations[0], 'alpha organization').id;
+/** Beta tenant used by lab-collection fixtures to prove isolation. */
 export const betaOrganizationId = defined(syntheticOrganizations[1], 'beta organization').id;
 
 /** A synthetic alpha accession with both name forms for the two-name check. */

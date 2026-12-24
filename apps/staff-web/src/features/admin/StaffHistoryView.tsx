@@ -1,3 +1,7 @@
+/**
+ * Tenant-scoped staff membership/role history view for a selected subject.
+ * Shows append-only events and current role state without mutating history.
+ */
 import type { ReactNode } from 'react';
 import { MixedScriptText } from '../../components/MixedScriptText';
 import { formatInstant } from '../../i18n/format';

@@ -63,6 +63,7 @@ export interface ConversationThreadProps {
  * authenticated host.
  *
  * @param props conversation, direction, locale and handlers
+ * @returns conversation thread screen element
  */
 export function ConversationThread({
   conversation,

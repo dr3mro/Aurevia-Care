@@ -146,6 +146,13 @@ public class JdbcTemplateStore implements TemplateStore {
         this.transactions = transactions;
     }
 
+    /**
+     * Loads one field dictionary visible in the active tenant.
+     *
+     * @param organizationId active organization identifier
+     * @param key tenant-local dictionary key
+     * @return the dictionary when present in this tenant
+     */
     @Override
     public Optional<FieldDictionary> dictionary(String organizationId, String key) {
         return transactions.execute(status -> jdbc.query("SELECT " + DICTIONARY_COLUMNS,
@@ -153,6 +160,12 @@ public class JdbcTemplateStore implements TemplateStore {
                 DICTIONARY_MAPPER).stream().findFirst());
     }
 
+    /**
+     * Stores or replaces a field dictionary inside the active tenant.
+     *
+     * @param organizationId active organization identifier
+     * @param dictionary dictionary value to persist
+     */
     @Override
     public void putDictionary(String organizationId, FieldDictionary dictionary) {
         transactions.executeWithoutResult(status -> jdbc.update(UPSERT_DICTIONARY, new MapSqlParameterSource()
@@ -163,12 +176,27 @@ public class JdbcTemplateStore implements TemplateStore {
                 .addValue("approvedBy", dictionary.approvedBy())));
     }
 
+    /**
+     * Loads one exact template version visible in the active tenant.
+     *
+     * @param organizationId active organization identifier
+     * @param kind template family
+     * @param version version number
+     * @return the version when present in this tenant
+     */
     @Override
     public Optional<TemplateVersion> version(String organizationId, TemplateKind kind, int version) {
         return transactions.execute(status -> jdbc.query("SELECT " + VERSION_COLUMNS,
                 versionParams(organizationId, kind, version), VERSION_MAPPER).stream().findFirst());
     }
 
+    /**
+     * Lists all versions of a template family in ascending version order.
+     *
+     * @param organizationId active organization identifier
+     * @param kind template family
+     * @return versions visible in this tenant, oldest first
+     */
     @Override
     public List<TemplateVersion> versions(String organizationId, TemplateKind kind) {
         return transactions.execute(status -> jdbc.query(VERSIONS_OF_FAMILY,
@@ -176,6 +204,12 @@ public class JdbcTemplateStore implements TemplateStore {
                         .addValue("kind", kind.name()), VERSION_MAPPER));
     }
 
+    /**
+     * Persists an approval update for an existing template version.
+     *
+     * @param organizationId active organization identifier
+     * @param version approved version state to store
+     */
     @Override
     public void putVersion(String organizationId, TemplateVersion version) {
         transactions.executeWithoutResult(status -> jdbc.update(APPROVE_VERSION, new MapSqlParameterSource()
@@ -185,6 +219,14 @@ public class JdbcTemplateStore implements TemplateStore {
                 .addValue("approvedBy", version.approvedBy())));
     }
 
+    /**
+     * Atomically allocates and inserts a new pending template version.
+     *
+     * @param organizationId active organization identifier
+     * @param kind template family
+     * @param fields field definitions for the new version
+     * @return the allocated pending version
+     */
     @Override
     public TemplateVersion addVersion(String organizationId, TemplateKind kind, List<FieldDefinition> fields) {
         // The counter read and its version insert share one guarded transaction
@@ -203,6 +245,12 @@ public class JdbcTemplateStore implements TemplateStore {
         });
     }
 
+    /**
+     * Persists a saved note revision together with its field-meaning snapshot.
+     *
+     * @param organizationId active organization identifier
+     * @param revision saved note revision and captured meanings
+     */
     @Override
     public void saveNoteRevision(String organizationId, SavedNoteRevision revision) {
         TemplateNoteRevision note = revision.note();
@@ -218,6 +266,13 @@ public class JdbcTemplateStore implements TemplateStore {
                 .addValue("dictionaries", JSON.writeValueAsString(revision.dictionaries()))));
     }
 
+    /**
+     * Loads one saved note revision visible in the active tenant.
+     *
+     * @param organizationId active organization identifier
+     * @param noteId tenant-local note identifier
+     * @return the saved revision when present in this tenant
+     */
     @Override
     public Optional<SavedNoteRevision> noteRevision(String organizationId, String noteId) {
         return transactions.execute(status -> jdbc.query("SELECT " + NOTE_COLUMNS,
@@ -225,12 +280,23 @@ public class JdbcTemplateStore implements TemplateStore {
                 NOTE_MAPPER).stream().findFirst());
     }
 
+    /**
+     * Lists template audit facts for the active tenant in insertion order.
+     *
+     * @param organizationId active organization identifier
+     * @return audit facts visible in this tenant
+     */
     @Override
     public List<TemplateAuditEvent> audit(String organizationId) {
         return transactions.execute(status -> jdbc.query("SELECT " + AUDIT_COLUMNS,
                 new MapSqlParameterSource().addValue("organizationId", organizationId), AUDIT_MAPPER));
     }
 
+    /**
+     * Appends one template audit fact to the active tenant's audit trail.
+     *
+     * @param event audit fact to persist
+     */
     @Override
     public void appendAudit(TemplateAuditEvent event) {
         transactions.executeWithoutResult(status -> jdbc.update(INSERT_AUDIT, new MapSqlParameterSource()

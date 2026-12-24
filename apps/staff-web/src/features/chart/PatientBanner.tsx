@@ -1,3 +1,7 @@
+/**
+ * Patient identity/banner summary for the chart workspace. Displays synthetic or
+ * API-backed identity fields with mixed-script-safe name rendering.
+ */
 import type { ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { MixedScriptText } from '../../components/MixedScriptText';

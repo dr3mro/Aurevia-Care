@@ -22,7 +22,7 @@ import com.aurevia.messaging.instructions.InstructionContract.View;
 import com.aurevia.messaging.instructions.InstructionContract.WithdrawRequest;
 
 /**
- * Thin HTTP adapter for MSG-04 typed patient instructions (ARC-03, ARC-04).
+ * Thin HTTP adapter for typed patient-instruction commands (versioned routes and explicit error semantics).
  *
  * <p>Irreversible revision changes require an {@code If-Match} version parsed
  * here; authorization, connection validation and the revision state machine

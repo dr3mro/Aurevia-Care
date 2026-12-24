@@ -1,3 +1,7 @@
+/**
+ * Route table for the pharmacy inbox feature. Routes are lazy-loaded and
+ * discovered by the app's feature glob; this module does not register them.
+ */
 import { lazy } from 'react';
 import type { AppRoute } from '../../app/routes';
 
