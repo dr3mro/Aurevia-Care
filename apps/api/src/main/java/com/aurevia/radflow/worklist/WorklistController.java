@@ -71,10 +71,10 @@ public final class WorklistController {
     @PostMapping("/orders")
     public ResponseEntity<WorklistOrder> receive(@RequestBody ReceiveRequest request) {
         TenantContext context = context();
-        WorklistOrder created = service.receive(new ReceiveCommand(context.organizationId(),
-                context.subject(), activeRoles(context), request.orderId(), request.performingSiteId(),
-                request.patientId(), request.orderCode(), request.urgency(), request.clinicalQuestion(),
-                request.referrer()));
+        WorklistOrder created = transactions.execute(status -> service.receive(new ReceiveCommand(
+                context.organizationId(), context.subject(), activeRoles(context), request.orderId(),
+                request.performingSiteId(), request.patientId(), request.orderCode(), request.urgency(),
+                request.clinicalQuestion(), request.referrer())));
         return ResponseEntity.created(URI.create("/api/v1/radiology/worklist/orders/" + created.orderId()))
                 .body(created);
     }
@@ -88,7 +88,8 @@ public final class WorklistController {
      */
     @GetMapping("/orders/{orderId}")
     public WorklistOrder read(@PathVariable String orderId, @RequestParam String site) {
-        return service.readForSite(context().organizationId(), site, orderId);
+        TenantContext context = context();
+        return transactions.execute(txStatus -> service.readForSite(context.organizationId(), site, orderId));
     }
 
     /**
@@ -101,7 +102,8 @@ public final class WorklistController {
     @GetMapping
     public List<WorklistEntry> worklist(@RequestParam String site,
                                         @RequestParam(required = false) WorklistStatus status) {
-        return service.worklist(context().organizationId(), site, status);
+        TenantContext context = context();
+        return transactions.execute(txStatus -> service.worklist(context.organizationId(), site, status));
     }
 
     /**
@@ -114,10 +116,10 @@ public final class WorklistController {
     @PostMapping("/orders/{orderId}/schedule")
     public WorklistOrder schedule(@PathVariable String orderId, @RequestBody ScheduleRequest request) {
         TenantContext context = context();
-        return service.schedule(new ScheduleCommand(context.organizationId(), context.subject(),
-                activeRoles(context), orderId, request.performingSiteId(), request.expectedVersion(),
-                parseInstant(request.scheduledAt()), request.modality(), request.accession(),
-                request.accessionIssuer()));
+        return transactions.execute(status -> service.schedule(new ScheduleCommand(
+                context.organizationId(), context.subject(), activeRoles(context), orderId,
+                request.performingSiteId(), request.expectedVersion(), parseInstant(request.scheduledAt()),
+                request.modality(), request.accession(), request.accessionIssuer())));
     }
 
     /**
@@ -130,10 +132,10 @@ public final class WorklistController {
     @PostMapping("/orders/{orderId}/studies")
     public WorklistOrder linkStudy(@PathVariable String orderId, @RequestBody StudyLinkRequest request) {
         TenantContext context = context();
-        return service.linkStudy(new LinkStudyCommand(context.organizationId(), context.subject(),
-                activeRoles(context), orderId, request.performingSiteId(), request.expectedVersion(),
-                request.studyInstanceUid(), request.patientId(), request.accession(),
-                request.workstationRef()));
+        return transactions.execute(status -> service.linkStudy(new LinkStudyCommand(
+                context.organizationId(), context.subject(), activeRoles(context), orderId,
+                request.performingSiteId(), request.expectedVersion(), request.studyInstanceUid(),
+                request.patientId(), request.accession(), request.workstationRef())));
     }
 
     /**
@@ -146,8 +148,9 @@ public final class WorklistController {
     @PostMapping("/orders/{orderId}/report")
     public WorklistOrder report(@PathVariable String orderId, @RequestBody ReportRequest request) {
         TenantContext context = context();
-        return service.report(new ReportCommand(context.organizationId(), context.subject(),
-                activeRoles(context), orderId, request.performingSiteId(), request.expectedVersion()));
+        return transactions.execute(status -> service.report(new ReportCommand(
+                context.organizationId(), context.subject(), activeRoles(context), orderId,
+                request.performingSiteId(), request.expectedVersion())));
     }
 
     /**
@@ -158,7 +161,8 @@ public final class WorklistController {
      */
     @GetMapping("/events")
     public List<WorklistEvent> events(@RequestParam String site) {
-        return service.eventsForSite(context().organizationId(), site);
+        TenantContext context = context();
+        return transactions.execute(txStatus -> service.eventsForSite(context.organizationId(), site));
     }
 
     private static TenantContext context() {

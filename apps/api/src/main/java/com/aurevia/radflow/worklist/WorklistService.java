@@ -1,17 +1,14 @@
 package com.aurevia.radflow.worklist;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aurevia.api.ApiException;
-import com.aurevia.radiology.RadTypes.Modality;
-import com.aurevia.radiology.RadTypes.Urgency;
 import com.aurevia.radflow.worklist.WorklistCommands.LinkStudyCommand;
 import com.aurevia.radflow.worklist.WorklistCommands.ReceiveCommand;
 import com.aurevia.radflow.worklist.WorklistCommands.ReportCommand;
@@ -22,33 +19,42 @@ import com.aurevia.radflow.worklist.WorklistTypes.WorklistStatus;
 /**
  * Performing-site worklist domain kernel.
  *
- * <p>The kernel owns append-only worklist revisions and immutable domain facts.
- * It deliberately has no HTTP, persistence or outbox dependency: a later story
- * with a migration persists the returned revisions and events inside one guarded
- * transaction. The caller supplies verified membership roles, the active tenant
- * and a version precondition and must re-check them on every command.</p>
+ * <p>The kernel owns append-only worklist revisions and immutable domain facts. It validates commands,
+ * enforces role and tenant/site scope, and persists revisions and events through
+ * {@link com.aurevia.radflow.worklist.WorklistStore}. The caller supplies verified membership roles, the
+ * active tenant and a version precondition and must re-check them on every command. Mutating commands are
+ * expected to run inside a guarded transaction so a revision and its events commit atomically.</p>
  *
- * <p>The external study is linked only after the supplied patient and accession
- * labels match the order, reusing the radiology patient-and-accession check. A
- * mismatch is recorded as a refused-link fact and changes no order revision.
- * Linking a valid study marks the order performed and emits the hand-off fact
- * that the reporting stage consumes. Tenant scoping applies to every read;
- * site scoping is enforced by the site-aware read methods and commands.</p>
+ * <p>The external study is linked only after the supplied patient and accession labels match the order,
+ * reusing the radiology patient-and-accession check. A mismatch is recorded as a refused-link fact and
+ * changes no order revision. Linking a valid study marks the order performed and emits the hand-off fact
+ * that the reporting stage consumes. Tenant scoping applies to every read; site scoping is enforced by
+ * the site-aware read methods and commands.</p>
  */
 @Service
 public final class WorklistService {
 
+    private final WorklistStore store;
     private final Clock clock;
-    private final Map<String, Map<String, List<WorklistOrder>>> orders = new HashMap<>();
-    private final Map<String, List<WorklistEvent>> events = new HashMap<>();
+    private final TransactionTemplate transactions;
 
     /**
      * Create the worklist service.
      *
-     * @param clock application clock used for occurrence times and hand-off time
+     * @param store        durable worklist store for revisions and domain facts
+     * @param clock        application clock used for occurrence times and hand-off time
+     * @param transactions transaction template used to persist refusal facts independently
      */
-    public WorklistService(Clock clock) {
+    public WorklistService(WorklistStore store, Clock clock, TransactionTemplate transactions) {
+        this.store = store;
         this.clock = clock;
+        if (transactions.getTransactionManager() == null) {
+            this.transactions = transactions;
+        } else {
+            TransactionTemplate refusalTx = new TransactionTemplate(transactions.getTransactionManager());
+            refusalTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            this.transactions = refusalTx;
+        }
     }
 
     /**
@@ -73,18 +79,16 @@ public final class WorklistService {
         if (!WorklistRules.mayReceive(command.roles())) {
             throw forbidden("receive");
         }
-        Map<String, List<WorklistOrder>> tenant = orders.computeIfAbsent(
-                command.organizationId(), key -> new HashMap<>());
-        if (tenant.containsKey(command.orderId())) {
-            throw new ApiException(409, "DUPLICATE_ORDER", "the order identifier already exists");
-        }
         WorklistOrder revision = new WorklistOrder(command.organizationId(), command.orderId(),
                 command.performingSiteId(), command.patientId(), command.orderCode(), command.urgency(),
                 command.clinicalQuestion(), command.referrer(), WorklistStatus.RECEIVED, 1,
                 null, null, null, null, null, null, null, null, null, null);
-        appendOrder(tenant, revision);
-        emit(revision, WorklistEventType.ORDER_RECEIVED, null, command.subject());
-        return revision;
+        WorklistOrder inserted = store.insertRevision(revision);
+        if (inserted == null) {
+            throw new ApiException(409, "DUPLICATE_ORDER", "the order identifier already exists");
+        }
+        emit(inserted, WorklistEventType.ORDER_RECEIVED, null, command.subject());
+        return inserted;
     }
 
     /**
@@ -119,18 +123,20 @@ public final class WorklistService {
                 current.clinicalQuestion(), current.referrer(), WorklistStatus.SCHEDULED,
                 current.version() + 1, command.scheduledAt(), command.modality(), command.accession(),
                 command.accessionIssuer(), null, null, null, null, null, null);
-        appendOrder(orders.get(command.organizationId()), scheduled);
-        emit(scheduled, WorklistEventType.ORDER_SCHEDULED, command.modality().wire(), command.subject());
-        return scheduled;
+        WorklistOrder inserted = store.insertRevision(scheduled);
+        if (inserted == null) {
+            throw new ApiException(412, "STALE_VERSION", "the order changed since it was read");
+        }
+        emit(inserted, WorklistEventType.ORDER_SCHEDULED, command.modality().wire(), command.subject());
+        return inserted;
     }
 
     /**
      * Link an external study after the patient and accession labels match, marking it performed.
      *
-     * <p>The caller supplies labels already verified upstream. A mismatch is
-     * recorded as a refused-link fact and throws without changing the order
-     * revision, so a wrong-patient study can never enter the performed stage. A
-     * successful link emits both the performance fact and the hand-off fact.</p>
+     * <p>The caller supplies labels already verified upstream. A mismatch is recorded as a refused-link
+     * fact and throws without changing the order revision, so a wrong-patient study can never enter the
+     * performed stage. A successful link emits both the performance fact and the hand-off fact.</p>
      *
      * @param command link command with the verified patient and accession
      * @return the new {@code PERFORMED} order revision
@@ -153,9 +159,11 @@ public final class WorklistService {
         requireVersion(current, command.expectedVersion());
         requireTransition(current, WorklistStatus.PERFORMED);
         // A label mismatch is emitted as a refusal fact without changing the order
-        // revision, so a bad external link cannot advance the worklist.
+        // revision, so a bad external link cannot advance the worklist. The refusal is
+        // committed in its own transaction so the audit fact survives the rejected command.
         if (!matches(current, command.patientId(), command.accession())) {
-            emit(current, WorklistEventType.STUDY_LINK_REFUSED, command.studyInstanceUid(), command.subject());
+            transactions.executeWithoutResult(status -> emit(current, WorklistEventType.STUDY_LINK_REFUSED,
+                    command.studyInstanceUid(), command.subject()));
             throw new ApiException(422, "LABEL_MISMATCH", "patient and accession must match the order");
         }
         WorklistOrder performed = new WorklistOrder(current.organizationId(), current.orderId(),
@@ -164,10 +172,13 @@ public final class WorklistService {
                 current.version() + 1, current.scheduledAt(), current.modality(), current.accession(),
                 current.accessionIssuer(), command.studyInstanceUid(), command.workstationRef(),
                 command.patientId(), command.accession(), clock.instant(), null);
-        appendOrder(orders.get(command.organizationId()), performed);
-        emit(performed, WorklistEventType.STUDY_PERFORMED, command.studyInstanceUid(), command.subject());
-        emit(performed, WorklistEventType.HANDOFF_RECORDED, current.referrer(), command.subject());
-        return performed;
+        WorklistOrder inserted = store.insertRevision(performed);
+        if (inserted == null) {
+            throw new ApiException(412, "STALE_VERSION", "the order changed since it was read");
+        }
+        emit(inserted, WorklistEventType.STUDY_PERFORMED, command.studyInstanceUid(), command.subject());
+        emit(inserted, WorklistEventType.HANDOFF_RECORDED, current.referrer(), command.subject());
+        return inserted;
     }
 
     /**
@@ -196,38 +207,32 @@ public final class WorklistService {
                 current.accessionIssuer(), current.studyInstanceUid(), current.workstationRef(),
                 current.verifiedPatientId(), current.verifiedAccession(), current.performedAt(),
                 clock.instant());
-        appendOrder(orders.get(command.organizationId()), reported);
-        emit(reported, WorklistEventType.ORDER_REPORTED, null, command.subject());
-        return reported;
+        WorklistOrder inserted = store.insertRevision(reported);
+        if (inserted == null) {
+            throw new ApiException(412, "STALE_VERSION", "the order changed since it was read");
+        }
+        emit(inserted, WorklistEventType.ORDER_REPORTED, null, command.subject());
+        return inserted;
     }
 
     /**
      * Read the worklist of one performing site in the active tenant.
      *
-     * <p>Both the tenant and the performing site are mandatory scopes: an order
-     * is returned only when both match. An optional status narrows the result to
-     * one step of the workflow. A site or tenant with no orders gets an empty
-     * worklist rather than another site's data.</p>
+     * <p>Both the tenant and the performing site are mandatory scopes: an order is returned only when both
+     * match. An optional status narrows the result to one step of the workflow. A site or tenant with no
+     * orders gets an empty worklist rather than another site's data.</p>
      *
-     * @param organizationId  active tenant
+     * @param organizationId   active tenant
      * @param performingSiteId performing site whose worklist is requested
-     * @param status          optional exact status filter, or {@code null} for all
+     * @param status           optional exact status filter, or {@code null} for all
      * @return immutable current worklist entries
      */
     public List<WorklistEntry> worklist(String organizationId, String performingSiteId,
                                         WorklistStatus status) {
         requireText(organizationId, "INVALID_ORGANIZATION", "active organization is required");
         requireText(performingSiteId, "INVALID_SITE", "performing site is required");
-        Map<String, List<WorklistOrder>> tenant = orders.get(organizationId);
-        if (tenant == null) {
-            return List.of();
-        }
         List<WorklistEntry> result = new ArrayList<>();
-        for (List<WorklistOrder> revisions : tenant.values()) {
-            WorklistOrder current = revisions.get(revisions.size() - 1);
-            if (!current.performingSiteId().equals(performingSiteId)) {
-                continue;
-            }
+        for (WorklistOrder current : store.listCurrentBySite(organizationId, performingSiteId)) {
             if (status != null && current.status() != status) {
                 continue;
             }
@@ -251,10 +256,9 @@ public final class WorklistService {
     /**
      * Read the current order revision only when it belongs to the given performing site.
      *
-     * <p>This is the HTTP read entry point: both the tenant and the performing
-     * site must match, so another site in the same tenant cannot see an order's
-     * detail. A mismatch is concealed as a forbidden outcome rather than leaking
-     * the order.</p>
+     * <p>This is the HTTP read entry point: both the tenant and the performing site must match, so another
+     * site in the same tenant cannot see an order's detail. A mismatch is concealed as a forbidden outcome
+     * rather than leaking the order.</p>
      *
      * @param organizationId   active tenant
      * @param performingSiteId performing site the caller is acting for
@@ -279,7 +283,11 @@ public final class WorklistService {
      * @throws ApiException when the order is not found in this tenant
      */
     public List<WorklistOrder> history(String organizationId, String orderId) {
-        return List.copyOf(loadRevisions(organizationId, orderId));
+        List<WorklistOrder> revisions = store.listHistory(organizationId, orderId);
+        if (revisions.isEmpty()) {
+            throw notFound();
+        }
+        return revisions;
     }
 
     /**
@@ -289,15 +297,15 @@ public final class WorklistService {
      * @return that tenant's events in emission order, or an empty list
      */
     public List<WorklistEvent> events(String organizationId) {
-        return List.copyOf(events.getOrDefault(organizationId, List.of()));
+        return store.listEvents(organizationId);
     }
 
     /**
      * Read the domain facts of one performing site in the active tenant.
      *
-     * <p>Facts carry patient and accession identifiers, so they are scoped to the
-     * performing site as well as the tenant. A caller cannot list another site's
-     * facts by switching a query parameter within the same tenant.</p>
+     * <p>Facts carry patient and accession identifiers, so they are scoped to the performing site as well as
+     * the tenant. A caller cannot list another site's facts by switching a query parameter within the same
+     * tenant.</p>
      *
      * @param organizationId   active tenant
      * @param performingSiteId performing site whose facts are requested
@@ -306,34 +314,21 @@ public final class WorklistService {
     public List<WorklistEvent> eventsForSite(String organizationId, String performingSiteId) {
         requireText(organizationId, "INVALID_ORGANIZATION", "active organization is required");
         requireText(performingSiteId, "INVALID_SITE", "performing site is required");
-        return events.getOrDefault(organizationId, List.of()).stream()
-                .filter(event -> performingSiteId.equals(event.performingSiteId()))
-                .toList();
-    }
-
-    private void appendOrder(Map<String, List<WorklistOrder>> tenant, WorklistOrder revision) {
-        tenant.computeIfAbsent(revision.orderId(), key -> new ArrayList<>()).add(revision);
+        return store.listEventsForSite(organizationId, performingSiteId);
     }
 
     private void emit(WorklistOrder order, WorklistEventType type, String destination, String actor) {
-        events.computeIfAbsent(order.organizationId(), key -> new ArrayList<>())
-                .add(new WorklistEvent(order.organizationId(), type, order.orderId(), order.version(),
-                        order.patientId(), order.performingSiteId(), order.accession(), actor,
-                        destination, clock.instant()));
+        store.appendEvent(new WorklistEvent(order.organizationId(), type, order.orderId(), order.version(),
+                order.patientId(), order.performingSiteId(), order.accession(), actor,
+                destination, clock.instant()));
     }
 
     private WorklistOrder load(String organizationId, String orderId) {
-        List<WorklistOrder> revisions = loadRevisions(organizationId, orderId);
-        return revisions.get(revisions.size() - 1);
-    }
-
-    private List<WorklistOrder> loadRevisions(String organizationId, String orderId) {
-        Map<String, List<WorklistOrder>> tenant = orders.get(organizationId);
-        List<WorklistOrder> revisions = tenant == null ? null : tenant.get(orderId);
-        if (revisions == null) {
+        WorklistOrder current = store.findCurrent(organizationId, orderId);
+        if (current == null) {
             throw notFound();
         }
-        return revisions;
+        return current;
     }
 
     private static void requireText(String value, String code, String message) {
