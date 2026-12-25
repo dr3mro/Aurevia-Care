@@ -72,6 +72,10 @@ while IFS= read -r file; do
     psql_admin -d "$DB" -qc "INSERT INTO aurevia_migrations VALUES ('$name')" >/dev/null
 done < <(printf '%s\n' "$MIGRATIONS"/V*.sql | sort -V)
 
+# Seed a demo organization and user for local development (synthetic auth).
+psql_admin -d "$DB" -qc "INSERT INTO public.organization (organization_id, display_name) VALUES ('00000000-0000-0000-0000-000000000001', 'Demo Organization') ON CONFLICT DO NOTHING" >/dev/null 2>&1 || true
+psql_admin -d "$DB" -qc "INSERT INTO public.user_identity (organization_id, subject, display_name) VALUES ('00000000-0000-0000-0000-000000000001', 'synthetic-user', 'Demo User') ON CONFLICT DO NOTHING" >/dev/null 2>&1 || true
+
 effective_profile="${AUREVIA_PROFILE:-}"
 # A caller may still supply synthetic-auth explicitly. Warn on the effective
 # profile without duplicating the Java startup guard, which is the only
