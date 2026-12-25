@@ -121,7 +121,11 @@ class ProductionSafetyCheckTest {
         assertEquals("20000", String.valueOf(source.getProperty("spring.datasource.hikari.leak-detection-threshold")));
         assertEquals("never", source.getProperty("server.error.include-message"));
         assertEquals("never", source.getProperty("server.error.include-stacktrace"));
-        assertEquals("framework", source.getProperty("server.forward-headers-strategy"));
+        // WEB-06: native strategy + trusted internal proxies only; framework would
+        // trust client-supplied X-Forwarded-* from any source.
+        assertEquals("native", source.getProperty("server.forward-headers-strategy"));
+        assertEquals("${AUREVIA_TRUSTED_PROXIES:127\\.0\\.0\\.1|0:0:0:0:0:0:0:1|::1}",
+                source.getProperty("server.tomcat.remoteip.internal-proxies"));
     }
 
     /** @return the fail-closed exception inside the context startup failure chain */
