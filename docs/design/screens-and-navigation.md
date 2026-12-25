@@ -44,9 +44,11 @@ Routes are stable and never contain patient names, identifiers that reveal ident
 | Specialty | `/pharmacy` | Prescriptions and transmission state | clinician, pharmacy | prescribe, reconcile | RX-01, RX-02 |
 | Messages | `/messages` | Unit inbox for patient conversations | unit staff | reply, assign, close | MSG-01 |
 | Finance | `/finance` | Invoices, payments, receipts | finance | invoice, take payment, refund | FIN-01 |
+| Finance | `/finance/:id` | Invoice detail with ledger | finance | issue, pay, refund, credit, void | FIN-01 |
 | Administration | `/admin/facilities` | Facilities and resources | tenant admin | create, edit | IAM-01 |
 | Administration | `/admin/staff` | Staff lifecycle and role history | tenant admin | invite, deactivate, change role | IAM-02 |
 | Administration | `/admin/config` | Catalogs and policies with approval and version history | tenant admin | define, approve | ADM-01 |
+| Administration | `/admin/policies` | Clinical templates, field dictionaries and release policies | tenant admin | propose, approve | ADM-01, CLN-04, XCH-06 |
 | Administration | `/admin/audit` | Audit event search | privacy auditor, tenant admin | filter, export | OPS-02 |
 | Operations | `/operations/queues` | Operational queues | operator | assign, retry, escalate with reason | OPS-05 |
 | Account | `/account/sessions` | Active sessions | all staff | revoke | WEB-03 |

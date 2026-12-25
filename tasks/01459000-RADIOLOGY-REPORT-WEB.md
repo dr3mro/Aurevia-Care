@@ -4,6 +4,7 @@
   - requirements: RAD-01, XCH-05, WEB-09
   - scope: apps/staff-web/src/features/radreport
   - details:
+    Checked 2026-12-25: the deleted client calls an imaging-order list, `/schedule`, `/study`, `/interpretation` and `/addenda` under `/imaging/orders`, which do not exist. Use `/api/v1/radiology/reports` and the worklist routes instead.
     Evidence: the radiology worklist can schedule, link a study and send a report, but report revisions, addenda and open or overdue addendum acknowledgments have no caller. The fuller BUILD-46 screens were deleted by `be171ca48`; use them as a draft.
     1. Build `/radiology/reports/:orderId` with technique, comparison, findings, impression and follow-up, sign with attestation, revision history and addenda.
     2. A critical finding opens the critical-result workflow. Show addenda the referrer has not acknowledged.

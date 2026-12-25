@@ -8,7 +8,9 @@ import { chartKeys, chartText } from '../src/features/chart/messages';
 import { duplicateMessages } from '../src/features/duplicates/messages';
 import { labKeys, labText } from '../src/features/labcollection/messages';
 import { entryKeys, entryText } from '../src/features/orderentry/entry/messages';
+import { financeKeys, financeText } from '../src/features/finance/messages';
 import { patientMessages } from '../src/features/patients/messages';
+import { policyKeys, policyText } from '../src/features/policies/messages';
 import { printMessageKeys, printText } from '../src/features/print/components/messages';
 import { schedulingKeys, schedulingText } from '../src/features/scheduling/messages';
 import { systemMessages } from '../src/features/system/messages';
@@ -22,6 +24,8 @@ import type { Locale } from '../src/i18n/messages';
  * Every entry must be justified here; an unexplained entry hides a real gap.
  */
 const ARABIC_TEXT_ALLOW_LIST: ReadonlySet<string> = new Set([
+  // A machine date format, typed exactly as shown in both languages.
+  'policies.datePlaceholder',
   // TODO fix in a separate task: review whether the bare UTC code needs a localized gloss.
   'admin.utcLabel',
 ]);
@@ -152,6 +156,8 @@ const BUNDLE_SOURCES: readonly string[] = [
   'features/chart/messages.ts',
   'features/labcollection/messages.ts',
   'features/scheduling/messages.ts',
+  'features/finance/messages.ts',
+  'features/policies/messages.ts',
   'app/navigation.ts',
   'app/shellText.ts',
 ];
@@ -176,6 +182,8 @@ const bundles: readonly MessageBundle[] = [
   fromRecord('stateView', stateViewMessages.en, stateViewMessages.ar),
   fromRecord('patients', patientMessages.en, patientMessages.ar),
   fromKeysAndText('admin', adminKeys, adminText),
+  fromKeysAndText('finance', financeKeys, financeText),
+  fromKeysAndText('policies', policyKeys, policyText),
   fromRecord('system', systemMessages.en, systemMessages.ar),
   fromRecord('duplicates', duplicateMessages.en, duplicateMessages.ar),
   fromKeysAndText('chart', chartKeys, chartText),

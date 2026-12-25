@@ -22,7 +22,7 @@ then says what you should see when the step worked.
 - [Radiology](radiology.md) — manage imaging orders, schedule studies and
   sign interpretations. The worklist exists; the full report page is planned.
 - [Finance](finance.md) — issue invoices, take payments, refund and void.
-  These screens are not in the code yet.
+  Creating an invoice and reconciliation are planned.
 - [Administrator](administrator.md) — manage facilities and staff, set
   configuration and catalogs, and review the audit trail.
 - [Patient](patient.md) — use the mobile app to see appointments and reports,
