@@ -51,7 +51,7 @@ PROTECTED = (".github/*", ".opencode/*", ".opencode/opencode.json", "scripts/*",
 TRACKERS = ("tasks/*", ".opencode/config/MEMORY.md", ".opencode/config/WORKSPACE.md",
             ".opencode/config/BUGS.md", ".opencode/config/PROJECT.md", "docs/swarm/*")
 
-TASK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
+TASK_ID = re.compile(r"^(?=.*\d)[A-Za-z0-9][A-Za-z0-9-]*$")
 SHA = re.compile(r"^[0-9a-f]{40}$")
 # A worker note is a claim, not proof. The canonical line is the only field
 # used as a compare query; a SHA anywhere else in a log must not count.

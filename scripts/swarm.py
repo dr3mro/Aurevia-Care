@@ -6709,7 +6709,18 @@ def run_gate(gate, extra_env=None):
             start_new_session=True,
         )
         try:
+            done.wait(timeout=1800)
+        except subprocess.TimeoutExpired:
+            terminate_gate_process_group(done.pid)
+            try:
+                done.kill()
+            except ProcessLookupError:
+                pass
             done.wait()
+            stdout_file.seek(0)
+            stderr_file.seek(0)
+            return False, (stdout_file.read() + "\n" + stderr_file.read()
+                           + "\n::error::integrator gate timed out after 1800 seconds")
         finally:
             terminate_gate_process_group(done.pid)
         stdout_file.seek(0)
