@@ -60,6 +60,7 @@ import com.aurevia.staffmsg.mail.MailService;
 import com.aurevia.staffmsg.mail.RecipientDirectory;
 import com.aurevia.staffmsg.model.StaffMessagingContract.ConversationKind;
 import com.aurevia.staffmsg.model.StaffMessagingContract.ParticipantRole;
+import com.aurevia.staffmsg.model.StaffMessagingContract.ScanState;
 import com.aurevia.staffmsg.model.StaffMessagingContract.StaffConversation;
 import com.aurevia.staffmsg.model.StaffMessagingContract.StaffMessage;
 import com.aurevia.staffmsg.model.StaffMessagingContract.StaffParticipant;
@@ -107,6 +108,8 @@ class StaffAttachmentJdbcHttpIntegrationTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private SingleConnectionDataSource dataSource;
     private Connection connection;
+    private DocumentStore documents;
+    private ObjectStorePort objects;
     private JdbcStaffAttachmentStore attachments;
     private MockMvc mvc;
 
@@ -126,10 +129,11 @@ class StaffAttachmentJdbcHttpIntegrationTest {
         dataSource = new SingleConnectionDataSource(connection, true);
 
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        ObjectStorePort objects = new StaffAttachmentConfiguration()
+        objects = new StaffAttachmentConfiguration()
                 .staffAttachmentObjectStore(objectDir.toString());
+        documents = documentStore();
         attachments = new JdbcStaffAttachmentStore(new NamedParameterJdbcTemplate(dataSource),
-                transactions(), documentStore(), objects);
+                transactions(), documents, objects);
         StaffAttachmentService attachmentService = new StaffAttachmentService(attachments, clock,
                 new StaffAttachmentLimits());
         StaffRepository staff = mock(StaffRepository.class);
@@ -237,6 +241,26 @@ class StaffAttachmentJdbcHttpIntegrationTest {
         useTenant(OTHER_ORG, OUTSIDER);
         assertFalse(download(id, OUTSIDER, OTHER_ORG).getResponse().getStatus() == 200,
                 "a foreign tenant must not download");
+
+        // Durability: a fresh store instance reads the committed PostgreSQL link row
+        // (sent/messageId/draftId/scanState) and the DB-backed recipient grant.
+        useTenant(ORG, RECIPIENT);
+        JdbcStaffAttachmentStore fresh = new JdbcStaffAttachmentStore(
+                new NamedParameterJdbcTemplate(dataSource), transactions(), documents, objects);
+        StaffAttachment durable = fresh.attachment(ORG, id).orElseThrow();
+        assertTrue(durable.sent());
+        assertEquals(MESSAGE, durable.messageId());
+        assertEquals(CONVERSATION, durable.draftId());
+        assertEquals(ScanState.CLEAN, durable.scanState());
+        assertTrue(fresh.isRecipient(ORG, MESSAGE, RECIPIENT));
+        assertFalse(fresh.isRecipient(ORG, MESSAGE, STRANGER));
+
+        // Fresh-store tenant isolation: the other org cannot read the committed row.
+        useTenant(OTHER_ORG, OUTSIDER);
+        JdbcStaffAttachmentStore otherTenantFresh = new JdbcStaffAttachmentStore(
+                new NamedParameterJdbcTemplate(dataSource), transactions(), documents, objects);
+        assertTrue(otherTenantFresh.attachment(OTHER_ORG, id).isEmpty(),
+                "foreign tenant must not read the attachment row");
     }
 
     /** Mail mode: pending upload against a mail draft persists and publishes on send. */
@@ -310,6 +334,51 @@ class StaffAttachmentJdbcHttpIntegrationTest {
         assertFalse(sendStatus == 200, "sending must refuse a quarantined attachment");
         assertTrue(attachments.attachmentsForMessage(ORG, MESSAGE).isEmpty());
         assertEquals(1, attachments.countForDraft(ORG, CONVERSATION));
+
+        // Quarantined/unsent file stays denied on direct HTTP download.
+        useTenant(ORG, RECIPIENT);
+        MvcResult deniedDownload = download(id, RECIPIENT, ORG);
+        assertFalse(deniedDownload.getResponse().getStatus() == 200,
+                "quarantined unsent attachment must not download");
+        assertEquals("NOT_SENT", mapper.readTree(deniedDownload.getResponse().getContentAsString()).get("code").asText());
+    }
+
+    /** A tampered stored object is refused over HTTP after a successful send. */
+    @Test
+    void tamperedObjectIsRefusedOverHttp() throws Exception {
+        useTenant(ORG, SENDER);
+        String id = upload(CONVERSATION);
+
+        useTenant(ORG, SCANNER);
+        mvc.perform(withHeaders(post("/api/v1/staff/attachments/{id}/scan", id), SCANNER, ORG)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"verdict\":\"clean\",\"detail\":\"synthetic detail\"}"))
+                .andExpect(status().isOk());
+
+        useTenant(ORG, SENDER);
+        mvc.perform(withHeaders(post("/api/v1/staff/instant/{conversationId}/messages", CONVERSATION),
+                        SENDER, ORG)
+                        .header("Idempotency-Key", "jdbc-instant-tamper")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(
+                                new com.aurevia.staffmsg.instant.InstantMessagingContract.SendRequest(
+                                        FACILITY, CONVERSATION, "handover"))))
+                .andExpect(status().isOk());
+
+        useTenant(ORG, RECIPIENT);
+        MvcResult allowed = download(id, RECIPIENT, ORG);
+        assertEquals(200, allowed.getResponse().getStatus());
+
+        java.nio.file.Path stored;
+        try (java.util.stream.Stream<java.nio.file.Path> paths = java.nio.file.Files.walk(objectDir)) {
+            stored = paths.filter(path -> path.getFileName().toString().equals("object.bin"))
+                    .findFirst().orElseThrow();
+        }
+        java.nio.file.Files.write(stored, "tampered".getBytes(StandardCharsets.UTF_8));
+
+        MvcResult tampered = download(id, RECIPIENT, ORG);
+        assertEquals(409, tampered.getResponse().getStatus());
+        assertEquals("OBJECT_MISSING", mapper.readTree(tampered.getResponse().getContentAsString()).get("code").asText());
     }
 
     private String upload(String draftId) throws Exception {
