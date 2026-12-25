@@ -63,6 +63,10 @@ public interface DeliveryStore {
     /**
      * Atomically commit an outbox event, its audit fact and its deduplication key.
      *
+     * <p>On a duplicate idempotency key the original event is returned and no
+     * second audit fact is appended; the caller decides whether the duplicate is a
+     * safe replay or a digest conflict.</p>
+     *
      * @param organizationId active organization
      * @param event          event to persist
      * @param audit          audit fact to persist with it
@@ -73,10 +77,16 @@ public interface DeliveryStore {
     /**
      * Persist a new state snapshot of an existing event.
      *
+     * <p>The update is conditional on the current row's aggregate version being
+     * exactly {@code event.aggregateVersion() - 1}. A stale or missing row returns
+     * {@code false} so the caller can audit and reject the lost race without a
+     * partial side effect.</p>
+     *
      * @param organizationId active organization
      * @param event          new snapshot with the same immutable event id
+     * @return {@code true} when the version precondition matched and the row was updated
      */
-    void putOutboxEvent(String organizationId, OutboxEvent event);
+    boolean putOutboxEvent(String organizationId, OutboxEvent event);
 
     /**
      * Append one immutable audit fact.
@@ -130,12 +140,17 @@ public interface DeliveryStore {
                            String eventType, String aggregateId);
 
     /**
-     * Persist one processing receipt.
+     * Persist one processing receipt, returning the stored row.
+     *
+     * <p>When a concurrent insert loses a natural-key conflict, the original
+     * receipt is returned so callers can audit the duplicate without creating a
+     * phantom second outcome.</p>
      *
      * @param organizationId active organization
      * @param receipt        receipt to persist
+     * @return the stored receipt, which may be the original on a duplicate key
      */
-    void putReceipt(String organizationId, ConsumerReceipt receipt);
+    ConsumerReceipt putReceipt(String organizationId, ConsumerReceipt receipt);
 
     /**
      * Persist one restricted dead-letter entry.
