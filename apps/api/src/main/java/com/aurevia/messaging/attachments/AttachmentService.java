@@ -27,6 +27,7 @@ import com.aurevia.messaging.attachments.AttachmentContract.ScanRequest;
 import com.aurevia.messaging.attachments.AttachmentContract.ScanVerdict;
 import com.aurevia.messaging.attachments.AttachmentContract.UploadRequest;
 import com.aurevia.messaging.attachments.AttachmentContract.View;
+import com.aurevia.messaging.governance.MessagingGovernanceService;
 
 /**
  * Domain service for message attachments.
@@ -53,6 +54,7 @@ public final class AttachmentService {
     private final AttachmentStore store;
     private final EncounterStore encounters;
     private final Clock clock;
+    private final MessagingGovernanceService governance;
 
     /**
      * Create the service over a tenant-scoped store and an injectable clock.
@@ -61,7 +63,7 @@ public final class AttachmentService {
      * @param clock  source of server timestamps
      */
     public AttachmentService(AttachmentStore store, Clock clock) {
-        this(store, null, clock);
+        this(store, null, clock, null);
     }
 
     /**
@@ -72,11 +74,8 @@ public final class AttachmentService {
      * @param encounters tenant-owned encounter-to-patient verifier
      * @param clock      source of server timestamps
      */
-    @Autowired
     public AttachmentService(AttachmentStore store, EncounterStore encounters, Clock clock) {
-        this.store = store;
-        this.encounters = encounters;
-        this.clock = clock;
+        this(store, encounters, clock, null);
     }
 
     /**
@@ -88,7 +87,29 @@ public final class AttachmentService {
      * @param encounters tenant-owned encounter-to-patient verifier
      */
     public AttachmentService(AttachmentStore store, Clock clock, EncounterStore encounters) {
-        this(store, encounters, clock);
+        this(store, encounters, clock, null);
+    }
+
+    /**
+     * Create the service over a tenant-scoped store, an encounter verifier, an
+     * injectable clock and the messaging governance guard.
+     *
+     * <p>This is the Spring-injected constructor used by production wiring. The
+     * governance service enforces revocation fail-closed decisions for mediated
+     * attachment access.</p>
+     *
+     * @param store      tenant-scoped persistence boundary
+     * @param encounters tenant-owned encounter-to-patient verifier
+     * @param clock      source of server timestamps
+     * @param governance messaging governance guard, or {@code null} in unit tests that do not exercise revocation
+     */
+    @Autowired
+    public AttachmentService(AttachmentStore store, EncounterStore encounters, Clock clock,
+                             MessagingGovernanceService governance) {
+        this.store = store;
+        this.encounters = encounters;
+        this.clock = clock;
+        this.governance = governance;
     }
 
     /**
@@ -243,11 +264,23 @@ public final class AttachmentService {
     /**
      * Obtain a mediated handle for a published attachment.
      *
+     * <p>When a governance guard is configured, the download is refused fail closed for a
+     * revoked stored connection before a handle is exposed or a download fact is recorded.
+     * Governance records its own denial/success audit fact; this method does not append a
+     * duplicate attachment access-denied fact on that path.</p>
+     *
+     * <p>The governance revocation check applies only to UUID connection identifiers, which is
+     * the governance store's key shape. A non-UUID opaque connection key cannot exist in the
+     * governance revocation store, so skipping that lookup preserves the fail-closed revocation
+     * guarantee while keeping legacy/non-governance connection keys downloadable under the
+     * existing attachment participant and grant checks.</p>
+     *
      * @param actor           freshly derived recipient identity
      * @param id              attachment identifier
      * @param expectedVersion version read by the caller
      * @return an object handle with no bytes, file name or URL
-     * @throws ApiException on denial, stale version, unknown attachment or an unpublished target
+     * @throws ApiException on denial, stale version, unknown attachment, an unpublished target,
+     *                      or a revoked connection when governance is configured
      */
     public MediatedDownload download(Actor actor, String id, int expectedVersion) {
         authorize(actor, AttachmentActions.DOWNLOAD, id);
@@ -259,9 +292,35 @@ public final class AttachmentService {
         if (!participant(actor, current)) {
             throw deny(actor, current.id(), "WRONG_UNIT", "the actor cannot access this conversation");
         }
+        // Fail closed on revoked connections before exposing a handle or recording a download fact.
+        // Governance records the denial/success audit fact; do not duplicate an attachment denial here.
+        if (governance != null && isUuid(current.connectionId())) {
+            governance.requireAttachmentAccess(current.connectionId(), current.id());
+        }
         event(actor, current.id(), EventType.DOWNLOADED, "success", null);
         return new MediatedDownload(current.objectKey(), current.objectVersion(), current.checksum(),
                 current.fileType().contentType(), current.sizeBytes());
+    }
+
+    /**
+     * Report whether a value is a UUID-shaped identifier accepted by the governance store.
+     *
+     * <p>This is a narrow shape check used only to decide whether the governance revocation
+     * lookup applies. It does not replace governance validation for UUID connection ids.</p>
+     *
+     * @param value candidate identifier
+     * @return {@code true} when the value can be parsed as a UUID
+     */
+    private static boolean isUuid(String value) {
+        if (value == null) {
+            return false;
+        }
+        try {
+            java.util.UUID.fromString(value);
+            return true;
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     /**
