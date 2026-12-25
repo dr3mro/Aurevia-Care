@@ -80,6 +80,14 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(gate.classify_pull_request("swarm/TASK-01-7")[0], gate.WORKER)
         self.assertEqual(gate.classify_pull_request("odd/x", title="OTHER-9: fix")[0], gate.WORKER)
 
+    def test_conventional_commit_prefix_is_not_a_worker(self):
+        for prefix in ("feat", "fix", "docs", "chore", "refactor"):
+            self.assertEqual(
+                gate.classify_pull_request("feature/x", title=f"{prefix}: do something")[0],
+                gate.HUMAN,
+                msg=f"{prefix}: should not be classified as a worker PR",
+            )
+
     def test_integration_reconcile_and_manual(self):
         self.assertEqual(gate.classify_pull_request("swarm/integration/b1")[0], gate.INTEGRATION)
         self.assertEqual(gate.classify_pull_request("swarm/reconcile/b1")[0], gate.RECONCILIATION)

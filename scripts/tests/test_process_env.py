@@ -262,6 +262,30 @@ class ProductionBoundaryTest(unittest.TestCase):
             [mock.call(4242, swarm.signal.SIGTERM), mock.call(4242, swarm.signal.SIGKILL)],
         )
 
+    def test_run_gate_times_out_and_reports_the_timeout(self):
+        done = mock.Mock(returncode=-9, pid=4242)
+        done.wait.side_effect = [subprocess.TimeoutExpired("bash", 1800), None]
+        with mock.patch.object(swarm.subprocess, "Popen",
+                              side_effect=self.popen_writing(done, "partial out", "partial err")) as popen, \
+                mock.patch.object(swarm.os, "killpg") as killpg, \
+                mock.patch.object(swarm.time, "sleep", create=True):
+            ok, log = swarm.run_gate("synthetic-gate.sh")
+        self.assertFalse(ok)
+        self.assertIn("timed out after 1800 seconds", log)
+        self.assertIn("partial out", log)
+        done.kill.assert_called_once()
+
+    def test_run_gate_times_out_when_the_process_is_already_gone(self):
+        done = mock.Mock(returncode=-9, pid=4242)
+        done.wait.side_effect = [subprocess.TimeoutExpired("bash", 1800), None]
+        done.kill.side_effect = ProcessLookupError("already gone")
+        with mock.patch.object(swarm.subprocess, "Popen",
+                              side_effect=self.popen_writing(done, "partial out", "partial err")) as popen, \
+                mock.patch.object(swarm.os, "killpg") as killpg:
+            ok, log = swarm.run_gate("synthetic-gate.sh")
+        self.assertFalse(ok)
+        self.assertIn("timed out after 1800 seconds", log)
+
     def test_run_gate_returns_combined_failure_output(self):
         done = mock.Mock(returncode=1, pid=4242)
         with mock.patch.object(swarm.subprocess, "Popen",
