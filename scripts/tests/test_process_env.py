@@ -213,6 +213,24 @@ class ProductionBoundaryTest(unittest.TestCase):
         self.assertNotIn("GIT_CONFIG_VALUE_3", env)
         self.assert_safe_git_config(env)
 
+    def test_run_gate_fails_and_reaps_the_group_on_timeout(self):
+        for kill_error in (None, ProcessLookupError):
+            with self.subTest(kill_error=kill_error):
+                done = mock.Mock(returncode=-9, pid=4242)
+                done.wait.side_effect = [
+                    swarm.subprocess.TimeoutExpired("synthetic-gate.sh", 1800), None]
+                done.kill.side_effect = kill_error
+                with mock.patch.object(swarm.subprocess, "Popen",
+                                       side_effect=self.popen_writing(done, "partial log")), \
+                        mock.patch.object(swarm.os, "killpg") as killpg:
+                    ok, log = swarm.run_gate("synthetic-gate.sh")
+                self.assertFalse(ok)
+                self.assertIn("partial log", log)
+                self.assertIn("timed out after 1800 seconds", log)
+                self.assertEqual(done.wait.call_args_list, [mock.call(timeout=1800), mock.call()])
+                done.kill.assert_called_once_with()
+                killpg.assert_any_call(4242, swarm.signal.SIGKILL)
+
     def test_run_gate_passes_sanitized_environment(self):
         done = mock.Mock(returncode=0, pid=4242)
         contaminated = {**self.contaminated(ROUTING), "GH_TOKEN": "synthetic-secret"}
@@ -228,7 +246,7 @@ class ProductionBoundaryTest(unittest.TestCase):
         self.assertIs(popen.call_args.kwargs["text"], True)
         self.assertTrue(hasattr(popen.call_args.kwargs["stdout"], "write"))
         self.assertTrue(hasattr(popen.call_args.kwargs["stderr"], "write"))
-        done.wait.assert_called_once_with()
+        done.wait.assert_called_once_with(timeout=1800)
         done.communicate.assert_not_called()
         env = popen.call_args.kwargs["env"]
         self.assertNotIn("GIT_DIR", env)
