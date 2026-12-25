@@ -40,7 +40,11 @@ public record ReportRevision(String organizationId, String reportId, int version
     /**
      * Validate the ownership, version and observation invariants and copy the list.
      *
-     * @throws ApiException when a required field is missing or the link points at a later version
+     * <p>A correction or entered-in-error revision must carry a non-blank reason because
+     * {@link com.aurevia.lab.result.LabTypes.VerificationState#requiresReason()} is true for those states (LAB-02/CLN-05).</p>
+     *
+     * @throws ApiException when a required field is missing, the link points at a later version,
+     *                      or a reason-bearing state has no reason
      */
     public ReportRevision {
         if (organizationId == null || organizationId.isBlank() || reportId == null || reportId.isBlank()
@@ -50,6 +54,9 @@ public record ReportRevision(String organizationId, String reportId, int version
                 || orderId == null || orderId.isBlank() || state == null || observations == null
                 || actor == null || actor.isBlank()) {
             throw new ApiException(422, "INVALID_REVISION", "invalid report revision");
+        }
+        if (state.requiresReason() && (reason == null || reason.isBlank())) {
+            throw new ApiException(422, "INVALID_REVISION", "a reason is required for this state");
         }
         observations = List.copyOf(observations);
     }

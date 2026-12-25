@@ -108,6 +108,50 @@ class ReportRevisionStateMachineTest {
     }
 
     @Test
+    void reasonBearingStatesRequireAReasonOnRevision() {
+        // LAB-02 / CLN-05: corrected and entered-in-error revisions must carry a reason.
+        ApiException correctedNull = assertThrows(ApiException.class,
+                () -> new ReportRevision("org-a", "report-a", 2, 1,
+                        "patient-a", "specimen-a", "order-a", VerificationState.CORRECTED,
+                        List.of(observation()), "synthetic-verifier", "synthetic-verifier",
+                        AT.plusSeconds(5), null, 3, null));
+        assertEquals(422, correctedNull.status());
+        assertEquals("INVALID_REVISION", correctedNull.code());
+
+        ApiException correctedBlank = assertThrows(ApiException.class,
+                () -> new ReportRevision("org-a", "report-a", 2, 1,
+                        "patient-a", "specimen-a", "order-a", VerificationState.CORRECTED,
+                        List.of(observation()), "synthetic-verifier", "synthetic-verifier",
+                        AT.plusSeconds(5), "  ", 3, null));
+        assertEquals(422, correctedBlank.status());
+        assertEquals("INVALID_REVISION", correctedBlank.code());
+
+        ApiException errorNull = assertThrows(ApiException.class,
+                () -> new ReportRevision("org-a", "report-a", 2, 1,
+                        "patient-a", "specimen-a", "order-a", VerificationState.ENTERED_IN_ERROR,
+                        List.of(observation()), "synthetic-verifier", "synthetic-verifier",
+                        AT.plusSeconds(5), null, null, null));
+        assertEquals(422, errorNull.status());
+        assertEquals("INVALID_REVISION", errorNull.code());
+
+        ApiException errorBlank = assertThrows(ApiException.class,
+                () -> new ReportRevision("org-a", "report-a", 2, 1,
+                        "patient-a", "specimen-a", "order-a", VerificationState.ENTERED_IN_ERROR,
+                        List.of(observation()), "synthetic-verifier", "synthetic-verifier",
+                        AT.plusSeconds(5), "", null, null));
+        assertEquals(422, errorBlank.status());
+        assertEquals("INVALID_REVISION", errorBlank.code());
+
+        // A final revision does not require a reason.
+        ReportRevision finalRevision = new ReportRevision("org-a", "report-a", 2, 1,
+                "patient-a", "specimen-a", "order-a", VerificationState.FINAL,
+                List.of(observation()), "synthetic-verifier", "synthetic-verifier",
+                AT.plusSeconds(5), null, 3, null);
+        assertEquals(VerificationState.FINAL, finalRevision.state());
+        assertEquals(null, finalRevision.reason());
+    }
+
+    @Test
     void invalidRevisionInputsAreRejected() {
         assertThrows(ApiException.class, () -> new ReportRevision(null, "report-a", 1, null,
                 "patient-a", "specimen-a", "order-a", VerificationState.PRELIMINARY,
