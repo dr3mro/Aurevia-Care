@@ -61,6 +61,7 @@ describe('staff web navigation model (screen map section 2)', () => {
       'admin-facilities',
       'admin-staff',
       'admin-config',
+      'admin-policies',
       'admin-audit',
     ]);
   });
@@ -162,7 +163,13 @@ describe('staff web navigation rail', () => {
       within(admin)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Facilities', 'Staff', 'Configuration', 'Audit']);
+    ).toEqual([
+      'Facilities',
+      'Staff',
+      'Configuration',
+      'Clinical policies',
+      'Audit',
+    ]);
   });
 
   it('renders only the audit, import and account links for a privacy auditor', () => {
