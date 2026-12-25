@@ -56,9 +56,20 @@ server:
         http-only: true
         secure: true
         same-site: lax
-  # Trust X-Forwarded-* from the TLS-terminating edge so isSecure() and the
-  # WEB-02 HSTS header reflect the client's scheme, not the internal hop.
-  forward-headers-strategy: framework
+  tomcat:
+    remoteip:
+      # WEB-06: only a trusted edge may supply X-Forwarded-* headers. A
+      # non-proxy client must not be able to spoof a loopback XFF to reach the
+      # address-gated /health/metrics scrape. Default to loopback only; real
+      # deployments must set AUREVIA_TRUSTED_PROXIES to their LB regular
+      # expression (Tomcat RemoteIpValve internalProxies format, e.g.
+      # 10\.0\.0\.\d{1,3}). The trusted edge must overwrite/sanitize
+      # client-supplied X-Forwarded-*.
+      internal-proxies: ${AUREVIA_TRUSTED_PROXIES:127\.0\.0\.1|0:0:0:0:0:0:0:1|::1}
+  # WEB-01/WEB-02/WEB-06: use Tomcat's native RemoteIpValve so forwarded headers
+  # are honored only when the request arrives from a trusted internal proxy,
+  # preserving isSecure()/HSTS for real TLS-terminating edges.
+  forward-headers-strategy: native
 logging:
   structured:
     # WEB-06: emit ECS-shaped JSON on stdout so the correlation id from MDC,
