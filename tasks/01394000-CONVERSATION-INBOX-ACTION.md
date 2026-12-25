@@ -1,5 +1,6 @@
-- [-] CONVERSATION-INBOX-ACTION · Wire the patient conversation inbox open action
-  - agent: orca
+- [x] CONVERSATION-INBOX-ACTION · Wire the patient conversation inbox open action
+  - pr: 1836
+  - evidence: merged 2026-11-28 (GitHub pull request record, checked 2026-12-25); mark was never updated
   - attempts: 0
   - requirements: MSG-02, MSG-03, PAT-02
   - scope: apps/patient-mobile/src/api/transport.ts, apps/patient-mobile/src/api/transport.test.ts, apps/patient-mobile/src/app/patientPages.tsx, apps/patient-mobile/src/app/providers.ts, apps/patient-mobile/src/app/patientPages.test.tsx, apps/patient-mobile/src/app/providers.test.ts, tasks/01358000-CONVERSATION-INBOX-ACTION.md

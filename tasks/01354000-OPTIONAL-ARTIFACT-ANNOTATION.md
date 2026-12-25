@@ -1,5 +1,6 @@
-- [-] OPTIONAL-ARTIFACT-ANNOTATION · Stop optional swarm artifact downloads from emitting a red artifact-not-found annotation
-  - agent: orca
+- [x] OPTIONAL-ARTIFACT-ANNOTATION · Stop optional swarm artifact downloads from emitting a red artifact-not-found annotation
+  - pr: 1758
+  - evidence: merged 2026-11-26 (GitHub pull request record, checked 2026-12-25); mark was never updated
   - scope: .github/workflows/swarm.yml, .github/workflows/swarm-worker.yml, .github/workflows/swarm-integrator.yml, scripts/tests/test_integration_stack.py, tasks/01327000-OPTIONAL-ARTIFACT-ANNOTATION.md
   - details:
     Run 45817649726's "Start the next wave" job ended `success` and dispatched the next wave (45818016795), but its `actions/download-artifact@v8` step emitted `##[error] Unable to download artifact(s): Artifact not found for name: trail-allocation`. The producer, "Allocate tasks (SM)", is skipped when the PO selects no feature (`needs.select.outputs.feature == ''`), so it never uploads `trail-allocation`. Commit 0989bbc5 added `continue-on-error: true`, which keeps the job green but cannot suppress the action's `core.setFailed` annotation. Verified against the pinned action source: with `name:`, `getArtifact()` throws and calls `core.setFailed`; with `pattern:`, zero matches simply log `Total of 0 artifact(s) downloaded` and exit 0, and a single match still extracts directly into `path`, so the `.agent/work-trail.jsonl` layout is unchanged. Switch optional downloads to exact glob patterns; keep `continue-on-error: true` as defence in depth. No threshold, exclusion or skip is changed.

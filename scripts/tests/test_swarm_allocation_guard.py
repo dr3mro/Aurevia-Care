@@ -295,6 +295,13 @@ class SwarmEmptyWaveTest(unittest.TestCase):
                               config["jobs"][name]["if"])
         self.assertIn("needs.plan.result == 'success'", config["jobs"]["integrate"]["if"])
 
+    def test_worker_runs_after_a_selection_timeout(self):
+        """The planner has already claimed the tasks, so only cancelling the run may skip workers."""
+        jobs = yaml.safe_load(self.text)["jobs"]
+        self.assertIn("always()", jobs["plan"]["if"])
+        self.assertIn("!cancelled()", jobs["worker"]["if"])
+        self.assertIn("needs.plan.result == 'success'", jobs["worker"]["if"])
+
     def test_plan_wiring_uses_the_allocation_presence_signal(self):
         config = yaml.safe_load(self.text)
         allocate = config["jobs"]["allocate"]

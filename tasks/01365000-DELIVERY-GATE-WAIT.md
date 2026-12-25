@@ -1,5 +1,6 @@
-- [-] DELIVERY-GATE-WAIT · Give the delivery.yml release gate the same wait for an unfinished main Delivery run
-  - agent: orca
+- [x] DELIVERY-GATE-WAIT · Give the delivery.yml release gate the same wait for an unfinished main Delivery run
+  - pr: 1838
+  - evidence: merged 2026-11-28 (GitHub pull request record, checked 2026-12-25); mark was never updated
   - evidence:
     Review verdicts: github-workflow GO, code-reviewer GO, devsecops GO.
   - details:

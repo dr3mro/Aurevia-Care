@@ -475,7 +475,10 @@ jobs:
     needs: plan
     # count is empty when the budget gate skipped the plan step; fromJSON('')
     # on the matrix would then fail the whole run and trigger a false repair.
-    if: needs.plan.result == 'success' && fromJSON(needs.plan.outputs.count || '0') > 0
+    # The planner runs even when PO or SM selection times out, and by then it has
+    # claimed the tasks. Without a status function GitHub adds success(), which also
+    # looks at select and allocate, so a selection timeout skipped every worker.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.count || '0') > 0 }}
     strategy:
       # Up to twenty story workers per wave; the global cap across all waves stays 20.
       max-parallel: 20
