@@ -1,4 +1,6 @@
-- [-] AUDIT-FIX-DEPENDABOT-GATE · Dependabot approval gate fails open
+- [x] AUDIT-FIX-DEPENDABOT-GATE · Dependabot approval gate fails open
+  - evidence: PR #2094 merged to main (auto-reconciled)
+  - pr: #2094
   - agent: swarm-2
   - attempts: 1
   - requirements: OPS-06

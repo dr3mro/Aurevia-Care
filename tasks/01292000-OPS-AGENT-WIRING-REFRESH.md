@@ -1,4 +1,6 @@
-- [-] OPS-AGENT-WIRING-REFRESH · Require agent wiring checks and removal-only baseline refresh after Java or migration changes.
+- [x] OPS-AGENT-WIRING-REFRESH · Require agent wiring checks and removal-only baseline refresh after Java or migration changes.
+  - evidence: PR #2090 merged to main (auto-reconciled)
+  - pr: #2090
   - agent: swarm-2
   - attempts: 1
   - requirements: OPS-06
