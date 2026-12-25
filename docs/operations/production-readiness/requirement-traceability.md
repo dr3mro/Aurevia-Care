@@ -62,6 +62,9 @@ row to `built`. The main gap for each, with its authoritative clause note, is:
   prescription attestation, and assurance for the exclusions are open
   ([clause note](../../spec/clauses/product/clinical-users-decide-attest-diagnosis-treatment-release.md)).
 
+The [product status](product-status.md) of 2026-12-25 adds a user view: a test named
+below proves the API or a component, not that a person can open it in the application.
+
 ## Product outcome traceability
 
 | Requirement | Module | Main test | Acceptance test | Status |

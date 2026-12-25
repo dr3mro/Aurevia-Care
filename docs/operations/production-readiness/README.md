@@ -8,6 +8,9 @@ to WEB-13 only.
 
 Status: draft, owners to complete
 
+For what each audience can use today and the order of the remaining work, see the
+[product status](product-status.md).
+
 | Requirement | Evidence needed | Produced by | Owner | Status | Link |
 |---|---|---|---|---|---|
 | WEB-01 | An independent external TLS scan (TLS 1.2 or newer, HSTS with a one-year max-age and includeSubDomains, HTTP-to-HTTPS redirect) and a managed-WAF rule test recorded before pilot, with automatic certificate renewal and 21-day expiry alerting. | Infrastructure owner | unassigned | not started |  |

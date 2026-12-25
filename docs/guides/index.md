@@ -18,9 +18,9 @@ then says what you should see when the step worked.
 - [Clinician](clinician.md) — find a patient, read the chart, write and sign a
   note, and correct the record.
 - [Laboratory](laboratory.md) — receive orders, manage accessions and follow
-  results. These screens are not in the code yet.
+  results. Collection uses the API; result entry and release still use synthetic data.
 - [Radiology](radiology.md) — manage imaging orders, schedule studies and
-  sign interpretations. These screens are not in the code yet.
+  sign interpretations. The worklist exists; the full report page is planned.
 - [Finance](finance.md) — issue invoices, take payments, refund and void.
   These screens are not in the code yet.
 - [Administrator](administrator.md) — manage facilities and staff, set
@@ -37,7 +37,7 @@ then says what you should see when the step worked.
   quotes is the exact status text the app shows.
 - Names in the product are synthetic. No real patient data appears in these
   guides.
-- A step marked `PLANNED: <task id>` names work listed in `TODO.md` that is not
+- A step marked `PLANNED: <task id>` names work listed in `tasks/` that is not
   in the code today. Do not look for that screen yet; the task id tells you
   which story will add it. Button and field names for a planned screen are
   taken from the approved design, not from running code, and may change when

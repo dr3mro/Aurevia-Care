@@ -1,0 +1,12 @@
+- [ ] RADIOLOGY-REPORT-WEB · Staff web: structured imaging report, addenda and overdue acknowledgments
+  - priority: high
+  - attempts: 0
+  - requirements: RAD-01, XCH-05, WEB-09
+  - scope: apps/staff-web/src/features/radreport
+  - details:
+    Evidence: the radiology worklist can schedule, link a study and send a report, but report revisions, addenda and open or overdue addendum acknowledgments have no caller. The fuller BUILD-46 screens were deleted by `be171ca48`; use them as a draft.
+    1. Build `/radiology/reports/:orderId` with technique, comparison, findings, impression and follow-up, sign with attestation, revision history and addenda.
+    2. A critical finding opens the critical-result workflow. Show addenda the referrer has not acknowledged.
+    3. Tests: a signed report is read-only, an addendum keeps the original, a wrong-patient study is refused.
+    Run `bash apps/staff-web/check.sh`.
+
