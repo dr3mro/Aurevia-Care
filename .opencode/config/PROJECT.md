@@ -10,6 +10,8 @@ The authoritative product requirements are in PROJECT_V1_SPEC.md. Repository dis
 | Patient communication | MSG-01 through MSG-07 and ARC-07. Verified care unit connections, scoped threads, secure files and versioned instructions. |
 | Real-patient prerequisites | Market approval, policy pack, partner contracts and site-specific operational and clinical evidence |
 
+Current state by audience and the order of work: `docs/operations/production-readiness/product-status.md` (2026-12-25).
+
 ## Implementation decisions
 
 | Date | Requirement IDs | Decision and rationale |

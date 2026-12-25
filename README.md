@@ -3,6 +3,8 @@
 
 Aurevia Care (Aurevia Cloud V1) is a multi-tenant healthcare platform: a Spring Boot API, a React staff web app and a React Native patient app, built by a team of OpenCode agents through GitHub Actions. The product specification is in `.opencode/config/PROJECT_V1_SPEC.md`, the task files in `tasks/`, and setup details in `.opencode/config/README-SETUP.md`.
 
+**Status (2026-12-25):** in development with synthetic data only, not ready for a pilot. The API covers most of the specification, but several staff screens are missing or show synthetic data, and sign-in is not connected in either application. See the [product status by audience](docs/operations/production-readiness/product-status.md).
+
 ## Run it with one command
 
 The `aurevia` tool runs the whole platform from one Docker image: the staff web on port **3000**, the API on port **8080** and PostgreSQL inside the container.
