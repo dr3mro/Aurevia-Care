@@ -1,5 +1,5 @@
-- [-] E2E-AUTHORIZED-ROLE-HARNESS · Prove WCAG 2.2 AA on the role-denied responsive routes with a synthetic authorized role
-  - agent: swarm-3
+- [x] E2E-AUTHORIZED-ROLE-HARNESS · Prove WCAG 2.2 AA on the role-denied responsive routes with a synthetic authorized role
+  - pr: #2112
   - attempts: 1
   - requirements: WEB-07, WEB-10, UX-01
   - scope: apps/staff-web/src/app/useRole.ts, apps/staff-web/src/fixtures/synthetic.ts, apps/staff-web/e2e/accessibilityScanResponsive.spec.ts

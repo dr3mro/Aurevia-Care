@@ -194,17 +194,27 @@ public class JdbcDeliveryStore implements DeliveryStore {
     /**
      * Persist a new state snapshot for an existing outbox event.
      *
+     * <p>The update matches the row's current aggregate version
+     * ({@code event.aggregateVersion() - 1}) so a concurrent transition cannot
+     * overwrite a newer snapshot. A zero-row update is reported to the caller so it
+     * can audit the stale outcome before rejecting.</p>
+     *
      * @param organizationId active tenant identifier for the guarded transaction
      * @param event          updated snapshot sharing the original immutable event id
+     * @return {@code true} when exactly one row was updated
      */
     @Override
-    public void putOutboxEvent(String organizationId, OutboxEvent event) {
-        transactions.executeWithoutResult(status -> jdbc.update("""
-                UPDATE public.delivery_outbox
-                   SET aggregate_version = :aggregateVersion, state = :state, attempt = :attempt,
-                       next_attempt_at = CAST(:nextAttemptAt AS timestamptz), detail = :detail
-                 WHERE id = CAST(:eventId AS uuid)
-                """, outboxParameters(event)));
+    public boolean putOutboxEvent(String organizationId, OutboxEvent event) {
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            int updated = jdbc.update("""
+                    UPDATE public.delivery_outbox
+                       SET aggregate_version = :aggregateVersion, state = :state, attempt = :attempt,
+                           next_attempt_at = CAST(:nextAttemptAt AS timestamptz), detail = :detail
+                     WHERE id = CAST(:eventId AS uuid) AND aggregate_version = :expectedVersion
+                    """, outboxParameters(event)
+                            .addValue("expectedVersion", event.aggregateVersion() - 1));
+            return updated == 1;
+        }));
     }
 
     /**
@@ -307,36 +317,47 @@ public class JdbcDeliveryStore implements DeliveryStore {
     }
 
     /**
-     * Persist one processing receipt, ignoring a duplicate insert for the same external event key.
+     * Persist one processing receipt, returning the stored row on a duplicate key.
+     *
+     * <p>A conflict-no-op insert returns no row; the original receipt is then read
+     * in the same transaction so the caller can audit the duplicate deterministically.</p>
      *
      * @param organizationId active tenant identifier for the guarded transaction
      * @param receipt        processing receipt to persist
+     * @return the stored receipt, or the original when the key already existed
      */
     @Override
-    public void putReceipt(String organizationId, ConsumerReceipt receipt) {
-        transactions.executeWithoutResult(status -> jdbc.update("""
-                INSERT INTO public.delivery_receipt
-                    (organization_id, id, external_event_id, sender, event_type, namespace,
-                     aggregate_id, aggregate_version, order_id, patient_id, outcome, detail, processed_at)
-                VALUES (CAST(:organizationId AS uuid), CAST(:id AS uuid), :externalEventId,
-                        :sender, :eventType, :namespace, CAST(:aggregateId AS uuid),
-                        :aggregateVersion, CAST(:orderId AS uuid), CAST(:patientId AS uuid),
-                        :outcome, :detail, CAST(:processedAt AS timestamptz))
-                ON CONFLICT (organization_id, namespace, sender, event_type, external_event_id) DO NOTHING
-                """, new MapSqlParameterSource()
-                        .addValue("organizationId", organizationId)
-                        .addValue("id", receipt.receiptId())
-                        .addValue("externalEventId", receipt.externalEventId())
-                        .addValue("sender", receipt.sender())
-                        .addValue("eventType", receipt.eventType())
-                        .addValue("namespace", receipt.namespace())
-                        .addValue("aggregateId", receipt.aggregateId())
-                        .addValue("aggregateVersion", receipt.aggregateVersion())
-                        .addValue("orderId", receipt.orderId())
-                        .addValue("patientId", receipt.patientId())
-                        .addValue("outcome", receipt.outcome().wire())
-                        .addValue("detail", receipt.detail())
-                        .addValue("processedAt", dateTime(receipt.processedAt()))));
+    public ConsumerReceipt putReceipt(String organizationId, ConsumerReceipt receipt) {
+        return transactions.execute(status -> {
+            List<ConsumerReceipt> inserted = jdbc.query("""
+                    INSERT INTO public.delivery_receipt
+                        (organization_id, id, external_event_id, sender, event_type, namespace,
+                         aggregate_id, aggregate_version, order_id, patient_id, outcome, detail, processed_at)
+                    VALUES (CAST(:organizationId AS uuid), CAST(:id AS uuid), :externalEventId,
+                            :sender, :eventType, :namespace, CAST(:aggregateId AS uuid),
+                            :aggregateVersion, CAST(:orderId AS uuid), CAST(:patientId AS uuid),
+                            :outcome, :detail, CAST(:processedAt AS timestamptz))
+                    ON CONFLICT (organization_id, namespace, sender, event_type, external_event_id) DO NOTHING
+                    """ + "RETURNING " + RECEIPT_COLUMNS, new MapSqlParameterSource()
+                            .addValue("organizationId", organizationId)
+                            .addValue("id", receipt.receiptId())
+                            .addValue("externalEventId", receipt.externalEventId())
+                            .addValue("sender", receipt.sender())
+                            .addValue("eventType", receipt.eventType())
+                            .addValue("namespace", receipt.namespace())
+                            .addValue("aggregateId", receipt.aggregateId())
+                            .addValue("aggregateVersion", receipt.aggregateVersion())
+                            .addValue("orderId", receipt.orderId())
+                            .addValue("patientId", receipt.patientId())
+                            .addValue("outcome", receipt.outcome().wire())
+                            .addValue("detail", receipt.detail())
+                            .addValue("processedAt", dateTime(receipt.processedAt())), RECEIPT_MAPPER);
+            if (inserted.isEmpty()) {
+                return receipt(organizationId, receipt.namespace(), receipt.sender(),
+                        receipt.eventType(), receipt.externalEventId()).orElseThrow();
+            }
+            return inserted.getFirst();
+        });
     }
 
     /**

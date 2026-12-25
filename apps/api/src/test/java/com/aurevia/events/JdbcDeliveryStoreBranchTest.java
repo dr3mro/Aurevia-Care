@@ -22,10 +22,12 @@ import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aurevia.events.DurableEventContract.AuditAction;
+import com.aurevia.events.DurableEventContract.ConsumerReceipt;
 import com.aurevia.events.DurableEventContract.DeliveryAuditEvent;
 import com.aurevia.events.DurableEventContract.DeliveryState;
 import com.aurevia.events.DurableEventContract.Outcome;
 import com.aurevia.events.DurableEventContract.OutboxEvent;
+import com.aurevia.events.DurableEventContract.ProcessingOutcome;
 
 /**
  * Deterministic branch coverage for the JDBC delivery store.
@@ -107,5 +109,54 @@ class JdbcDeliveryStoreBranchTest {
         when(jdbc.queryForObject(anyString(), any(SqlParameterSource.class), eq(Boolean.class)))
                 .thenReturn(Boolean.TRUE);
         assertTrue(store.hasActiveMembership(ORG, "worker-a"));
+    }
+
+    @Test
+    void putReceiptReturnsInsertedRowWhenInsertSucceeds() {
+        ConsumerReceipt receipt = receipt();
+        when(jdbc.query(anyString(), any(SqlParameterSource.class), rowMapper()))
+                .thenReturn(List.of(receipt));
+
+        assertEquals(receipt, store.putReceipt(ORG, receipt));
+    }
+
+    @Test
+    void putReceiptReturnsOriginalRowWhenInsertConflicts() {
+        ConsumerReceipt original = receipt();
+        ConsumerReceipt loser = new ConsumerReceipt("rrrrrrrr-rrrr-rrrr-rrrr-rrrrrrrrrrrr", ORG,
+                original.externalEventId(), original.sender(), original.eventType(), original.namespace(),
+                original.aggregateId(), original.aggregateVersion(), original.orderId(), original.patientId(),
+                original.outcome(), original.detail(), original.processedAt(), original.actorId());
+        when(jdbc.query(anyString(), any(SqlParameterSource.class), rowMapper()))
+                .thenReturn(List.of(), List.of(original));
+
+        assertEquals(original, store.putReceipt(ORG, loser));
+    }
+
+    @Test
+    void putOutboxEventReturnsFalseWhenVersionPredicateMisses() {
+        when(jdbc.update(anyString(), any(SqlParameterSource.class))).thenReturn(0);
+
+        assertFalse(store.putOutboxEvent(ORG, event()));
+    }
+
+    @Test
+    void putOutboxEventReturnsTrueWhenVersionPredicateMatches() {
+        when(jdbc.update(anyString(), any(SqlParameterSource.class))).thenReturn(1);
+
+        assertTrue(store.putOutboxEvent(ORG, event()));
+    }
+
+    private static <T> RowMapper<T> rowMapper() {
+        return ArgumentMatchers.any();
+    }
+
+    private static ConsumerReceipt receipt() {
+        return new ConsumerReceipt("dddddddd-dddd-dddd-dddd-dddddddddddd", ORG,
+                "ext-1", "lab-partner", "observation.result", "partner-lab",
+                AGGREGATE, 1, "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                "cccccccc-cccc-cccc-cccc-cccccccccccc",
+                ProcessingOutcome.ACCEPTED, null,
+                Instant.parse("2026-11-20T12:00:00Z"), "worker-a");
     }
 }

@@ -122,8 +122,18 @@ public class DurableEventService {
         OutboxEvent event = new OutboxEvent(DeliveryInputs.newId(), context.organizationId(), aggregateId,
                 version, sender, eventType, namespace, digest, key, DeliveryState.PENDING, 0, null,
                 clock.instant(), null);
-        return store.publishAtomically(context.organizationId(), event,
+        OutboxEvent stored = store.publishAtomically(context.organizationId(), event,
                 audit(context, AuditAction.PUBLISH, event.eventId(), Outcome.SUCCESS));
+        if (!stored.eventId().equals(event.eventId())) {
+            // A concurrent loser must not hide a payload mismatch: same digest is a safe duplicate,
+            // different digest is a conflict and is audited before the exception is raised.
+            if (!stored.payloadDigest().equals(digest)) {
+                throw deny(context, AuditAction.PUBLISH, stored.eventId(), 409, "IDEMPOTENCY_CONFLICT");
+            }
+            append(context, AuditAction.PUBLISH, stored.eventId(), Outcome.DUPLICATE);
+            return stored;
+        }
+        return stored;
     }
 
     /**
@@ -184,16 +194,22 @@ public class DurableEventService {
         }
         int nextAttempt = current.attempt() + 1;
         if (nextAttempt > MAX_ATTEMPTS) {
+            OutboxEvent deadLettered = snapshot(current, DeliveryState.DEAD_LETTERED,
+                    current.attempt(), null, current.detail(), current.aggregateVersion() + 1);
+            // Transition first: a stale version predicate must not leave a dead-letter row behind.
+            if (!store.putOutboxEvent(context.organizationId(), deadLettered)) {
+                throw deny(context, AuditAction.RETRY_SCHEDULED, id, 412, "STALE_VERSION");
+            }
             DeadLetterEntry entry = deadLetterFact(context, current, EXHAUSTED_REASON);
             store.putDeadLetter(context.organizationId(), entry);
-            store.putOutboxEvent(context.organizationId(), snapshot(current, DeliveryState.DEAD_LETTERED,
-                    current.attempt(), null, current.detail(), current.aggregateVersion() + 1));
             append(context, AuditAction.DEAD_LETTER, id, Outcome.SUCCESS);
             return RetryResult.deadLettered(entry);
         }
         OutboxEvent requeued = snapshot(current, DeliveryState.PENDING, nextAttempt,
                 clock.instant().plusSeconds(backoffSeconds(nextAttempt)), null, current.aggregateVersion() + 1);
-        store.putOutboxEvent(context.organizationId(), requeued);
+        if (!store.putOutboxEvent(context.organizationId(), requeued)) {
+            throw deny(context, AuditAction.RETRY_SCHEDULED, id, 412, "STALE_VERSION");
+        }
         append(context, AuditAction.RETRY_SCHEDULED, id, Outcome.SUCCESS);
         return RetryResult.requeued(requeued);
     }
@@ -216,9 +232,13 @@ public class DurableEventService {
             throw deny(context, AuditAction.DEAD_LETTER, id, 409, "NOT_FAILED");
         }
         DeadLetterEntry entry = deadLetterFact(context, current, detail);
+        OutboxEvent deadLettered = snapshot(current, DeliveryState.DEAD_LETTERED,
+                current.attempt(), null, current.detail(), current.aggregateVersion() + 1);
+        // Transition first: a stale version predicate must not persist a dead-letter row for a lost race.
+        if (!store.putOutboxEvent(context.organizationId(), deadLettered)) {
+            throw deny(context, AuditAction.DEAD_LETTER, id, 412, "STALE_VERSION");
+        }
         store.putDeadLetter(context.organizationId(), entry);
-        store.putOutboxEvent(context.organizationId(), snapshot(current, DeliveryState.DEAD_LETTERED,
-                current.attempt(), null, current.detail(), current.aggregateVersion() + 1));
         append(context, AuditAction.DEAD_LETTER, id, Outcome.SUCCESS);
         return entry;
     }
@@ -244,12 +264,18 @@ public class DurableEventService {
         DeadLetterEntry reviewed = new DeadLetterEntry(current.eventId(), current.organizationId(),
                 current.reason(), current.attempt(), current.failedAt(), context.subject(),
                 clock.instant(), resolution, reason);
-        store.putDeadLetter(context.organizationId(), reviewed);
+        OutboxEvent event = null;
         if (resolution == Resolution.REQUEUED) {
-            OutboxEvent event = requireEvent(context, id, AuditAction.REVIEW);
-            store.putOutboxEvent(context.organizationId(), snapshot(event, DeliveryState.PENDING, 0,
-                    null, null, event.aggregateVersion() + 1));
+            event = requireEvent(context, id, AuditAction.REVIEW);
         }
+        if (event != null) {
+            // Transition first: a stale version predicate must not mark the dead letter reviewed on a lost race.
+            if (!store.putOutboxEvent(context.organizationId(), snapshot(event, DeliveryState.PENDING, 0,
+                    null, null, event.aggregateVersion() + 1))) {
+                throw deny(context, AuditAction.REVIEW, id, 412, "STALE_VERSION");
+            }
+        }
+        store.putDeadLetter(context.organizationId(), reviewed);
         append(context, AuditAction.REVIEW, id, Outcome.SUCCESS);
         return reviewed;
     }
@@ -387,9 +413,15 @@ public class DurableEventService {
         ConsumerReceipt receipt = new ConsumerReceipt(DeliveryInputs.newId(), context.organizationId(),
                 externalId, sender, eventType, namespace, aggregateId, version, orderId, patientId,
                 outcome, detail, clock.instant(), context.subject());
-        store.putReceipt(context.organizationId(), receipt);
-        append(context, AuditAction.CONSUME, receipt.externalEventId(), auditOutcome);
-        return receipt;
+        ConsumerReceipt stored = store.putReceipt(context.organizationId(), receipt);
+        // A concurrent insert loser must not report its own phantom outcome; the original receipt is the
+        // durable fact and the duplicate attempt is audited explicitly.
+        if (!stored.receiptId().equals(receipt.receiptId())) {
+            append(context, AuditAction.CONSUME, stored.externalEventId(), Outcome.DUPLICATE);
+            return stored;
+        }
+        append(context, AuditAction.CONSUME, stored.externalEventId(), auditOutcome);
+        return stored;
     }
 
     private OutboxEvent transition(String eventId, String ifMatch, DeliveryState target, String detail,
@@ -405,7 +437,9 @@ public class DurableEventService {
         }
         OutboxEvent advanced = snapshot(current, target, current.attempt(), current.nextAttemptAt(),
                 detail == null ? current.detail() : detail, current.aggregateVersion() + 1);
-        store.putOutboxEvent(context.organizationId(), advanced);
+        if (!store.putOutboxEvent(context.organizationId(), advanced)) {
+            throw deny(context, action, id, 412, "STALE_VERSION");
+        }
         append(context, action, id, Outcome.SUCCESS);
         return advanced;
     }

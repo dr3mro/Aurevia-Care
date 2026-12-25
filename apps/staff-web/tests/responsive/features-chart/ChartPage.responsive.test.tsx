@@ -121,7 +121,18 @@ function chartView(nextCursor?: string): ChartViewResponse {
 }
 
 function patientView(displayName: string): PatientViewResponse {
-  return { patient: { id: 'patient-1', displayName }, duplicates: [] };
+  return {
+    patient: {
+      id: 'patient-1',
+      displayName,
+      mrn: 'MRN-1',
+      mrnIssuer: 'CLINIC',
+      dob: '1990-05-20',
+      dobUnknownReason: null,
+      language: 'en',
+    },
+    duplicates: [],
+  };
 }
 
 interface RenderOptions {
@@ -319,9 +330,9 @@ describe('responsive ChartPage (WEB-07, UX-01)', () => {
   it('wraps long English identity text without physical styling or a fixed height', async () => {
     renderPage({ breakpoint: 'compact', displayName: LONG_ENGLISH });
     await screen.findByRole('table', { name: chartText('en', 'problems') });
-    const paragraph = screen.getAllByText(LONG_ENGLISH)[0]?.closest('p') as HTMLElement;
-    expect(paragraph).not.toBeNull();
-    expectLogicalWrapping(paragraph);
+    const heading = screen.getAllByText(LONG_ENGLISH)[0]?.closest('h3') as HTMLElement;
+    expect(heading).not.toBeNull();
+    expectLogicalWrapping(heading);
   });
 
   it('mirrors an Arabic RTL chart with isolated identifiers and no direction override', async () => {

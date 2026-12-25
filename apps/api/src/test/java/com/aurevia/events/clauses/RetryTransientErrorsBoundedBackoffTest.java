@@ -115,14 +115,15 @@ class RetryTransientErrorsBoundedBackoffTest {
     @Test
     void retryDeadLettersWhenTheAttemptBudgetIsExhausted() {
         OutboxEvent published = publish();
+        // Advance the stored snapshot to version 2 so the version-predicated update accepts this setup.
         OutboxEvent exhausted = new OutboxEvent(published.eventId(), published.organizationId(),
-                published.aggregateId(), published.aggregateVersion(), published.sender(),
+                published.aggregateId(), published.aggregateVersion() + 1, published.sender(),
                 published.eventType(), published.namespace(), published.payloadDigest(),
                 published.idempotencyKey(), DeliveryState.FAILED, DurableEventService.MAX_ATTEMPTS,
                 published.nextAttemptAt(), published.createdAt(), "channel unavailable");
         store.putOutboxEvent(ORG, exhausted);
 
-        RetryResult result = service.retry(published.eventId(), "1");
+        RetryResult result = service.retry(published.eventId(), "2");
 
         assertNull(result.event());
         DeadLetterEntry dead = result.deadLetter();

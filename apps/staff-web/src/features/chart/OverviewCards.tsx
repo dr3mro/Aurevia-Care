@@ -1,7 +1,3 @@
-/**
- * Summary cards for the chart overview (problems/allergies/medications/vitals)
- * showing compact counts/state for the active chart.
- */
 import type { Locale } from '../../i18n/messages';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useBreakpoint } from '../../theme/useBreakpoint';
