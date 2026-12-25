@@ -89,6 +89,20 @@ FROM public.membership m
 WHERE m.organization_id = '00000000-0000-0000-0000-000000000001' AND m.status = 'active'
   AND NOT EXISTS (SELECT 1 FROM public.role_assignment ra WHERE ra.membership_id = m.id AND ra.role_key = 'tenant_admin')
 " >/dev/null 2>&1 || true
+psql_admin -d "$DB" -qc "
+INSERT INTO public.role_assignment (organization_id, membership_id, role_key, granted_by)
+SELECT m.organization_id, m.id, 'reception', m.user_id
+FROM public.membership m
+WHERE m.organization_id = '00000000-0000-0000-0000-000000000001' AND m.status = 'active'
+  AND NOT EXISTS (SELECT 1 FROM public.role_assignment ra WHERE ra.membership_id = m.id AND ra.role_key = 'reception')
+" >/dev/null 2>&1 || true
+psql_admin -d "$DB" -qc "
+INSERT INTO public.role_assignment (organization_id, membership_id, role_key, granted_by)
+SELECT m.organization_id, m.id, 'clinician', m.user_id
+FROM public.membership m
+WHERE m.organization_id = '00000000-0000-0000-0000-000000000001' AND m.status = 'active'
+  AND NOT EXISTS (SELECT 1 FROM public.role_assignment ra WHERE ra.membership_id = m.id AND ra.role_key = 'clinician')
+" >/dev/null 2>&1 || true
 
 effective_profile="${AUREVIA_PROFILE:-}"
 # A caller may still supply synthetic-auth explicitly. Warn on the effective
