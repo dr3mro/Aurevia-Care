@@ -1,4 +1,6 @@
-- [-] AUDIT-FIX-EXPORT-TRANSACTION · Tenant export HTTP path returns 500 without a guarded transaction
+- [x] AUDIT-FIX-EXPORT-TRANSACTION · Tenant export HTTP path returns 500 without a guarded transaction
+  - evidence: PR #2091 merged to main (auto-reconciled)
+  - pr: #2091
   - agent: swarm-3
   - attempts: 1
   - requirements: OPS-07, ARC-02
