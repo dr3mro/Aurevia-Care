@@ -5,8 +5,30 @@ import { useApi } from '../api/useApi';
 import type { ApiLoader } from '../api/useApi';
 import { useBreakpoint } from '../theme/useBreakpoint';
 import { useSession } from './SessionContext';
+import type { SessionContextValue } from './SessionContext';
 import { EmptyState, LoadingState, StateView } from './StateViews';
 import type { StateViewActions } from './StateViews';
+
+/**
+ * Resolves recovery actions for a transport error view. Reload and Retry
+ * default to the request reload (a new request, not a cached render) so a
+ * failed fetch is re-issued instead of reusing stale data. Sign in defaults to
+ * the session owner. Compare/Copy remain screen-owned because they depend on
+ * draft state only the screen holds.
+ */
+function resolveErrorActions(
+  actions: StateViewActions | undefined,
+  reload: () => void,
+  session: SessionContextValue,
+): StateViewActions {
+  return {
+    onReload: actions?.onReload ?? reload,
+    onSignIn: actions?.onSignIn ?? session.onSignIn,
+    onCompare: actions?.onCompare,
+    onCopy: actions?.onCopy,
+    onRetry: actions?.onRetry ?? reload,
+  };
+}
 
 /** A loader and the values that identify one request for the page. */
 export interface ApiResource<T> {
@@ -44,10 +66,11 @@ export interface ApiPageProps<T> {
  * overrides it, so the same markup mirrors under right-to-left.
  *
  * The error view reuses request and session owners already in scope: Reload
- * defaults to `useApi`'s `reload` and Sign in to the session context's
- * `onSignIn`. Compare, Copy and Retry run only when a caller supplies them.
- * Reporting expiry stays in the effect above, so clicking Sign in never emits
- * a second `onSessionExpired` notification.
+ * and Retry default to `useApi`'s `reload` (a new request, not a cached
+ * render) and Sign in to the session context's `onSignIn`. Compare and Copy
+ * run only when a caller supplies them because they depend on screen-owned
+ * draft state. Reporting expiry stays in the effect above, so clicking Sign in
+ * never emits a second `onSessionExpired` notification.
  */
 export function ApiPage<T>({ resource, children, isEmpty, actions }: ApiPageProps<T>) {
   const result = useApi<T>(resource.load, resource.deps);
@@ -80,13 +103,7 @@ export function ApiPage<T>({ resource, children, isEmpty, actions }: ApiPageProp
   if (result.status === 'error') {
     return (
       <section className="page" data-breakpoint={breakpoint} aria-label={resource.label}>
-        {StateView.forTransportError(result.error, {
-          onReload: actions?.onReload ?? result.reload,
-          onSignIn: actions?.onSignIn ?? session.onSignIn,
-          onCompare: actions?.onCompare,
-          onCopy: actions?.onCopy,
-          onRetry: actions?.onRetry,
-        })}
+        {StateView.forTransportError(result.error, resolveErrorActions(actions, result.reload, session))}
       </section>
     );
   }

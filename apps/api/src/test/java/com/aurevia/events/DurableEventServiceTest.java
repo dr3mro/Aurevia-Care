@@ -208,8 +208,9 @@ class DurableEventServiceTest {
     @Test
     void retryExhaustionMovesEventToRestrictedDeadLetterQueue() {
         OutboxEvent published = publish();
-        store.putOutboxEvent(ORG, withAttempt(published, 3, DeliveryState.FAILED));
-        RetryResult retryResult = service.retry(published.eventId(), "1");
+        // Advance the stored snapshot to version 2 so the version-predicated update accepts this setup.
+        store.putOutboxEvent(ORG, withAttempt(published, 3, DeliveryState.FAILED, published.aggregateVersion() + 1));
+        RetryResult retryResult = service.retry(published.eventId(), "2");
         assertEquals(null, retryResult.event());
         DeadLetterEntry dead = retryResult.deadLetter();
         assertEquals(published.eventId(), dead.eventId());
@@ -272,9 +273,9 @@ class DurableEventServiceTest {
                 () -> service.replay(new ReplayRequest(MISSING, "reason"))).status());
     }
 
-    private OutboxEvent withAttempt(OutboxEvent event, int attempt, DeliveryState state) {
+    private OutboxEvent withAttempt(OutboxEvent event, int attempt, DeliveryState state, int aggregateVersion) {
         return new OutboxEvent(event.eventId(), event.organizationId(), event.aggregateId(),
-                event.aggregateVersion(), event.sender(), event.eventType(), event.namespace(),
+                aggregateVersion, event.sender(), event.eventType(), event.namespace(),
                 event.payloadDigest(), event.idempotencyKey(), state, attempt, event.nextAttemptAt(),
                 event.createdAt(), event.detail());
     }

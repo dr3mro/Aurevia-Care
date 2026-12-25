@@ -351,24 +351,44 @@ class DurableEventServiceEdgeCasesTest {
 
     /**
      * A repeated publish with the same idempotency key and digest returns the
-     * original event even when two callers race. The in-memory store serializes
-     * publishAtomically, so the race is bounded and the accepted outcomes are
-     * deterministic for this test.
+     * original event even when two callers race past the pre-check together. The
+     * coordinating store makes the race deterministic: exactly one insert wins,
+     * the loser returns the original event and records a duplicate audit.
      */
     @Test
     void concurrentPublishWithSameKeyAndDigestReturnsOriginalEvent() throws Exception {
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch release = new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+        InMemoryDeliveryStore coordinating = new InMemoryDeliveryStore() {
+            @Override
+            public java.util.Optional<OutboxEvent> byIdempotencyKey(String organizationId, String sender,
+                                                                    String eventType, String keyValue) {
+                java.util.Optional<OutboxEvent> value = super.byIdempotencyKey(organizationId, sender,
+                        eventType, keyValue);
+                if (reads.incrementAndGet() <= 2) {
+                    ready.countDown();
+                    try {
+                        assertTrue(release.await(5, TimeUnit.SECONDS));
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new RuntimeException(e);
+                    }
+                }
+                return value;
+            }
+        };
+        coordinating.addMember(ORG, "worker", "worker", true);
+        DurableEventService coordinated = new DurableEventService(coordinating, new DeliveryActions(),
+                Clock.fixed(NOW, ZoneOffset.UTC));
         PublishRequest request = publishRequest(AGGREGATE, 1, "lab-partner", "observation.result",
                 "partner-lab", DIGEST, "edge-concurrent-key");
-        CountDownLatch ready = new CountDownLatch(2);
-        CountDownLatch start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<OutboxEvent> first = pool.submit(() -> {
                 as("worker", ORG);
                 try {
-                    ready.countDown();
-                    assertTrue(start.await(5, TimeUnit.SECONDS));
-                    return service.publish(request);
+                    return coordinated.publish(request);
                 } finally {
                     TenantContext.clear();
                 }
@@ -376,35 +396,191 @@ class DurableEventServiceEdgeCasesTest {
             Future<OutboxEvent> second = pool.submit(() -> {
                 as("worker", ORG);
                 try {
-                    ready.countDown();
-                    assertTrue(start.await(5, TimeUnit.SECONDS));
-                    return service.publish(request);
+                    return coordinated.publish(request);
                 } finally {
                     TenantContext.clear();
                 }
             });
             assertTrue(ready.await(5, TimeUnit.SECONDS));
-            start.countDown();
+            release.countDown();
             OutboxEvent left = first.get(5, TimeUnit.SECONDS);
             OutboxEvent right = second.get(5, TimeUnit.SECONDS);
             assertEquals(left.eventId(), right.eventId());
             assertEquals(left.payloadDigest(), right.payloadDigest());
-            assertTrue(store.byIdempotencyKey(ORG, "lab-partner", "observation.result",
-                    "edge-concurrent-key").isPresent());
-            // Both calls return the original event. Depending on interleaving, the
-            // loser may be detected at service level (DUPLICATE audit appended) or
-            // inside synchronized publishAtomically (original returned, no second audit).
-            List<DeliveryAuditEvent> audits = store.auditEvents(ORG);
-            assertEquals(Outcome.SUCCESS, audits.get(0).outcome());
-            if (audits.size() == 2) {
-                assertEquals(Outcome.DUPLICATE, audits.get(1).outcome());
-            } else {
-                assertEquals(1, audits.size());
-            }
+            assertEquals(left.eventId(), coordinating.byIdempotencyKey(ORG, "lab-partner", "observation.result",
+                    "edge-concurrent-key").orElseThrow().eventId());
+            List<DeliveryAuditEvent> audits = coordinating.auditEvents(ORG);
+            assertEquals(2, audits.size(), "one original publish and one duplicate replay");
+            assertTrue(audits.stream().anyMatch(audit -> audit.outcome() == Outcome.SUCCESS));
+            assertTrue(audits.stream().anyMatch(audit -> audit.outcome() == Outcome.DUPLICATE));
         } finally {
             pool.shutdownNow();
             pool.awaitTermination(5, TimeUnit.SECONDS);
             TenantContext.clear();
         }
+    }
+
+    /**
+     * A stale version-predicate miss on retry requeue must be audited as STALE and must not mutate the event.
+     */
+    @Test
+    void staleVersionPredicateOnRetryRequeueIsAuditedWithoutSideEffects() {
+        OutboxEvent published = publish();
+        OutboxEvent failed = service.markFailed(published.eventId(), "1", "timeout");
+        DeliveryStore stale = new InMemoryDeliveryStore() {
+            @Override
+            public boolean hasActiveMembership(String organizationId, String subject) { return store.hasActiveMembership(organizationId, subject); }
+            @Override
+            public List<String> activeRoles(String organizationId, String subject) { return store.activeRoles(organizationId, subject); }
+            @Override
+            public java.util.Optional<OutboxEvent> outboxEvent(String organizationId, String eventId) { return store.outboxEvent(organizationId, eventId); }
+            @Override
+            public boolean putOutboxEvent(String organizationId, OutboxEvent event) { return false; }
+            @Override
+            public void appendAudit(String organizationId, DeliveryAuditEvent audit) { store.appendAudit(organizationId, audit); }
+            @Override
+            public List<DeliveryAuditEvent> auditEvents(String organizationId) { return store.auditEvents(organizationId); }
+        };
+        DurableEventService racing = new DurableEventService(stale, new DeliveryActions(), Clock.fixed(NOW, ZoneOffset.UTC));
+        ApiException failure = assertThrows(ApiException.class, () -> racing.retry(failed.eventId(), "2"));
+        assertEquals(412, failure.status());
+        assertEquals("STALE_VERSION", failure.code());
+        OutboxEvent stored = store.outboxEvent(ORG, published.eventId()).orElseThrow();
+        assertEquals(DeliveryState.FAILED, stored.state());
+        assertEquals(2, stored.aggregateVersion());
+        assertEquals(failed.attempt(), stored.attempt());
+        assertEquals(Outcome.STALE, lastAudit(ORG).outcome());
+    }
+
+    /**
+     * A stale version-predicate miss on retry exhaustion must not persist a dead-letter row.
+     */
+    @Test
+    void staleVersionPredicateOnRetryExhaustionDoesNotDeadLetter() {
+        OutboxEvent published = publish();
+        OutboxEvent exhausted = new OutboxEvent(published.eventId(), published.organizationId(),
+                published.aggregateId(), published.aggregateVersion() + 1, published.sender(),
+                published.eventType(), published.namespace(), published.payloadDigest(),
+                published.idempotencyKey(), DeliveryState.FAILED, DurableEventService.MAX_ATTEMPTS,
+                published.nextAttemptAt(), published.createdAt(), "channel unavailable");
+        store.putOutboxEvent(ORG, exhausted);
+        DeliveryStore stale = new InMemoryDeliveryStore() {
+            @Override
+            public boolean hasActiveMembership(String organizationId, String subject) { return store.hasActiveMembership(organizationId, subject); }
+            @Override
+            public List<String> activeRoles(String organizationId, String subject) { return store.activeRoles(organizationId, subject); }
+            @Override
+            public java.util.Optional<OutboxEvent> outboxEvent(String organizationId, String eventId) { return store.outboxEvent(organizationId, eventId); }
+            @Override
+            public boolean putOutboxEvent(String organizationId, OutboxEvent event) { return false; }
+            @Override
+            public void appendAudit(String organizationId, DeliveryAuditEvent audit) { store.appendAudit(organizationId, audit); }
+            @Override
+            public List<DeliveryAuditEvent> auditEvents(String organizationId) { return store.auditEvents(organizationId); }
+            @Override
+            public void putDeadLetter(String organizationId, com.aurevia.events.DurableEventContract.DeadLetterEntry entry) {
+                store.putDeadLetter(organizationId, entry);
+            }
+            @Override
+            public java.util.Optional<com.aurevia.events.DurableEventContract.DeadLetterEntry> deadLetter(String organizationId, String eventId) {
+                return store.deadLetter(organizationId, eventId);
+            }
+            @Override
+            public List<com.aurevia.events.DurableEventContract.DeadLetterEntry> deadLetters(String organizationId) {
+                return store.deadLetters(organizationId);
+            }
+        };
+        DurableEventService racing = new DurableEventService(stale, new DeliveryActions(), Clock.fixed(NOW, ZoneOffset.UTC));
+        ApiException failure = assertThrows(ApiException.class, () -> racing.retry(published.eventId(), "2"));
+        assertEquals(412, failure.status());
+        assertEquals("STALE_VERSION", failure.code());
+        assertTrue(store.deadLetters(ORG).isEmpty());
+        assertEquals(DeliveryState.FAILED, store.outboxEvent(ORG, published.eventId()).orElseThrow().state());
+        assertEquals(Outcome.STALE, lastAudit(ORG).outcome());
+    }
+
+    /**
+     * A stale version-predicate miss on dead-letter must not persist a dead-letter row.
+     */
+    @Test
+    void staleVersionPredicateOnDeadLetterDoesNotPersistRow() {
+        OutboxEvent published = publish();
+        OutboxEvent failed = service.markFailed(published.eventId(), "1", "timeout");
+        DeliveryStore stale = new InMemoryDeliveryStore() {
+            @Override
+            public boolean hasActiveMembership(String organizationId, String subject) { return store.hasActiveMembership(organizationId, subject); }
+            @Override
+            public List<String> activeRoles(String organizationId, String subject) { return store.activeRoles(organizationId, subject); }
+            @Override
+            public java.util.Optional<OutboxEvent> outboxEvent(String organizationId, String eventId) { return store.outboxEvent(organizationId, eventId); }
+            @Override
+            public boolean putOutboxEvent(String organizationId, OutboxEvent event) { return false; }
+            @Override
+            public void appendAudit(String organizationId, DeliveryAuditEvent audit) { store.appendAudit(organizationId, audit); }
+            @Override
+            public List<DeliveryAuditEvent> auditEvents(String organizationId) { return store.auditEvents(organizationId); }
+            @Override
+            public void putDeadLetter(String organizationId, com.aurevia.events.DurableEventContract.DeadLetterEntry entry) {
+                store.putDeadLetter(organizationId, entry);
+            }
+            @Override
+            public List<com.aurevia.events.DurableEventContract.DeadLetterEntry> deadLetters(String organizationId) {
+                return store.deadLetters(organizationId);
+            }
+        };
+        DurableEventService racing = new DurableEventService(stale, new DeliveryActions(), Clock.fixed(NOW, ZoneOffset.UTC));
+        ApiException failure = assertThrows(ApiException.class, () -> racing.deadLetter(failed.eventId(), "manual"));
+        assertEquals(412, failure.status());
+        assertEquals("STALE_VERSION", failure.code());
+        assertTrue(store.deadLetters(ORG).isEmpty());
+        assertEquals(DeliveryState.FAILED, store.outboxEvent(ORG, published.eventId()).orElseThrow().state());
+        assertEquals(Outcome.STALE, lastAudit(ORG).outcome());
+    }
+
+    /**
+     * A stale version-predicate miss on dead-letter requeue must not mark the review as completed.
+     */
+    @Test
+    void staleVersionPredicateOnReviewRequeueDoesNotPersistReview() {
+        OutboxEvent published = publish();
+        com.aurevia.events.DurableEventContract.DeadLetterEntry entry = service.deadLetter(service.markFailed(published.eventId(), "1", "timeout").eventId(),
+                "review");
+        DeliveryStore stale = new InMemoryDeliveryStore() {
+            @Override
+            public boolean hasActiveMembership(String organizationId, String subject) { return store.hasActiveMembership(organizationId, subject); }
+            @Override
+            public List<String> activeRoles(String organizationId, String subject) { return store.activeRoles(organizationId, subject); }
+            @Override
+            public java.util.Optional<OutboxEvent> outboxEvent(String organizationId, String eventId) { return store.outboxEvent(organizationId, eventId); }
+            @Override
+            public boolean putOutboxEvent(String organizationId, OutboxEvent event) { return false; }
+            @Override
+            public void appendAudit(String organizationId, DeliveryAuditEvent audit) { store.appendAudit(organizationId, audit); }
+            @Override
+            public List<DeliveryAuditEvent> auditEvents(String organizationId) { return store.auditEvents(organizationId); }
+            @Override
+            public void putDeadLetter(String organizationId, com.aurevia.events.DurableEventContract.DeadLetterEntry deadLetterEntry) {
+                store.putDeadLetter(organizationId, deadLetterEntry);
+            }
+            @Override
+            public java.util.Optional<com.aurevia.events.DurableEventContract.DeadLetterEntry> deadLetter(String organizationId, String eventId) {
+                return store.deadLetter(organizationId, eventId);
+            }
+            @Override
+            public List<com.aurevia.events.DurableEventContract.DeadLetterEntry> deadLetters(String organizationId) {
+                return store.deadLetters(organizationId);
+            }
+        };
+        as("admin", ORG);
+        DurableEventService racing = new DurableEventService(stale, new DeliveryActions(), Clock.fixed(NOW, ZoneOffset.UTC));
+        ApiException failure = assertThrows(ApiException.class,
+                () -> racing.reviewDeadLetter(new ReviewRequest(entry.eventId(), "requeued", "retry")));
+        assertEquals(412, failure.status());
+        assertEquals("STALE_VERSION", failure.code());
+        com.aurevia.events.DurableEventContract.DeadLetterEntry storedEntry = store.deadLetter(ORG, entry.eventId()).orElseThrow();
+        assertEquals(null, storedEntry.reviewer(), "review must not be recorded on stale race");
+        assertEquals(DeliveryState.DEAD_LETTERED,
+                store.outboxEvent(ORG, published.eventId()).orElseThrow().state());
+        assertEquals(Outcome.STALE, lastAudit(ORG).outcome());
     }
 }

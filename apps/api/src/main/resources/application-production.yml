@@ -8,12 +8,22 @@ server:
     connection-timeout: 10s
     # WEB-04: bound the request body Tomcat swallows on an aborted request.
     max-swallow-size: 2MB
+    remoteip:
+      # WEB-06: trust forwarded headers only from the configured edge proxies so
+      # a client cannot spoof XFF to bypass the loopback-gated metrics scrape.
+      # Default loopback-only; set AUREVIA_TRUSTED_PROXIES to the real edge
+      # LB regular expression (Tomcat RemoteIpValve internalProxies format,
+      # e.g. 10\.0\.0\.\d{1,3}). The trusted edge must overwrite/sanitize
+      # client-supplied X-Forwarded-*.
+      internal-proxies: ${AUREVIA_TRUSTED_PROXIES:127\.0\.0\.1|0:0:0:0:0:0:0:1|::1}
   error:
     # WEB-04: never leak messages, stack traces or internal class names.
     include-message: never
     include-stacktrace: never
-  # WEB-01: honour X-Forwarded-* from the TLS-terminating edge.
-  forward-headers-strategy: framework
+  # WEB-01/WEB-02/WEB-06: honour X-Forwarded-* only from trusted internal
+  # proxies (Tomcat RemoteIpValve) so isSecure()/HSTS remain correct behind a
+  # real TLS-terminating edge without trusting arbitrary clients.
+  forward-headers-strategy: native
 
 spring:
   lifecycle:

@@ -19,12 +19,13 @@ import jakarta.servlet.http.HttpServletResponse;
  * error and denial responses carry the policy. The content security policy is
  * deliberately restrictive: no inline or remote script sources are allowed and
  * framing is forbidden. Transport security is advertised only when the request
- * actually arrived over TLS; the framework forward-header strategy in the
- * application configuration keeps that accurate behind a TLS-terminating load
- * balancer. Versioned API responses additionally opt out of caching, while the
- * unauthenticated health probes do not. The in-repository documentation subtree
- * alone receives a same-origin CSP so its local bundles can load; that branch
- * still forbids inline and remote scripts (WEB-02).</p>
+ * actually arrived over TLS; the native forward-header strategy in the
+ * application configuration keeps that accurate behind a trusted
+ * TLS-terminating load balancer. Versioned API responses additionally opt out
+ * of caching, while the unauthenticated health probes do not. The
+ * in-repository documentation subtree alone receives a same-origin CSP so its
+ * local bundles can load; that branch still forbids inline and remote scripts
+ * (WEB-02).</p>
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)

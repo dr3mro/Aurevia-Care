@@ -120,6 +120,63 @@ class MetricsHttpTest {
     }
 
     @Test
+    void spoofedForwardedForLoopbackFromNonLoopbackRemoteIsRefused() throws Throwable {
+        newProductionRunner().run(context -> {
+            assertNull(context.getStartupFailure());
+            MockMvc mvc = mvc(context);
+
+            // A non-loopback client must not reach the scrape by presenting a
+            // loopback X-Forwarded-For. Standalone MockMvc does not run the
+            // container's forwarded-header processing (Tomcat RemoteIpValve), so
+            // this assertion proves the controller reads the container-resolved
+            // remote address; the native forward-header config and trusted-proxy
+            // allowlist are the production fix that keeps that address from being
+            // rewritten from an untrusted source.
+            String deniedIpv4Body = mvc.perform(get("/health/metrics")
+                            .header("X-Forwarded-For", "127.0.0.1")
+                            .with(request -> {
+                                request.setRemoteAddr("198.51.100.10");
+                                return request;
+                            }))
+                    .andExpect(status().isNotFound())
+                    .andReturn().getResponse().getContentAsString();
+            assertEquals("", deniedIpv4Body);
+
+            String deniedIpv6Body = mvc.perform(get("/health/metrics")
+                            .header("X-Forwarded-For", "::1")
+                            .with(request -> {
+                                request.setRemoteAddr("198.51.100.10");
+                                return request;
+                            }))
+                    .andExpect(status().isNotFound())
+                    .andReturn().getResponse().getContentAsString();
+            assertEquals("", deniedIpv6Body);
+        });
+    }
+
+    @Test
+    void productionForwardHeadersTrustOnlyConfiguredInternalProxies() throws Throwable {
+        newProductionRunner().run(context -> {
+            assertNull(context.getStartupFailure());
+
+            // WEB-06: native strategy activates Tomcat RemoteIpValve, which
+            // honours X-Forwarded-* only from trusted internal proxies. The
+            // framework strategy would trust any source and let a client spoof a
+            // loopback XFF to bypass the address-gated metrics scrape.
+            assertEquals("native",
+                    context.getEnvironment().getProperty("server.forward-headers-strategy"));
+            assertEquals(0, context.getBeanNamesForType(
+                    org.springframework.web.filter.ForwardedHeaderFilter.class).length);
+
+            // The trusted-proxy allowlist is bound from config (loopback-only by
+            // default; deployments set AUREVIA_TRUSTED_PROXIES to their LB CIDR).
+            // The value is a Tomcat RemoteIpValve internalProxies regex.
+            assertEquals("127\\.0\\.0\\.1|0:0:0:0:0:0:0:1|::1",
+                    context.getEnvironment().getProperty("server.tomcat.remoteip.internal-proxies"));
+        });
+    }
+
+    @Test
     void matchedRouteIsRecordedWithoutRawPathIds() throws Throwable {
         newSyntheticRunner().run(context -> {
             assertNull(context.getStartupFailure());
@@ -156,7 +213,9 @@ class MetricsHttpTest {
                         ISSUER_PROPERTY + "=" + ISSUER,
                         AUDIENCE_PROPERTY + "=synthetic-api",
                         "aurevia.oidc.client-id=synthetic-client",
-                        "aurevia.oidc.client-secret=synthetic-secret");
+                        "aurevia.oidc.client-secret=synthetic-secret",
+                        "server.forward-headers-strategy=native",
+                        "server.tomcat.remoteip.internal-proxies=127\\.0\\.0\\.1|0:0:0:0:0:0:0:1|::1");
     }
 
     private static WebApplicationContextRunner newSyntheticRunner() {
