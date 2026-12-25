@@ -32,4 +32,13 @@ describe('design tokens', () => {
     expect(contrast(light.background, light.border)).toBeGreaterThanOrEqual(3);
     expect(contrast(dark.background, dark.border)).toBeGreaterThanOrEqual(3);
   });
+
+  it('keeps every status text readable on its surface in both modes', () => {
+    for (const mode of ['light', 'dark'] as const) {
+      const tokens = themeTokens(mode);
+      for (const tone of [tokens.status.critical, tokens.status.warning, tokens.status.success, tokens.status.info]) {
+        expect(contrast(tone.surface, tone.text)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
 });

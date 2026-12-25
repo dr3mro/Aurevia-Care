@@ -61,6 +61,12 @@ describe('UX-01 clause 5 — keep presentation styling flexible', () => {
       border: 'SENTINEL_BORDER',
       accent: 'SENTINEL_ACCENT',
       focusRing: 'SENTINEL_RING',
+      status: {
+        critical: { surface: 'SENTINEL_CRITICAL_SURFACE', border: 'SENTINEL_CRITICAL_BORDER', text: 'SENTINEL_CRITICAL_TEXT' },
+        warning: { surface: 'SENTINEL_WARNING_SURFACE', border: 'SENTINEL_WARNING_BORDER', text: 'SENTINEL_WARNING_TEXT' },
+        success: { surface: 'SENTINEL_SUCCESS_SURFACE', border: 'SENTINEL_SUCCESS_BORDER', text: 'SENTINEL_SUCCESS_TEXT' },
+        info: { surface: 'SENTINEL_INFO_SURFACE', border: 'SENTINEL_INFO_BORDER', text: 'SENTINEL_INFO_TEXT' },
+      },
       spacing: { sm: 'SENTINEL_SM', md: 'SENTINEL_MD', lg: 'SENTINEL_LG' },
     };
     const sentinelStyle = logicalContentOffset(sentinel);

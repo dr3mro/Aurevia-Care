@@ -59,7 +59,7 @@ function chartView(overrides: Partial<ChartViewResponse> = {}): ChartViewRespons
 }
 
 function patientView(displayName = 'Layla Haddad'): PatientViewResponse {
-  return { patient: { id: 'patient-1', displayName }, duplicates: [] };
+  return { patient: { id: 'patient-1', displayName, mrn: 'MRN-1', mrnIssuer: 'ISSUER', dob: null, dobUnknownReason: null, language: 'en' }, duplicates: [] };
 }
 
 function deferred<T>() {

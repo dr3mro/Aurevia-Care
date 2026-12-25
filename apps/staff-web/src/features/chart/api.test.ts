@@ -17,6 +17,7 @@ import {
   soapToContent,
   toChart,
   toCodedEntry,
+  toPatientSummary,
   toNoteRevision,
   toNoteState,
   toVerification,
@@ -329,6 +330,86 @@ describe('chart domain mapping', () => {
       ).measuredAt,
     ).toBe('2026-03-09T09:00:00Z');
   });
+});
+
+describe('chart patient summary', () => {
+  it('builds the banner summary from wire fields without inventing the rest', () => {
+    const chart = toChart(
+      {
+        entries: [
+          chartEntry({ id: 'a1', type: 'ALLERGY', mappedText: 'Peanut' }),
+          chartEntry({ id: 'a2', type: 'ALLERGY', mappedText: 'Latex' }),
+        ],
+      },
+      'org-a',
+      'patient-1',
+      { latinName: 'Layla Haddad' },
+    );
+    const summary = toPatientSummary(
+      {
+        id: 'patient-1',
+        displayName: 'Layla Haddad',
+        mrn: 'MRN-1',
+        mrnIssuer: 'CLINIC',
+        dob: '1990-05-20',
+        dobUnknownReason: null,
+        language: 'en',
+      },
+      chart,
+    );
+    expect(summary.name.latinName).toBe('Layla Haddad');
+    expect(summary.dateOfBirth).toBe('1990-05-20');
+    expect(summary.mrn).toBe('MRN-1');
+    expect(summary.mrnIssuer).toBe('CLINIC');
+    expect(summary.language).toBe('en');
+    expect(summary.allergy?.display).toBe('Peanut, Latex');
+    expect(summary.allergy?.reaction).toBeUndefined();
+    expect(summary.allergy?.verification).toBeUndefined();
+    expect(summary.age).toBeUndefined();
+    expect(summary.sex).toBeUndefined();
+    expect(summary.resultsToReview).toBeUndefined();
+  });
+
+  it('omits optional segments for unknown dob, unsupported language and no allergies', () => {
+    const chart = toChart({ entries: [] }, 'org-a', 'patient-1', { latinName: 'Layla Haddad' });
+    const summary = toPatientSummary(
+      {
+        id: 'patient-1',
+        displayName: 'Layla Haddad',
+        mrn: 'MRN-1',
+        mrnIssuer: 'CLINIC',
+        dob: null,
+        dobUnknownReason: 'patient-reported estimate',
+        language: 'fr',
+      },
+      chart,
+    );
+    expect(summary.dateOfBirth).toBeUndefined();
+    expect(summary.language).toBeUndefined();
+    expect(summary.allergy).toBeUndefined();
+
+    const arabic = toPatientSummary(
+      {
+        id: 'patient-1',
+        displayName: 'Layla Haddad',
+        mrn: 'MRN-1',
+        mrnIssuer: 'CLINIC',
+        dob: null,
+        dobUnknownReason: null,
+        language: 'ar',
+      },
+      chart,
+    );
+    expect(arabic.language).toBe('ar');
+
+    const absent = toPatientSummary(undefined, chart);
+    expect(absent.mrn).toBe('');
+    expect(absent.mrnIssuer).toBe('');
+    expect(absent.dateOfBirth).toBeUndefined();
+    expect(absent.language).toBeUndefined();
+    expect(absent.allergy).toBeUndefined();
+  });
+
 });
 
 describe('note domain mapping', () => {
