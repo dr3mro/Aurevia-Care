@@ -1,7 +1,3 @@
-/**
- * Recent results list for the chart overview. Presents values, units and flags
- * in a readable layout without inferring missing clinical data.
- */
 import { formatCivilDate, formatMeasurement } from '../../i18n/format';
 import type { Locale } from '../../i18n/messages';
 import { useTheme } from '../../theme/ThemeProvider';

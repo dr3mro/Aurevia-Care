@@ -1,8 +1,3 @@
-/**
- * Authenticated staff portal shell: skip link, banner, role-scoped navigation,
- * route content, and footer landmarks. It owns responsive nav presentation and
- * focus management but delegates data access/permissions to route and API layers.
- */
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '../components/Button';
 import { defined } from '../components/invariant';
@@ -275,8 +270,6 @@ export function AppShell({ role, onSignOut }: AppShellProps) {
   const mainRef = useRef<HTMLElement>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   useEffect(() => {
-    // Move focus to main after route changes so keyboard/screen-reader users land
-    // at the new content instead of staying on the previous nav control.
     // The effect runs only while <main> is mounted, so the ref is populated.
     defined(mainRef.current, 'main landmark').focus();
   }, [path]);
@@ -336,6 +329,10 @@ export function AppShell({ role, onSignOut }: AppShellProps) {
             gridColumn: '1 / -1',
             paddingBlockStart: HEADER_SAFE_PADDING,
             paddingInline: tokens.spacing.lg,
+            // Adopted top-bar chrome from the approved design: the accent
+            // rule marks the shell boundary without recolours that would
+            // hide the existing foreground controls on it.
+            borderBlockEnd: `3px solid ${tokens.accent}`,
           }}
         >
           {compact ? <NavigationDrawer role={activeRole} /> : null}

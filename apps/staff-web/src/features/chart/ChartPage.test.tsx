@@ -58,7 +58,18 @@ function chartView(overrides: Partial<ChartViewResponse> = {}): ChartViewRespons
 }
 
 function patientView(): PatientViewResponse {
-  return { patient: { id: 'patient-1', displayName: 'Layla Haddad' }, duplicates: [] };
+  return {
+    patient: {
+      id: 'patient-1',
+      displayName: 'Layla Haddad',
+      mrn: 'MRN-1',
+      mrnIssuer: 'CLINIC',
+      dob: '1990-05-20',
+      dobUnknownReason: null,
+      language: 'en',
+    },
+    duplicates: [],
+  };
 }
 
 function deferred<T>() {
@@ -164,6 +175,23 @@ describe('ChartPage content and paging', () => {
     expect((await screen.findAllByText('Layla Haddad')).length).toBeGreaterThan(0);
     expect(screen.getByText('patient-1')).toBeTruthy();
     expect(screen.getByText(/Patient ID/)).toBeTruthy();
+  });
+
+  it('renders the adopted banner with wire demographics and allergy chip, without fake actions', async () => {
+    sendMock
+      .mockResolvedValueOnce(patientView())
+      .mockResolvedValueOnce(
+        chartView({ entries: [entry({ type: 'ALLERGY', mappedText: 'Peanut' })] }),
+      );
+    render(element(<ChartPage />, 'org-a'));
+
+    const banner = await screen.findByRole('region', { name: chartText('en', 'patientBanner') });
+    expect(banner.textContent).toContain('MRN-1');
+    expect(banner.textContent).toContain(chartText('en', 'born'));
+    expect(screen.getByTestId('allergy-chip').textContent).toContain('Peanut');
+    expect(screen.getByTestId('language-chip')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: chartText('en', 'newOrder') })).toBeNull();
+    expect(screen.queryByRole('button', { name: chartText('en', 'prescribe') })).toBeNull();
   });
 
   it('renders the longitudinal chart and no Load more when there is no cursor', async () => {

@@ -1,7 +1,3 @@
-/**
- * Follow-up suggestion card with explicit confirm/override commands. Booking and
- * override require deliberate confirmation so accidental commits are avoided.
- */
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { formatCivilDate } from '../../i18n/format';

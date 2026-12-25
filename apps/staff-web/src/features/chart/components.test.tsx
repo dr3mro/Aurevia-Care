@@ -401,6 +401,114 @@ describe('PatientBanner', () => {
   });
 });
 
+describe('PatientBanner wire-shaped summaries', () => {
+  const summary = () => must(syntheticAlphaChart.patientSummary);
+
+  it('omits wire-absent segments and actions for a routed-page summary', () => {
+    wrap(
+      <PatientBanner
+        summary={{
+          name: { latinName: 'Routed Patient' },
+          mrn: 'MRN-ROUTE-1',
+          mrnIssuer: 'CLINIC',
+          allergy: { display: 'Peanut' },
+        }}
+        locale="en"
+        patientId="patient-42"
+      />,
+    );
+    const banner = screen.getByRole('region', { name: chartText('en', 'patientBanner') });
+    const demographics = must(banner.querySelector('[data-part="demographics"]'));
+    expect(demographics.textContent).toContain('patient-42');
+    expect(demographics.textContent).toContain('MRN-ROUTE-1');
+    expect(demographics.textContent).not.toContain(chartText('en', 'born'));
+    expect(screen.queryByTestId('language-chip')).toBeNull();
+    expect(screen.queryByTestId('results-chip')).toBeNull();
+    expect(
+      within(banner).queryByRole('button', { name: chartText('en', 'newOrder') }),
+    ).toBeNull();
+    expect(
+      within(banner).queryByRole('button', { name: chartText('en', 'prescribe') }),
+    ).toBeNull();
+    const allergyChip = must(screen.getByTestId('allergy-chip'));
+    expect(allergyChip.textContent).toContain('Peanut');
+    expect(allergyChip.textContent).not.toContain(chartText('en', 'reaction'));
+    expect(allergyChip.textContent).not.toContain(chartText('en', 'verified'));
+  });
+
+  it('shows only the allergy segments the summary actually carries', () => {
+    const base = summary();
+    const allergy = must(base.allergy);
+    const reactionOnly = wrap(
+      <PatientBanner
+        summary={{ ...base, allergy: { display: allergy.display, reaction: allergy.reaction } }}
+        locale="en"
+        onNewOrder={noop}
+        onPrescribe={noop}
+      />,
+    );
+    expect(must(screen.getByTestId('allergy-chip')).textContent).toContain(allergy.reaction);
+    expect(must(screen.getByTestId('allergy-chip')).textContent).not.toContain(
+      chartText('en', 'verificationVerified'),
+    );
+    reactionOnly.unmount();
+
+    wrap(
+      <PatientBanner
+        summary={{ ...base, allergy: { display: allergy.display, verification: 'verified' } }}
+        locale="en"
+        onNewOrder={noop}
+        onPrescribe={noop}
+      />,
+    );
+    const chip = must(screen.getByTestId('allergy-chip'));
+    expect(chip.textContent).toContain(chartText('en', 'verificationVerified'));
+    expect(chip.textContent).not.toContain(chartText('en', 'reaction'));
+  });
+
+  it('hides the results chip at zero and shows the patient id only when given', () => {
+    wrap(
+      <PatientBanner
+        summary={{ ...summary(), resultsToReview: 0 }}
+        locale="en"
+        onNewOrder={noop}
+        onPrescribe={noop}
+      />,
+    );
+    expect(screen.queryByTestId('results-chip')).toBeNull();
+    expect(
+      must(screen.getByRole('region', { name: chartText('en', 'patientBanner') }).querySelector(
+        '[data-part="demographics"]',
+      )).textContent,
+    ).not.toContain('patientId');
+  });
+
+  it('omits the MRN segment when empty and each action independently', () => {
+    const first = wrap(
+      <PatientBanner
+        summary={{ ...summary(), mrn: '' }}
+        locale="en"
+        onNewOrder={noop}
+      />,
+    );
+    const banner = screen.getByRole('region', { name: chartText('en', 'patientBanner') });
+    expect(banner.textContent).not.toContain('SYN-099804');
+    expect(within(banner).getByRole('button', { name: chartText('en', 'newOrder') })).toBeTruthy();
+    expect(
+      within(banner).queryByRole('button', { name: chartText('en', 'prescribe') }),
+    ).toBeNull();
+    first.unmount();
+
+    wrap(<PatientBanner summary={summary()} locale="en" onPrescribe={noop} />);
+    const second = screen.getByRole('region', { name: chartText('en', 'patientBanner') });
+    expect(
+      within(second).queryByRole('button', { name: chartText('en', 'newOrder') }),
+    ).toBeNull();
+    expect(within(second).getByRole('button', { name: chartText('en', 'prescribe') })).toBeTruthy();
+  });
+
+});
+
 describe('ChartTabs', () => {
   it('marks only the selected tab as current', () => {
     wrap(<ChartTabs locale="en" />);
