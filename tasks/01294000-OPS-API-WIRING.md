@@ -1,5 +1,6 @@
-- [-] OPS-API-WIRING · Require agents to implement and verify production wiring as part of API work.
-  - agent: swarm-2
+- [x] OPS-API-WIRING · Require agents to implement and verify production wiring as part of API work.
+  - pr: #2110
+  - evidence: PR #2110; integrator ran scripts/integrator-gate.sh on the merge result (tool evidence); Delivery re-verifies main after the push; notes in docs/swarm/OPS-API-WIRING.md; simulated review only
   - attempts: 1
   - requirements: OPS-06, WEB-05
   - scope: AGENTS.md, MEMORY.md
