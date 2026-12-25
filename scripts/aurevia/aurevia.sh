@@ -221,7 +221,8 @@ cmd_run() {
     mkdir -p "$data"; chmod 777 "$data"
     local -a args=(-d --name "$NAME"
       -p "127.0.0.1:$WEB_PORT:3000" -p "127.0.0.1:$API_PORT:8080"
-      -v "$data:/dumps" -e "AUREVIA_PERSIST=$PERSIST")
+      -v "$data:/dumps" -e "AUREVIA_PERSIST=$PERSIST"
+      -e "AUREVIA_PROFILE=synthetic-auth" -e "AUREVIA_ALLOW_SYNTHETIC_AUTH=true")
     if [[ $RT == docker ]]; then
       # The database lives in a memory-backed directory; Apple container has no tmpfs option, so
       # there the database sits on the container's own disk and is wiped at every start.
