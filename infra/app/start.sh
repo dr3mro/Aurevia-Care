@@ -72,9 +72,23 @@ while IFS= read -r file; do
     psql_admin -d "$DB" -qc "INSERT INTO aurevia_migrations VALUES ('$name')" >/dev/null
 done < <(printf '%s\n' "$MIGRATIONS"/V*.sql | sort -V)
 
-# Seed a demo organization and user for local development (synthetic auth).
+# Seed a demo organization, user, membership and admin role for local development (synthetic auth).
 psql_admin -d "$DB" -qc "INSERT INTO public.organization (organization_id, display_name) VALUES ('00000000-0000-0000-0000-000000000001', 'Demo Organization') ON CONFLICT DO NOTHING" >/dev/null 2>&1 || true
 psql_admin -d "$DB" -qc "INSERT INTO public.user_identity (organization_id, subject, display_name) VALUES ('00000000-0000-0000-0000-000000000001', 'synthetic-user', 'Demo User') ON CONFLICT DO NOTHING" >/dev/null 2>&1 || true
+# Create an active membership and tenant_admin role for the synthetic user.
+psql_admin -d "$DB" -qc "
+INSERT INTO public.membership (organization_id, user_id, status)
+SELECT '00000000-0000-0000-0000-000000000001', id, 'active'
+FROM public.user_identity
+WHERE organization_id = '00000000-0000-0000-0000-000000000001' AND subject = 'synthetic-user'
+ON CONFLICT DO NOTHING" >/dev/null 2>&1 || true
+psql_admin -d "$DB" -qc "
+INSERT INTO public.role_assignment (organization_id, membership_id, role_key, granted_by)
+SELECT m.organization_id, m.id, 'ho', m.user_id
+FROM public.membership m
+WHERE m.organization_id = '00000000-0000-0000-0000-000000000001' AND m.status = 'active'
+  AND NOT EXISTS (SELECT 1 FROM public.role_assignment ra WHERE ra.membership_id = m.id AND ra.role_key = 'ho')
+" >/dev/null 2>&1 || true
 
 effective_profile="${AUREVIA_PROFILE:-}"
 # A caller may still supply synthetic-auth explicitly. Warn on the effective
