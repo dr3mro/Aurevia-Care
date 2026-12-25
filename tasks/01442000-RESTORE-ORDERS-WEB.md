@@ -1,6 +1,7 @@
-- [ ] RESTORE-ORDERS-WEB · Staff web: restore the order list, order detail and recipient responses
+- [-] RESTORE-ORDERS-WEB · Staff web: restore the order list, order detail and recipient responses
+  - agent: swarm-5
+  - attempts: 1
   - priority: high
-  - attempts: 0
   - requirements: XCH-01, XCH-02, XCH-03, WEB-09
   - scope: apps/staff-web/src/features/orders
   - details:

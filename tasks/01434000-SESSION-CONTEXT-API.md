@@ -1,6 +1,7 @@
-- [ ] SESSION-CONTEXT-API · API: current session with display name, organizations, facilities and roles
+- [-] SESSION-CONTEXT-API · API: current session with display name, organizations, facilities and roles
+  - agent: swarm-2
+  - attempts: 1
   - priority: high
-  - attempts: 0
   - requirements: IAM-01, IAM-02, WEB-03
   - scope: apps/api/src/main/java/com/aurevia/tenancy/session, apps/api/src/test/java/com/aurevia/tenancy/session, contracts
   - details:

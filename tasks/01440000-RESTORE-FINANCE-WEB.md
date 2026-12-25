@@ -1,6 +1,7 @@
-- [ ] RESTORE-FINANCE-WEB · Staff web: restore the finance screens (invoices, payments, refunds, reconciliation)
+- [-] RESTORE-FINANCE-WEB · Staff web: restore the finance screens (invoices, payments, refunds, reconciliation)
+  - agent: swarm-3
+  - attempts: 1
   - priority: high
-  - attempts: 0
   - requirements: FIN-01, PRD-04, WEB-09
   - scope: apps/staff-web/src/features/finance
   - details:
