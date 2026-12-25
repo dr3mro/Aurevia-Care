@@ -1,7 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
-import { canAccessRoute } from '../src/app/navigation';
+import { canAccessRoute, routeAccessRoles } from '../src/app/navigation';
+import type { Role } from '../src/app/navigation';
+import { E2E_ROLE_GLOBAL } from '../src/app/useRole';
 import { stateViewMessages } from '../src/components/stateViewMessages';
 
 /**
@@ -12,12 +14,11 @@ import { stateViewMessages } from '../src/components/stateViewMessages';
  *
  * This is a synthetic sweep. The in-page API boundary is stubbed and every
  * identifier is an opaque test value; no patient record, credential or real
- * endpoint is contacted. The shell's signed-in role is fixed to `reception`; a
- * registered pattern that role cannot open renders the shell's denial screen
- * instead of the intended one, so those cells are marked `test.fixme` rather
- * than reporting a green scan of a substitute page. The remaining cells assert
- * that a real screen, not a loading/error/denial state panel, reached the DOM
- * before the axe scan.
+ * endpoint is contacted. The shell's signed-in role is supplied through a
+ * test-only window global so a role-gated route renders its real screen with an
+ * authorized synthetic role (never read from URL/query/browser storage). Each
+ * scan asserts that a real settled screen, not a loading/error/denial state
+ * panel, reached the DOM before the axe scan.
  */
 
 /** Axe rule groups that together make up the WCAG 2.2 AA gate for this sweep. */
@@ -36,8 +37,10 @@ const WCAG_22_AA_TAGS = [
  */
 const COMPACT_MAX_WIDTH = 768;
 
-/** Synthetic signed-in role used by the staff shell in this harness. */
-const HARNESS_ROLE = 'reception' as const;
+/** Default synthetic signed-in role used when a route is open to reception. */
+const DEFAULT_HARNESS_ROLE: Role = 'reception';
+
+// E2E_ROLE_GLOBAL is imported from the app seam to avoid harness drift.
 
 /**
  * Headings of substitute state surfaces, derived from the shared bilingual
@@ -176,31 +179,237 @@ const SYNTHETIC_PHARMACY_STATUS = {
   events: [],
 } as const;
 
+/** Synthetic patient projection returned by patient lookup endpoints. */
+const SYNTHETIC_PATIENT = {
+  id: SYNTHETIC_IDS.patient,
+  version: 1,
+  mrn: 'SYN-0001',
+  mrnIssuer: 'SYN-ISSUER',
+  displayName: 'Synthetic Patient',
+  normalizedName: 'synthetic patient',
+  dob: '1990-01-01',
+  dobUnknownReason: null,
+  language: 'en',
+  contacts: '[]',
+  identifiers: '[]',
+  consents: '[]',
+} as const;
+
+/** Synthetic patient view (patient plus duplicate candidates). */
+const SYNTHETIC_PATIENT_VIEW = {
+  patient: SYNTHETIC_PATIENT,
+  duplicates: [],
+} as const;
+
+/** Synthetic chart page with no entries. */
+const SYNTHETIC_CHART_PAGE = {
+  entries: [],
+  nextCursor: null,
+} as const;
+
+/** Synthetic clinical note revision for the note editor route. */
+const SYNTHETIC_NOTE_REVISION = {
+  id: SYNTHETIC_IDS.note,
+  version: 1,
+  state: 'draft',
+  patientId: SYNTHETIC_IDS.patient,
+  encounterId: null,
+  title: 'Synthetic note',
+  content: '{"subjective":"","objective":"","assessment":"","plan":""}',
+  language: 'en',
+  templateCode: 'SOAP',
+  templateVersion: 1,
+  clinicalAuthorSubject: 'synthetic.clinician',
+  dataEntrySubject: 'synthetic.clinician',
+  effectiveAt: null,
+  signedAt: null,
+  signerSubject: null,
+  attestation: null,
+  contentChecksum: null,
+  supersedesVersion: null,
+  enteredErrorReason: null,
+  enteredErrorActor: null,
+  affectedRecipients: null,
+  createdAt: '2026-03-08T06:30:00Z',
+} as const;
+
+/** Synthetic note view (current revision plus history). */
+const SYNTHETIC_NOTE_VIEW = {
+  current: SYNTHETIC_NOTE_REVISION,
+  history: [SYNTHETIC_NOTE_REVISION],
+} as const;
+
+/** Synthetic unit inbox view for the messages route. */
+const SYNTHETIC_INBOX_VIEW = {
+  unit: {
+    name: 'Synthetic Unit',
+    serviceHours: '08:00-16:00 UTC',
+    responseTarget: '1 business day',
+    owner: 'Synthetic Owner',
+    backup: 'Synthetic Backup',
+  },
+  threads: [],
+  pendingFileNames: [],
+} as const;
+
+/** Synthetic operations queues view. */
+const SYNTHETIC_QUEUES_VIEW = {
+  rows: [],
+  missingCoverage: { unit: 'Synthetic Unit', window: '00:00-00:00 UTC', version: 1 },
+} as const;
+
 /**
- * Build the empty synthetic payload for one versioned API request. Each shape
- * matches the real wire contract of a reachable API-backed screen: a cursor page
- * with `items` for appointments, a bare list for patient search, and the
- * prescription/status pair for pharmacy detail. Other reachable screens use
- * local fixtures and the remaining endpoints belong to role-denied pages. No
- * payload carries a patient record, credential or real identifier (WEB-10).
+ * Pick the synthetic role used to render a route. Routes open to reception keep
+ * the default reception role; role-gated routes use the first non-staff role
+ * declared by the screen map so the real screen (not a denial page) renders.
  *
- * @param pathname requested API path
- * @returns a deterministic, empty JSON-serialisable body
+ * @param pattern registered route pattern or concrete path
+ * @returns a synthetic role that is authorized for the pattern
  */
-function syntheticBody(pathname: string): unknown {
-  if (pathname.endsWith('/api/v1/appointments') || pathname.endsWith('/api/v1/pharmacy/inbox')) {
-    return { items: [], nextCursor: null };
+function roleForPattern(pattern: string): Role {
+  if (canAccessRoute(DEFAULT_HARNESS_ROLE, pattern)) {
+    return DEFAULT_HARNESS_ROLE;
   }
-  if (pathname.endsWith('/api/v1/patients')) {
+  const roles = routeAccessRoles(pattern);
+  const authorized = roles?.find((role) => role !== 'staff');
+  return authorized ?? DEFAULT_HARNESS_ROLE;
+}
+
+/** Empty cursor page used by list endpoints. */
+const EMPTY_PAGE = { items: [], nextCursor: null } as const;
+
+/** Empty audit page shape. */
+const EMPTY_AUDIT_PAGE = { events: [], nextCursor: null } as const;
+
+/** Synthetic configuration entry/history used by the config screen. */
+const SYNTHETIC_CONFIG_ENTRY = {
+  key: 'appointment_duration_minutes',
+  version: 1,
+  value: '15',
+  status: 'approved',
+  effectiveFrom: null,
+  createdBy: null,
+  approvedBy: null,
+  approvedAt: null,
+  note: null,
+} as const;
+
+const SYNTHETIC_CONFIG_HISTORY = { key: 'appointment_duration_minutes', entries: [] } as const;
+
+/** Synthetic chart entry returned by the single-entry endpoint. */
+const SYNTHETIC_CHART_ENTRY = {
+  ...SYNTHETIC_NOTE_REVISION,
+  type: 'PROBLEM',
+  originalText: 'Synthetic entry',
+  originalCode: null,
+  codeSystem: null,
+  mappedCode: null,
+  mappedText: null,
+  catalogVersion: null,
+  source: 'CLINICIAN_OBSERVED',
+  presence: 'PRESENT',
+  unknownReason: null,
+  verification: 'UNVERIFIED',
+  verifiedBy: null,
+  verifiedAt: null,
+  effectiveFrom: null,
+  effectiveTo: null,
+  measuredAt: null,
+  value: null,
+  unit: null,
+  clinicalAuthor: null,
+  dataEntryActor: 'synthetic.clinician',
+  recordedAt: '2026-03-08T06:30:00Z',
+} as const;
+
+function syntheticPatientBody(pathname: string): unknown {
+  if (pathname.endsWith('/api/v1/patients/search') || pathname.endsWith('/api/v1/patients')) {
     return [];
   }
-  if (pathname.startsWith('/api/v1/pharmacy/inbox/')) {
+  if (/\/api\/v1\/patients\/[^/]+$/.test(pathname)) {
+    return SYNTHETIC_PATIENT_VIEW;
+  }
+  return undefined;
+}
+
+function syntheticPharmacyBody(pathname: string): unknown {
+  if (pathname.endsWith('/api/v1/pharmacy/inbox')) {
+    return EMPTY_PAGE;
+  }
+  if (pathname.includes('/api/v1/pharmacy/inbox/')) {
     return SYNTHETIC_PRESCRIPTION;
   }
-  if (pathname.startsWith('/api/v1/pharmacy/status/')) {
+  if (pathname.includes('/api/v1/pharmacy/status/')) {
     return SYNTHETIC_PHARMACY_STATUS;
   }
-  return {};
+  return undefined;
+}
+
+function syntheticAdminBody(pathname: string): unknown {
+  if (pathname.endsWith('/api/v1/facilities') || pathname.endsWith('/api/v1/staff')) {
+    return EMPTY_PAGE;
+  }
+  if (pathname.includes('/api/v1/audit-events')) {
+    return EMPTY_AUDIT_PAGE;
+  }
+  if (pathname.includes('/catalogs/')) {
+    return [];
+  }
+  if (pathname.includes('/api/v1/configuration/') && pathname.endsWith('/history')) {
+    return SYNTHETIC_CONFIG_HISTORY;
+  }
+  if (pathname.includes('/api/v1/configuration/') || pathname.endsWith('/api/v1/configuration')) {
+    return SYNTHETIC_CONFIG_ENTRY;
+  }
+  return undefined;
+}
+
+function syntheticClinicalBody(pathname: string): unknown {
+  if (pathname.includes('/api/v1/chart/records/patients/') && pathname.endsWith('/entries')) {
+    return SYNTHETIC_CHART_PAGE;
+  }
+  if (/\/api\/v1\/chart\/records\/entries\/[^/]+$/.test(pathname)) {
+    return SYNTHETIC_CHART_ENTRY;
+  }
+  if (/\/api\/v1\/clinical-notes\/[^/]+$/.test(pathname)) {
+    return SYNTHETIC_NOTE_VIEW;
+  }
+  if (pathname.includes('/api/v1/conversations/inbox')) {
+    return SYNTHETIC_INBOX_VIEW;
+  }
+  if (pathname.includes('/api/v1/lab/accessions')) {
+    return EMPTY_PAGE;
+  }
+  if (pathname.endsWith('/api/v1/operations/queues')) {
+    return SYNTHETIC_QUEUES_VIEW;
+  }
+  if (pathname.includes('/api/v1/radiology/worklist')) {
+    return [];
+  }
+  return undefined;
+}
+
+/**
+ * Build the synthetic payload for one versioned API request. Shapes match the
+ * real wire contracts of reachable API-backed screens so pages reach a settled
+ * screen without a backend. Every payload is deterministic and contains no real
+ * patient record, credential or identifier (WEB-10).
+ *
+ * @param url requested API URL
+ * @returns a deterministic, empty JSON-serialisable body
+ */
+function syntheticBody(url: URL): unknown {
+  const { pathname } = url;
+  if (pathname.endsWith('/api/v1/appointments')) {
+    return url.searchParams.has('site') ? [] : EMPTY_PAGE;
+  }
+  return (
+    syntheticPatientBody(pathname) ??
+    syntheticPharmacyBody(pathname) ??
+    syntheticAdminBody(pathname) ??
+    syntheticClinicalBody(pathname) ??
+    {}
+  );
 }
 
 /**
@@ -215,7 +424,7 @@ async function answerSyntheticApi(route: Route): Promise<void> {
   await route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify(syntheticBody(url.pathname)),
+    body: JSON.stringify(syntheticBody(url)),
   });
 }
 
@@ -237,13 +446,19 @@ async function switchToArabic(page: Page, bandWidth: number): Promise<void> {
 
 for (const target of SCAN_TARGETS) {
   const pattern = target.pattern ?? target.path;
-  const reachable = canAccessRoute(HARNESS_ROLE, pattern);
+  const role = roleForPattern(pattern);
   for (const band of VIEWPORT_BANDS) {
     for (const localeCase of LOCALES) {
-      const title = `WCAG 2.2 AA: ${target.name} ${target.path} at ${band.width}px (${localeCase.locale})`;
-      const runScan = async ({ page }: { page: Page }): Promise<void> => {
+      const title = `WCAG 2.2 AA: ${target.name} ${target.path} at ${band.width}px (${localeCase.locale}) [role ${role}]`;
+      test(title, async ({ page }: { page: Page }): Promise<void> => {
         const project = test.info().project.name;
-        const context = `route ${target.path} | ${band.name} ${band.width}px | ${localeCase.locale}-${localeCase.direction} | project ${project}`;
+        const context = `route ${target.path} | ${band.name} ${band.width}px | ${localeCase.locale}-${localeCase.direction} | project ${project} | role ${role}`;
+        await page.addInitScript(
+          ({ key, value }: { key: string; value: string }) => {
+            (globalThis as unknown as Record<string, unknown>)[key] = value;
+          },
+          { key: E2E_ROLE_GLOBAL, value: role },
+        );
         await page.route('**/api/v1/**', answerSyntheticApi);
 
         await page.setViewportSize({ width: band.width, height: band.height });
@@ -267,14 +482,14 @@ for (const target of SCAN_TARGETS) {
         // accept either as the screen title. For ordinary routes, wait until a
         // transient loading or error heading has been replaced before scanning;
         // a state panel is never a result for a different route.
-        const title = page.locator('main#main h1, main#main h2').first();
-        await expect(title, context).toBeVisible();
+        const heading = page.locator('main#main h1, main#main h2').first();
+        await expect(heading, context).toBeVisible();
         if (target.isStateScreen !== true) {
           const substituteHeadings = [...SUBSTITUTE_HEADINGS];
           await expect
             .poll(
               async () => {
-                const isStateHeading = await title.evaluate(
+                const isStateHeading = await heading.evaluate(
                   (element, headings) =>
                     element.tagName === 'H2' &&
                     headings.includes(element.textContent.trim()),
@@ -295,20 +510,7 @@ for (const target of SCAN_TARGETS) {
           blocking.map((violation) => `${violation.id}: ${violation.help}`),
           `serious/critical WCAG 2.2 AA violations at ${context}`,
         ).toEqual([]);
-      };
-
-      if (reachable) {
-        test(title, runScan);
-      } else {
-        // The shell denies this pattern to the synthetic role, so the only
-        // reachable screen is the denial page. The reason and concrete path are
-        // in the title, as the story's fixme policy requires, and the same cells
-        // are listed in the task notes under "Why this is not finished".
-        test.fixme(
-          `${title} [fixme: shell role ${HARNESS_ROLE} cannot open ${pattern}; route ${target.path}]`,
-          runScan,
-        );
-      }
+      });
     }
   }
 }
