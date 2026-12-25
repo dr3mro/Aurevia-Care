@@ -20,9 +20,9 @@ Use docs/WORKFLOW.md to route routine, cross-boundary and safety-critical change
 
 ## Production API wiring and baseline
 
-Implement or update the production Spring wiring in the same change as the API behavior. Connect each new service to its intended entry point through constructor injection. Reuse the existing authorized route or application flow when it owns the behavior. Add a route only when the API contract requires one. When adding persistence, inject the JDBC implementation through the store interface and apply the repository's tenant and migration rules.
+Implement or update the production Spring wiring in the same change as the API behavior. Connect each new service to its intended entry point through constructor injection; every service must have real production callers. Reuse the existing authorized route or application flow when it owns the behavior. Add a route only when the API contract requires one. When adding persistence, inject the JDBC implementation through the store interface and apply the repository's tenant and migration rules.
 
-For HTTP behavior, name the route and trace it through the real controller and service to the store when applicable. Add or extend an HTTP integration test that exercises that path with the production Spring wiring. For a public contract change, update OpenAPI and regenerate the client. For a non-HTTP entry point, verify the real caller through an integration test.
+For HTTP behavior, name the route and trace it through the real controller and service to the store when applicable. Add or extend an HTTP integration test that exercises that path with the production Spring wiring as HTTP integration evidence for endpoint behavior. For a public contract change, update OpenAPI and regenerate the client. For a non-HTTP entry point, verify the real caller through an integration test.
 
 **Require the wiring check before handoff after any production Java or Flyway migration change.** Run `python3 -I scripts/check-wiring.py` before handoff. Fix new wiring violations in the code and rerun the check until it passes. Record the entry point, integration test, and checker result with the task evidence.
 
