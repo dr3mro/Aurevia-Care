@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TransportError } from '../../src/api/transport';
@@ -205,5 +205,119 @@ describe('responsive StateViews (WEB-07, UX-01)', () => {
       );
       unmount();
     }
+  });
+});
+
+describe('responsive StateViews recovery callbacks (WEB-09, SPEC-WEB-09-C03)', () => {
+  it('invokes the supplied Retry handler once for ErrorState and mapped server/timeout errors', () => {
+    const onRetry = vi.fn();
+    const direct = renderView('en', 'compact', <ErrorState correlationId="SYN-CORR-1" onRetry={onRetry} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    direct.unmount();
+
+    for (const kind of ['server', 'timeout'] as const) {
+      const mappedRetry = vi.fn();
+      const error = new TransportError(kind, {
+        correlationId: `SYN-CORR-${kind}`,
+        code: undefined,
+        retryAfterSeconds: undefined,
+      });
+      const view = renderView('en', 'medium', StateView.forTransportError(error, { onRetry: mappedRetry }));
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(mappedRetry).toHaveBeenCalledTimes(1);
+      view.unmount();
+    }
+  });
+
+  it('invokes distinct conflict handlers once each without cross-calling other actions', () => {
+    const onCompare = vi.fn();
+    const onReload = vi.fn();
+    const onCopy = vi.fn();
+    const view = renderView(
+      'en',
+      'compact',
+      <ConflictState onCompare={onCompare} onReload={onReload} onCopy={onCopy} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    expect(onCompare).toHaveBeenCalledTimes(1);
+    expect(onReload).not.toHaveBeenCalled();
+    expect(onCopy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy my changes' }));
+    expect(onCopy).toHaveBeenCalledTimes(1);
+    expect(onReload).not.toHaveBeenCalled();
+    expect(onCompare).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(onReload).toHaveBeenCalledTimes(1);
+    expect(onCompare).toHaveBeenCalledTimes(1);
+    expect(onCopy).toHaveBeenCalledTimes(1);
+
+    // Draft-preservation proxy: compare/copy invoked handlers only and did not
+    // trigger reload, so the owning screen keeps typed draft state intact.
+    expect(onReload).toHaveBeenCalledTimes(1);
+    view.unmount();
+  });
+
+  it('invokes the supplied SessionExpired sign-in handler once per render instance', () => {
+    const onSignIn = vi.fn();
+    const view = renderView('en', 'compact', <SessionExpiredState onSignIn={onSignIn} />);
+    const signIn = screen.getByRole('button', { name: 'Sign in' });
+    fireEvent.click(signIn);
+    expect(onSignIn).toHaveBeenCalledTimes(1);
+    view.unmount();
+
+    // A fresh render instance represents a fresh error surface; it must wire its
+    // own handler without inheriting call counts from the previous instance.
+    const nextOnSignIn = vi.fn();
+    const next = renderView('en', 'compact', <SessionExpiredState onSignIn={nextOnSignIn} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(nextOnSignIn).toHaveBeenCalledTimes(1);
+    expect(onSignIn).toHaveBeenCalledTimes(1);
+    next.unmount();
+  });
+
+  it('wires forTransportError actions to the matching kind without cross-kind calls', () => {
+    const actions = {
+      onCompare: vi.fn(),
+      onReload: vi.fn(),
+      onCopy: vi.fn(),
+      onRetry: vi.fn(),
+      onSignIn: vi.fn(),
+    };
+    const error = (kind: 'conflict' | 'session-expired' | 'server') =>
+      new TransportError(kind, {
+        correlationId: undefined,
+        code: undefined,
+        retryAfterSeconds: undefined,
+      });
+
+    const conflict = renderView('en', 'compact', StateView.forTransportError(error('conflict'), actions));
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy my changes' }));
+    expect(actions.onCompare).toHaveBeenCalledTimes(1);
+    expect(actions.onReload).toHaveBeenCalledTimes(1);
+    expect(actions.onCopy).toHaveBeenCalledTimes(1);
+    expect(actions.onRetry).not.toHaveBeenCalled();
+    expect(actions.onSignIn).not.toHaveBeenCalled();
+    conflict.unmount();
+
+    const expired = renderView('en', 'compact', StateView.forTransportError(error('session-expired'), actions));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(actions.onSignIn).toHaveBeenCalledTimes(1);
+    expect(actions.onRetry).not.toHaveBeenCalled();
+    expect(actions.onCompare).toHaveBeenCalledTimes(1);
+    expect(actions.onReload).toHaveBeenCalledTimes(1);
+    expect(actions.onCopy).toHaveBeenCalledTimes(1);
+    expired.unmount();
+
+    const server = renderView('en', 'compact', StateView.forTransportError(error('server'), actions));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(actions.onRetry).toHaveBeenCalledTimes(1);
+    expect(actions.onSignIn).toHaveBeenCalledTimes(1);
+    server.unmount();
   });
 });

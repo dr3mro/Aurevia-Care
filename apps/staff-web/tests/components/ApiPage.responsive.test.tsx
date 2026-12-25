@@ -1,6 +1,7 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
+import { TransportError } from '../../src/api/transport';
 import { ApiPage } from '../../src/components/ApiPage';
 import { SessionContext } from '../../src/components/SessionContext';
 import { I18nProvider } from '../../src/i18n/I18nProvider';
@@ -34,12 +35,22 @@ function resource(label: string, value: readonly string[]) {
   return { label, load: () => Promise.resolve(value), deps: [] };
 }
 
-function wrap(view: ReactNode, options: { locale?: Locale; sessionExpired?: () => void } = {}) {
+function wrap(
+  view: ReactNode,
+  options: {
+    locale?: Locale;
+    sessionExpired?: () => void;
+    onSignIn?: () => void;
+  } = {},
+) {
   return render(
     <ThemeProvider>
       <I18nProvider initialLocale={options.locale ?? 'en'}>
         <SessionContext.Provider
-          value={{ onSessionExpired: options.sessionExpired ?? (() => undefined) }}
+          value={{
+            onSessionExpired: options.sessionExpired ?? (() => undefined),
+            onSignIn: options.onSignIn ?? (() => undefined),
+          }}
         >
           {view}
         </SessionContext.Provider>
@@ -169,5 +180,199 @@ describe('responsive ApiPage', () => {
     expect(region.getAttribute('data-breakpoint')).toBe('compact');
     expect(region.getAttribute('style')).toBeNull();
     expect(region.textContent).toContain('اسم طويل جدًا باللغة العربية');
+  });
+});
+
+describe('responsive ApiPage recovery wiring (WEB-09, SPEC-WEB-09-C03)', () => {
+  it('maps Retry to a real reload that issues a new request instead of showing cached render', async () => {
+    installMatchMedia('compact');
+    const load = vi
+      .fn<() => Promise<readonly string[]>>()
+      .mockRejectedValueOnce(
+        new TransportError('timeout', {
+          correlationId: 'SYN-CORR-TIMEOUT',
+          code: undefined,
+          retryAfterSeconds: undefined,
+        }),
+      )
+      .mockResolvedValueOnce(['SYN-FRESH-1']);
+
+    wrap(<ApiPage resource={{ label: 'Synthetic rows', load, deps: [] }}>{rows}</ApiPage>);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy());
+    expect(load).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(screen.getByTestId('rows').textContent).toBe('SYN-FRESH-1'));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('Something went wrong')).toBeNull();
+  });
+
+  it('prefers an explicit Retry action over the reload fallback', async () => {
+    installMatchMedia('compact');
+    const load = vi
+      .fn<() => Promise<readonly string[]>>()
+      .mockRejectedValue(
+        new TransportError('server', {
+          correlationId: 'SYN-CORR-SERVER',
+          code: undefined,
+          retryAfterSeconds: undefined,
+        }),
+      );
+    const onRetry = vi.fn();
+
+    wrap(
+      <ApiPage resource={{ label: 'Synthetic rows', load, deps: [] }} actions={{ onRetry }}>
+        {rows}
+      </ApiPage>,
+    );
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy());
+    expect(load).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('wires conflict Compare/Reload/Copy to distinct handlers and preserves typed draft text', async () => {
+    installMatchMedia('medium');
+    const onCompare = vi.fn();
+    const onCopy = vi.fn();
+    const onReload = vi.fn();
+
+    wrap(
+      <>
+        <label htmlFor="draft">Draft note</label>
+        <input id="draft" aria-label="Draft note" defaultValue="typed-local-draft" />
+        <ApiPage
+          resource={{
+            label: 'Synthetic rows',
+            load: () =>
+              Promise.reject(
+                new TransportError('conflict', {
+                  correlationId: 'SYN-CORR-CONFLICT',
+                  code: undefined,
+                  retryAfterSeconds: undefined,
+                }),
+              ),
+            deps: [],
+          }}
+          actions={{ onCompare, onCopy, onReload }}
+        >
+          {rows}
+        </ApiPage>
+      </>,
+    );
+
+    await waitFor(() => expect(screen.getByText('This record changed')).toBeTruthy());
+    const draft = screen.getByLabelText('Draft note');
+    expect(draft).toHaveProperty('value', 'typed-local-draft');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    expect(onCompare).toHaveBeenCalledTimes(1);
+    expect(onReload).not.toHaveBeenCalled();
+    expect(onCopy).not.toHaveBeenCalled();
+    expect(draft).toHaveProperty('value', 'typed-local-draft');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy my changes' }));
+    expect(onCopy).toHaveBeenCalledTimes(1);
+    expect(onReload).not.toHaveBeenCalled();
+    expect(draft).toHaveProperty('value', 'typed-local-draft');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(onReload).toHaveBeenCalledTimes(1);
+    expect(onCompare).toHaveBeenCalledTimes(1);
+    expect(onCopy).toHaveBeenCalledTimes(1);
+    // Draft remains in the DOM after compare/copy/reload actions; only the
+    // owning screen decides when to replace it after an explicit reload.
+    expect(draft).toHaveProperty('value', 'typed-local-draft');
+  });
+
+  it('calls onSessionExpired once per error instance and onSignIn once per click without re-notifying', async () => {
+    installMatchMedia('compact');
+    const onSessionExpired = vi.fn();
+    const onSignIn = vi.fn();
+    const error = new TransportError('session-expired', {
+      correlationId: 'SYN-CORR-SESSION',
+      code: undefined,
+      retryAfterSeconds: undefined,
+    });
+
+    const view = wrap(
+      <ApiPage
+        resource={{ label: 'Synthetic rows', load: () => Promise.reject(error), deps: [] }}
+      >
+        {rows}
+      </ApiPage>,
+      { sessionExpired: onSessionExpired, onSignIn },
+    );
+
+    await waitFor(() => expect(screen.getByText('Your session has expired')).toBeTruthy());
+    await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(onSignIn).toHaveBeenCalledTimes(1);
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+
+    // Re-render with the same error instance must not notify again.
+    view.rerender(
+      <ThemeProvider>
+        <I18nProvider initialLocale="en">
+          <SessionContext.Provider value={{ onSessionExpired, onSignIn }}>
+            <ApiPage
+              resource={{ label: 'Synthetic rows', load: () => Promise.reject(error), deps: [] }}
+            >
+              {rows}
+            </ApiPage>
+          </SessionContext.Provider>
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText('Your session has expired')).toBeTruthy());
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(onSignIn).toHaveBeenCalledTimes(2);
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+  });
+
+  it('prefers an explicit onSignIn action over SessionContext while keeping expiry notification single', async () => {
+    installMatchMedia('expanded');
+    const onSessionExpired = vi.fn();
+    const contextSignIn = vi.fn();
+    const explicitSignIn = vi.fn();
+
+    wrap(
+      <ApiPage
+        resource={{
+          label: 'Synthetic rows',
+          load: () =>
+            Promise.reject(
+              new TransportError('session-expired', {
+                correlationId: 'SYN-CORR-SESSION-2',
+                code: undefined,
+                retryAfterSeconds: undefined,
+              }),
+            ),
+          deps: [],
+        }}
+        actions={{ onSignIn: explicitSignIn }}
+      >
+        {rows}
+      </ApiPage>,
+      { sessionExpired: onSessionExpired, onSignIn: contextSignIn },
+    );
+
+    await waitFor(() => expect(screen.getByText('Your session has expired')).toBeTruthy());
+    await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(explicitSignIn).toHaveBeenCalledTimes(1);
+    expect(contextSignIn).not.toHaveBeenCalled();
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
   });
 });
