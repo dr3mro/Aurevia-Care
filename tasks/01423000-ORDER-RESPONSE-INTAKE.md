@@ -1,6 +1,7 @@
-- [ ] ORDER-RESPONSE-INTAKE · API: create the recipient's response record when an order is released
+- [-] ORDER-RESPONSE-INTAKE · API: create the recipient's response record when an order is released
+  - agent: swarm-4
+  - attempts: 1
   - priority: high
-  - attempts: 0
   - requirements: XCH-01, XCH-02, XCH-03
   - scope: apps/api/src/main/java/com/aurevia/exchange/order, apps/api/src/main/java/com/aurevia/exchange/response, apps/api/src/test/java/com/aurevia/it/exchange/intake
   - details:
