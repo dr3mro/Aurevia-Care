@@ -123,8 +123,15 @@ public class InMemoryDeliveryStore implements DeliveryStore {
     }
 
     @Override
-    public void putOutboxEvent(String organizationId, OutboxEvent event) {
-        outbox.put(key(organizationId, event.eventId()), event);
+    public synchronized boolean putOutboxEvent(String organizationId, OutboxEvent event) {
+        String eventKey = key(organizationId, event.eventId());
+        OutboxEvent current = outbox.get(eventKey);
+        int expectedVersion = event.aggregateVersion() - 1;
+        if (current == null || current.aggregateVersion() != expectedVersion) {
+            return false;
+        }
+        outbox.put(eventKey, event);
+        return true;
     }
 
     @Override
@@ -172,9 +179,15 @@ public class InMemoryDeliveryStore implements DeliveryStore {
     }
 
     @Override
-    public void putReceipt(String organizationId, ConsumerReceipt receipt) {
-        receipts.put(key(organizationId, receipt.namespace() + "|" + receipt.sender() + "|"
-                + receipt.eventType() + "|" + receipt.externalEventId()), receipt);
+    public synchronized ConsumerReceipt putReceipt(String organizationId, ConsumerReceipt receipt) {
+        String receiptKey = key(organizationId, receipt.namespace() + "|" + receipt.sender() + "|"
+                + receipt.eventType() + "|" + receipt.externalEventId());
+        ConsumerReceipt existing = receipts.get(receiptKey);
+        if (existing != null) {
+            return existing;
+        }
+        receipts.put(receiptKey, receipt);
+        return receipt;
     }
 
     @Override
