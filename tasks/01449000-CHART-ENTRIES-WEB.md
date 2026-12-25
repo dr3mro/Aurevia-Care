@@ -1,6 +1,6 @@
 - [-] CHART-ENTRIES-WEB · Staff web: record and verify problems, allergies, medications and vitals
-  - agent: swarm-7
-  - attempts: 1
+  - agent: swarm-6
+  - attempts: 2
   - priority: high
   - requirements: CLN-03, WEB-09
   - scope: apps/staff-web/src/features/chartentries
