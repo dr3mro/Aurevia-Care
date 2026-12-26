@@ -2,92 +2,74 @@
 
 Task: CLINIC-VISIT-FLOW-WEB
 Requirements: CLN-02, CLN-03, WEB-09
-Scope: apps/staff-web/src/features/clinicvisit
+Scope: apps/staff-web/src/features/clinicvisit, apps/staff-web/src/app/navigation.ts, apps/staff-web/src/app/navigation.test.tsx, apps/staff-web/src/app/routeAccess.test.tsx, apps/staff-web/tests/app/NavigationDrawer.test.tsx, apps/staff-web/tests/messageParity.test.ts, apps/staff-web/tests/spec/platform/leaving-unsaved-changes-asks-first.test.ts
 
 ## Plan
 
-- Continued from segment 1 (feature already scaffolded). Read notes, git log/diff, and existing clinicvisit code.
-- Fix test flake/race in check-in test (mock ordering between worklist reload and appointment reload).
-- Add missing tests for routes, api, start action, vitals validation, appointment load errors, handoff/assign validation, on-demand appointment fallback, and reload/selection behavior.
-- Fix TypeScript/lint issues found by `tsc --noEmit` and `eslint` (strict boolean expressions, deprecated FormEvent type, unused imports, max-params signatures).
-- Run targeted clinicvisit tests and typecheck; attempt full `apps/staff-web/check.sh`.
+- Sync branch `swarm/CLINIC-VISIT-FLOW-WEB-2083` with `origin/main` (`408791f9e`) and resolve the 3-hunk insertion conflict in `apps/staff-web/tests/messageParity.test.ts` keeping `chart`, `chartentries`, and `clinicvisit` (`e2169b842`).
+- Align `domain.ts` and `api.ts` with backend Java contracts (`WorkflowInputs.java`, `CheckInService.java`, `WorklistPolicy.java`, `ActionPolicy.java`, `AppointmentService.java`, `ChartService.java`) (`9b3f88f50`).
+- Authorize `clinician` alongside `reception` on `/checkin` in `apps/staff-web/src/app/navigation.ts` and update `navigation.test.tsx`, `routeAccess.test.tsx`, and `tests/app/NavigationDrawer.test.tsx` (`a60e3a884`, `1bf169f0b`).
+- Refactor `ClinicVisitPage.tsx` into cohesive modules (`ClinicVisitSections.tsx`, `ClinicVisitConflictPanel.tsx`, `useClinicVisitAppointment.ts`) to satisfy ESLint limits, fix contract bindings, role gating, `tokens.spacing.sm`, message catalog cleanup, and `WEB-09` resilience/a11y/BiDi (`c1ba63b99`, `6f55e0b46`, `d01f5e90c`, `213aa54f2`).
+- Re-verify all checks and independent `review-2148` verdicts after fix round 1 (`213aa54f2`).
 
 ## Acceptance mapping
 
-- CLN-02: two-identifier verification form + documented alternate path (`ClinicVisitPage.tsx`, `domain.validateVerification`); facility worklist loaded (`listWorklist`); assign posts versioned command (`assignWorklistItem`); handoff requires active assignee (UI disables + handler guard `canHandoff`); vitals role-gated (reception blocked, clinician allowed) (`canRecordVitals`, vitals section). Mapped but not fully end-to-end proven in this segment.
-- CLN-03: vitals form captures kind/value/unit/measuredAt with explicit units and time validation (`validateVitals`); open encounter posts command and navigates to chart/note editor (`openEncounter` -> `/patients/:patientId/chart`). Vitals persistence is local-only in this slice (no clinic vitals API endpoint found); UI validates and records entry.
-- WEB-09: loading/empty/error states for worklist; command/appointment errors rendered via `StateView.forTransportError`; conflict (409) surfaced with reload/copy options; session-expired/offline/forbidden mapped by transport StateView. Covered by tests partially.
+- CLN-02: Identity verification uses only the 5 bounded backend identifier categories (`MRN`, `GOV_ID`, `PATIENT_ACCOUNT`, `DOB`, `VISIT_DATE`, >=2 distinct and >=1 strong in `{MRN, GOV_ID, PATIENT_ACCOUNT}`) or `documented_alternate` (zero raw PII collection); facility worklist loads with `AbortSignal`; check-in works for newly verified booked appointments before they appear on the worklist (and disables when switching to a walk-in row); walk-in intake posts to `/api/v1/clinic/worklist/intake`; assignment and handoff send versioned `If-Match` commands with dedicated `assignError` and active-assignee gating; `/checkin` authorizes `['reception', 'clinician']`; action gating matches `WorklistPolicy.java` and `ActionPolicy.java`.
+- CLN-03: Vitals capture is role-gated (reception blocked; clinician/clinical_assistant allowed), validates numeric value, unit, and ISO-8601 timestamp, and persists via `POST /api/v1/chart/records/entries` (`type: 'VITAL'`, `source: 'CLINICIAN_OBSERVED'`, `presence: 'PRESENT'`, `clinicalAuthor: null`, `Idempotency-Key`, `X-Active-Organization`); open encounter navigates to `/patients/:patientId/chart`; reschedule uses pure `validateReschedule` (optional `overrideReason`, 200-char bound, no `RangeError`) and surfaces `OUTSIDE_AVAILABILITY`.
+- WEB-09: Loading, empty, error, offline, forbidden, conflict (409/412), and session-expired states render via `StateView.forTransportError` with `onCompare`, `onReload`, `onCopy` (clipboard + selectable fallback), `onRetry`, and `onSignIn` (`/signed-out`) without losing typed work; synchronous `inFlightRef` + `submitting` + `aria-busy` block double submission; `window.addEventListener('beforeunload', warn)` guards unsaved edits (`leaving-unsaved-changes-asks-first.test.ts` updated); `AbortController` cancels superseded `listWorklist`/`getAppointment` calls; `withAppointment` verifies `appointment.id === appointmentId`; `organizationId` switch resets `facilityCode`, `loadedFacility`, selection, cached appointment, drafts, errors, and compare panel; worklist table uses a single unique `.table-region[role="region"]`, `<button aria-pressed>`, and `<bdi dir="ltr">` / `MixedScriptText` BiDi isolation.
 
 ## Test evidence
 
-Tested revision: 575f7ad8b13addd1ef4e02dbb79d6a24fdd5ea38 (working tree on this HEAD; messageParity repair only)
+Tested revision: 213aa54f20963f585a4172c4b8981c7d0321c68f
 
-- `cd apps/staff-web && npx vitest run src/features/clinicvisit` (after fixes) -> `Test Files  4 passed (4)`, `Tests  32 passed (32)`.
-- `cd apps/staff-web && npx tsc --noEmit` (after fixes) -> exit 0 (no output).
-- `cd apps/staff-web && npx eslint src/features/clinicvisit/ClinicVisitPage.tsx src/features/clinicvisit/api.ts src/features/clinicvisit/domain.ts src/features/clinicvisit/routes.test.tsx src/features/clinicvisit/api.test.ts src/features/clinicvisit/domain.test.ts` (final lint pass before check.sh attempt) -> `✖ 2 problems (2 errors, 0 warnings)` (`max-lines-per-function` 444/150 and `complexity` 34/12 for `ClinicVisitPage`).
-- `bash apps/staff-web/check.sh` (from repo root) -> FAILED at lint with 102 errors initially; after fixes reduced to 2 structural lint errors (`max-lines-per-function`, `complexity`) in `ClinicVisitPage.tsx`. Full check.sh not green.
-- Repair (2026-12-26): `cd apps/staff-web && npx vitest run tests/messageParity.test.ts` -> `Test Files  1 passed (1)`, `Tests  12 passed (12)`. Fix: registered `features/clinicvisit/messages.ts` in `tests/messageParity.test.ts` (BUNDLE_SOURCES + import + bundle entry) and exported `clinicVisitKeys` from `src/features/clinicvisit/messages.ts` to match the key/text bundle pattern.
-
-- Frontend typecheck/lint gate repair (2026-12-26): fixed ClinicVisitPage.tsx typecheck/lint errors (removed unused `openEncounterBlocked`, fixed null narrowing for appointmentId handlers, replaced `!=` with `!==`, extracted `Field`/`WorklistSection`/section components to satisfy max-lines-per-function/complexity) and fixed ClinicVisitPage.test.tsx lint errors (split oversized describe blocks, removed unnecessary `String()` conversions, removed unnecessary type assertions, removed non-null assertions, removed async-without-await). Commands/output:
-  - `cd apps/patient-mobile && npm ci --no-audit --no-fund && npx eslint . --fix` (exit 0)
-  - `cd apps/staff-web && npm ci --no-audit --no-fund && npx eslint . --fix` (reported remaining issues, then fixed manually)
-  - `cd apps/staff-web && npx tsc --noEmit -p tsconfig.json` (exit 0)
-  - `cd apps/staff-web && npx eslint . --max-warnings 0` (exit 0)
-  - `bash scripts/frontend-typecheck-check.sh` (exit 0) final lines:
-    - `frontend typecheck: apps/staff-web`
-    - `> aurevia-staff-web@0.1.0 typecheck` / `> tsc --noEmit -p tsconfig.json`
-    - `> aurevia-staff-web@0.1.0 lint` / `> eslint . --max-warnings 0`
-    - `frontend typecheck: passed (or no frontend files changed)`
+- `bash apps/staff-web/check.sh` (on `213aa54f2`) -> `CHECK_SH_EXIT=0`:
+  - `npm run gen:api:check` -> `gen:api: generated client matches the contract`
+  - `npm run typecheck` -> `tsc --noEmit -p tsconfig.json` (exit 0)
+  - `npm run lint` -> `eslint . --max-warnings 0` (exit 0, 0 errors, 0 warnings)
+  - `npm run build` -> `vite build` (`248 modules transformed`) and `check-bundle-size.mjs` (all chunks ok; `ClinicVisitPage` ~9 KB gzip, largest chunk `index` ~83 KB gzip < 256,000 B limit)
+  - `vitest` -> `Test Files  338 passed (338)`, `Tests  3706 passed (3706)`
+  - Coverage -> `All files | 100 | 100 | 100 | 100`
+- `cd apps/staff-web && npm run docs && rm -rf docs` (on `213aa54f2`) -> `[info] html generated at ./docs`, `DOCS_EXIT=0` (0 errors, 0 warnings; untracked `docs/` removed).
+- `bash scripts/frontend-check.sh` (earlier run on `d01f5e90c`, prior to `1bf169f0b`/`213aa54f2` test/fix commits) -> `FRONTEND_CHECK_EXIT=1` due solely to pre-existing advisories and an unrelated `apps/patient-mobile` failure (`package.json`/`package-lock.json` untouched):
+  - `apps/staff-web` `npm audit`: `9 vulnerabilities (6 moderate, 2 high, 1 critical)`
+  - `apps/patient-mobile` `npm audit`: `28 vulnerabilities (23 moderate, 5 high)`
+  - `apps/patient-mobile` Jest: `FAIL src/features/enrollment/patientAccessFlows.test.tsx` (pre-existing on `origin/main`, outside PR #2148 scope)
+- Note: `review-2148` independently verified `typecheck`, `eslint src/features/clinicvisit/`, `typedoc --options typedoc.json --emit none`, and `npx vitest run src/features/clinicvisit --coverage` (`4/4` files, `35/35` tests, 100% per-file) read-only on `213aa54f2`.
 
 ## Coverage
 
-- Targeted (2026-12-26 repair, this run): `cd apps/staff-web && npx vitest run src/features/clinicvisit --coverage --coverage.reporter=text --coverage.include='src/features/clinicvisit/**'` -> `Test Files 4 passed (4)`, `Tests 36 passed (36)`. ClinicVisitPage.tsx: **100% statements / 100% branches / 100% functions / 100% lines**. Other clinicvisit files 100% in the same scoped run.
-- Code fix during coverage repair: `commandErrorNotice` / appointment error rendering now pass `onReload` as well as `onRetry` to `StateView.forTransportError` so conflict-state Reload action invokes reloadAll (conflict view uses `onReload`; server view uses `onRetry`). Covered by reloadAll tests.
-- Not run in this repair: full `apps/staff-web/check.sh` (blocked earlier by structural lint max-lines/complexity in `ClinicVisitPage.tsx`; not addressed in this coverage-only repair).
-
-Branch-to-test list (clinicvisit, ClinicVisitPage.tsx):
-- reloadAll reloads worklist + selected appointment refresh path -> `reloadAll reloads worklist and selected appointment, and swallows appointment reload failure` (conflict Reload, asserts appointment GET count increases).
-- reloadAll swallows appointment reload failure -> same test (second reload makes appointment GET reject; asserts `clinic-appointment-error` shown, no unhandled rejection).
-- reloadAll skips appointment reload when selected row has no appointmentId -> `check-in post-refresh failure is swallowed and reloadAll skips when selected row has no appointment` (walk-in row selected, conflict Reload, worklist reload asserted).
-- verify missing appointment id branch -> `covers walk-in row, onChange handlers, verify required appointment, and intake facility fallback` (empty appointmentId submit shows field-required).
-- intake facilityCode fallback when loadedFacility empty -> same test (register walk-in before loading worklist).
-- walk-in row render/select branches (appointmentId null, intakeReason null, startsAt null) -> same test (row click selects walk-in row; null fallbacks render '-').
-- vital kind onChange -> same test (change Measurement field).
-- on-demand appointment fallback after failed preload (check-in/start/complete/no-show/reschedule/open encounter) -> `loads appointment on demand when cache is missing for actions` and `covers on-demand appointment load for open encounter` and `covers on-demand appointment load for check-in complete no-show and reschedule`.
-- post-checkin appointment refresh failure swallowed -> `check-in post-refresh failure is swallowed and reloadAll skips when selected row has no appointment` (check-in succeeds, follow-up GET rejects, status still shows checked in).
-- handoff/assign no-selection and no-assignee onClick false branches (disabled rendered) -> `covers disabled-guard handlers for no-selection and no-appointment fallbacks` (no selection + walk-in row states; buttons render disabled, force-click via dispatchEvent does not invoke handlers).
-- no-show/reschedule reason-required guard branches -> `requires reason for no-show and reschedule and completes without reason`.
-- vitals validation missing/invalid-number/invalid-time branches -> `shows validation errors for vitals and handles non-TransportError failures`.
-- vitals patientId empty when no row selected -> `vitals validation uses empty patient when no row selected`.
-- appointment load error state and retry wiring -> `shows appointment load error and reloads after command error`.
-- command error mapping for non-TransportError -> `shows validation errors for vitals and handles non-TransportError failures`.
+- Full `apps/staff-web/check.sh` (`213aa54f2`): `All files` = **100% Stmts / 100% Branch / 100% Funcs / 100% Lines** (`perFile: true`).
+- `src/features/clinicvisit/` (all 8 source files: `ClinicVisitConflictPanel.tsx`, `ClinicVisitPage.tsx`, `ClinicVisitSections.tsx`, `api.ts`, `domain.ts`, `messages.ts`, `routes.ts`, `useClinicVisitAppointment.ts`): **100% Stmts / 100% Branch / 100% Funcs / 100% Lines**.
+- `src/app/navigation.ts`: **100% Stmts / 100% Branch / 100% Funcs / 100% Lines**.
+- Targeted suites covering this change: `src/features/clinicvisit/{domain.test.ts,api.test.ts,routes.test.tsx,ClinicVisitPage.test.tsx}`, `src/app/{navigation.test.tsx,routeAccess.test.tsx}`, `tests/app/NavigationDrawer.test.tsx`, `tests/messageParity.test.ts`, and `tests/spec/platform/leaving-unsaved-changes-asks-first.test.ts` — all pass.
 
 ## Review verdicts
 
-- aurevia-plan-reviewer: NO-GO (not run this segment; segment 1 wrote code before review record).
-- aurevia-code-reviewer: NO-GO (not run; code not lint-clean/full-gate green).
-- aurevia-coverage-auditor: NO-GO (not 100%; see Coverage).
-- aurevia-devsecops: NO-GO (not run formally).
+Independent re-check by `review-2148` on `213aa54f20963f585a4172c4b8981c7d0321c68f` (fix range `1bf169f0b..213aa54f2`, full PR range `408791f9e..213aa54f2`):
+
+- code-reviewer: GO (review-2148 re-check: 0 Critical, 0 Required open)
+- coverage-auditor: GO (review-2148 re-check: 100% V8 per-file coverage across all 8 `clinicvisit` files + `navigation.ts`)
+- devsecops: GO (review-2148 re-check: org-switch isolation fixed, zero suppressions/XSS/storage/raw-PII collection, zero lockfile changes)
+- qa-reviewer: GO (review-2148 re-check: all 4 prior Required findings resolved and verified with regression tests)
 
 ## Findings
 
-- `ClinicVisitPage.tsx` is too large/complex for the repo lint rules (`max-lines-per-function`, `complexity`) and needs extraction into smaller components/panels.
-- Vitals are not persisted to a backend endpoint in this slice; code validates/records locally and enforces role gate. Confirm expected backend contract (no clinic vitals endpoint found in generated/openapi names searched).
-- The page assumes appointment version is available via `GET /api/v1/appointments/{id}`; this is used for If-Match on clinic/appointment commands.
-- `reloadAll` and some on-demand appointment fallback branches remain under-covered in the targeted run.
-- Existing test `submits no-show and reschedule with reasons` was made more deterministic (mockImplementation instead of brittle one-shot ordering) to avoid a mock-race causing `items.find is not a function`; behavior unchanged.
+### Prior Required findings (all resolved in `213aa54f2`)
+- Resolved (C4 conflict reload): `ClinicVisitPage.tsx:150-151` now resolves `selected?.appointmentId ?? appt.appointment?.id ?? null` in `reloadAll()`; regression test proves C4 `412` -> Reload -> Check in sends `If-Match` `['5', '6']`.
+- Resolved (Walk-in wrong-patient target): `ClinicVisitPage.tsx:201-203` scopes the `verifyForm.appointmentId` fallback strictly to `selected === null`; regression test proves switching from scheduled `apt-1` to walk-in `patient-2` disables Check in.
+- Resolved (Multi-tenant org-switch isolation): `ClinicVisitPage.tsx:110` resets `facilityCode` and `loadedFacility` on `trackedOrg !== organizationId`; test confirms no `org-1` `facilityCode=MAIN` request reaches `org-2`.
+- Resolved (WCAG `landmark-unique`): `ClinicVisitSections.tsx:153` removes duplicate `aria-labelledby="clinic-worklist-heading"` from the outer `<section>` so `.table-region[role="region"][aria-label={t('worklist')}]` is the single unique `"Worklist"` landmark.
+
+### Non-blocking Optional / Nit items (from `review-2148`, intentionally untouched)
+- Optional: `ClinicVisitPage.tsx:213` — consider a dedicated `canIntake(role)` helper in `domain.ts` instead of reusing `canHandoffRole(role)` for `IntakeSection` (`WorklistPolicy.INTAKE_LINK`).
+- Optional: `useClinicVisitAppointment.ts:159` — validate `MAX_REASON_LENGTH` (200 chars) client-side in `onNoShow` as `validateReschedule` does.
+- Optional: `ClinicVisitPage.tsx:129-138` — guard post-`await` state updates in `runCommand` against a mid-flight `organizationId` switch.
+- Nit: `ClinicVisitPage.test.tsx:388` — `blocks reception vitals submit` unmounts before initial `useApi` settles, emitting a benign React `act(...)` warning on stderr.
+- Nit: `api.ts:283` — trailing blank line at EOF flagged by `git diff --check`.
+- Out-of-scope repository items: adding `clinical_assistant` to the global 12-role `navigation.ts` union, OpenAPI schema projections for `/api/v1/clinic/*`, auto-drafting clinical notes on `open-encounter`, and pre-existing `npm audit` / `apps/patient-mobile` test issues reported above.
 
 ## Lessons for workers
 
-- Run `npx tsc --noEmit` and `npx eslint` for touched files early; this repo has strict boolean-expression/complexity/lines rules that will fail late.
-- Avoid `FormEvent` from React types in this codebase lint setup; use `SyntheticEvent<HTMLFormElement>`.
-- When handlers call both `worklist.reload()` and `loadAppointment()`, tests must use URL-based `mockImplementation` to avoid FIFO mock races.
-
-## Why this is not finished
-
-- The reported coverage-check failure for ClinicVisitPage.tsx was fixed in this repair: targeted clinicvisit coverage is now 100% statements/branches/functions/lines for `ClinicVisitPage.tsx` (`npx vitest run src/features/clinicvisit --coverage --coverage.reporter=text --coverage.include='src/features/clinicvisit/**'`, 4 files / 36 tests passing). Added tests cover reloadAll selected-appointment reload + swallow-failure path, walk-in/null-field row rendering, verify-missing-appointment guard, intake facilityCode fallback, vitals kind onChange + missing-patient validation, and post-checkin refresh failure swallow.
-- Small correctness fix applied: conflict-state error notices now pass `onReload` as well as `onRetry` to `StateView.forTransportError` (conflict uses Reload/onReload; server uses Retry/onRetry).
-- `bash apps/staff-web/check.sh` is still not green (not rerun in this coverage-only repair). Known blocker from prior run: ESLint structural errors in `apps/staff-web/src/features/clinicvisit/ClinicVisitPage.tsx` (`max-lines-per-function` 444/150, `complexity` 34/12).
-- Required review verdicts not completed (plan/code/coverage/devsecops/qa as required by brief).
-
-Exact next step: refactor `ClinicVisitPage.tsx` into smaller components to satisfy `max-lines-per-function`/`complexity` without changing behavior; rerun `bash apps/staff-web/check.sh` and paste final typecheck + coverage lines; then obtain reviewer verdicts.
+- Run `npx tsc --noEmit`, `npx eslint --max-warnings 0`, and `npm run docs` early; strict boolean-expression, complexity (12), `max-lines-per-function` (150), and TypeDoc rules catch structural issues immediately.
+- Use URL-keyed `mockImplementation` (never brittle FIFO `mockResolvedValueOnce` queues) when worklist and appointment reloads run concurrently.
+- Wait for command-button re-enable (`submitting === false`) before firing a second sequential command in tests so `inFlightRef` lock tests stay deterministic.
