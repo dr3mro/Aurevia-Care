@@ -1071,5 +1071,88 @@ class StaleRetryTests(unittest.TestCase):
         retry.assert_called_once_with("TASK-09")
 
 
+class ReturnUnstartedTests(unittest.TestCase):
+    """A claim whose worker GitHub never started costs the task nothing."""
+
+    MATRIX = {"include": [
+        {"kind": "story", "id": "TASK-01", "slot": 2},
+        {"kind": "fix", "id": "FIX-9", "slot": 3},
+    ]}
+    TAKEN = ("- [-] TASK-01 \u00b7 work it\n  - agent: swarm-2\n  - attempts: 5\n"
+             "  - details:\n    stay inside scope\n\n"
+             "- [-] FIX-9 \u00b7 repair\n  - agent: swarm-3\n  - attempts: 1\n")
+
+    def run_return(self, text, jobs="", live=(), saved=True):
+        self.after = text
+
+        def update(edit, message):
+            self.message = message
+            self.after = edit(text)
+            return saved and self.after != text
+
+        read = {"side_effect": jobs} if isinstance(jobs, Exception) else {"return_value": jobs}
+        with mock.patch.dict(os.environ, {"GITHUB_RUN_ID": "77"}), \
+                mock.patch.object(swarm, "repo_slug", return_value="o/r"), \
+                mock.patch.object(swarm, "gh", **read) as gh, \
+                mock.patch.object(swarm, "live_workers", return_value=list(live)), \
+                mock.patch.object(swarm, "update_todo", side_effect=update) as self.update, \
+                mock.patch("builtins.print"):
+            returned = swarm.return_unstarted(self.MATRIX)
+        self.assertIn("repos/o/r/actions/runs/77/jobs?per_page=100", gh.call_args.args)
+        return returned
+
+    def test_a_claim_without_a_worker_gets_its_attempt_back(self):
+        self.assertEqual(self.run_return(self.TAKEN), ["TASK-01"])
+        self.assertIn("- [ ] TASK-01", self.after)
+        self.assertIn("  - attempts: 4", self.after)
+        self.assertNotIn("agent: swarm-2", self.after)
+        self.assertIn("stay inside scope", self.after)
+        # Only stories are claimed in the tracker, so a fix entry is never touched.
+        self.assertIn("- [-] FIX-9", self.after)
+        self.assertIn("1 task(s) that got no worker", self.message)
+
+    def test_a_started_or_live_worker_keeps_its_claim(self):
+        job = "Swarm worker (story, TASK-01, 0, 2) / Work the task\n"
+        for jobs, live in ((job, ()), ("Plan the wave\n", ("TASK-01",))):
+            with self.subTest(jobs=jobs, live=live):
+                self.assertEqual(self.run_return(self.TAKEN, jobs, live), [])
+                self.update.assert_not_called()
+
+    def test_a_claim_released_by_another_plan_still_gets_its_attempt_back(self):
+        text = "- [ ] TASK-01 \u00b7 work it\n  - attempts: 5\n"
+        self.assertEqual(self.run_return(text), ["TASK-01"])
+        self.assertIn("  - attempts: 4", self.after)
+
+    def test_attempts_never_go_below_zero(self):
+        text = self.TAKEN.replace("attempts: 5", "attempts: 0")
+        self.assertEqual(self.run_return(text), ["TASK-01"])
+        self.assertIn("  - attempts: 0", self.after)
+
+    def test_other_states_and_other_claims_are_unchanged(self):
+        for text in (self.TAKEN.replace("swarm-2", "swarm-7"),
+                     self.TAKEN.replace("swarm-2", "orca"),
+                     "- [x] TASK-01 \u00b7 Done\n  - attempts: 2\n",
+                     "- [!] TASK-01 \u00b7 Held\n  - attempts: 2\n",
+                     "- [ ] OTHER-1 \u00b7 Missing target\n"):
+            with self.subTest(text=text):
+                self.assertEqual(self.run_return(text), [])
+                self.assertEqual(self.after, text)
+
+    def test_nothing_is_reported_when_the_tracker_was_not_saved(self):
+        self.assertEqual(self.run_return(self.TAKEN, saved=False), [])
+
+    def test_unreadable_job_records_return_nothing(self):
+        for error in (subprocess.CalledProcessError(1, "gh"), OSError("no gh"),
+                      swarm.CapacityUnavailable("api down")):
+            with self.subTest(error=error):
+                self.assertEqual(self.run_return(self.TAKEN, error), [])
+                self.update.assert_not_called()
+
+    def test_main_dispatches_return_unstarted(self):
+        with mock.patch.object(swarm, "return_unstarted") as back:
+            swarm.main(["return-unstarted", "--matrix", json.dumps(self.MATRIX)])
+        back.assert_called_once_with(self.MATRIX)
+
+
 if __name__ == "__main__":
     unittest.main()
