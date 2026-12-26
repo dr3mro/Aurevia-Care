@@ -150,7 +150,7 @@ export function WorklistSection({
 }: WorklistSectionProps) {
   const { tokens } = useTheme();
   return (
-    <section aria-labelledby="clinic-worklist-heading" style={{ display: 'grid', gap: tokens.spacing.sm }}>
+    <section style={{ display: 'grid', gap: tokens.spacing.sm }}>
       <h2 id="clinic-worklist-heading" style={{ margin: 0 }}>{t('worklist')}</h2>
       {worklist.status === 'loading' && loadedFacility.length > 0 ? <LoadingState /> : null}
       {worklist.status === 'error' ? (

@@ -211,9 +211,10 @@ describe('ClinicVisitPage rendering, i18n, and worklist states', () => {
     });
     const { container } = wrap(<ClinicVisitPage />);
     await loadFacility();
-    const region = container.querySelector<HTMLElement>('.table-region[role="region"]');
-    expect(region).toBeTruthy();
-    expect(region?.tabIndex).toBe(0);
+    const region = screen.getByRole('region', { name: 'Worklist' });
+    expect(region.className).toBe('table-region');
+    expect(region.tabIndex).toBe(0);
+    expect(container.querySelectorAll('.table-region[role="region"]')).toHaveLength(1);
     const btn = screen.getByRole('button', { name: 'Patient apt-1' });
     expect(btn.getAttribute('aria-pressed')).toBe('false');
     expect(btn.closest('tr')?.hasAttribute('aria-selected')).toBe(false);
@@ -648,6 +649,9 @@ describe('ClinicVisitPage concurrency, abort, and org-switch safety', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check in' }));
     await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url.includes('/appointments/apt-1'))).toBe(true));
     expect(sendMock.mock.calls.some((c) => c[0].url.includes('/check-in'))).toBe(false);
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Check in' }).disabled).toBe(false),
+    );
 
     let gets = 0;
     mockRoutes({
@@ -675,8 +679,16 @@ describe('ClinicVisitPage concurrency, abort, and org-switch safety', () => {
         </I18nProvider>
       </ThemeProvider>,
     );
+    expect(screen.getByLabelText<HTMLInputElement>('Facility code').value).toBe('');
     expect(screen.getByLabelText<HTMLInputElement>('Assign to').value).toBe('');
     expect(screen.getByTestId('clinic-selection').textContent).toBe('Select a worklist row to act on it.');
+    expect(
+      sendMock.mock.calls.some(
+        (call) =>
+          call[0].headers['X-Active-Organization'] === 'org-2' &&
+          call[0].url.includes('facilityCode=MAIN'),
+      ),
+    ).toBe(false);
 
     mockRoutes({
       worklist: () => Promise.resolve([worklistItem({ appointmentId: null, intakeReason: 'walk', patientId: 'pw' })]),
@@ -710,5 +722,58 @@ describe('ClinicVisitPage concurrency, abort, and org-switch safety', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
     second.unmount();
     resolvePending(appointmentView(2));
+  });
+});
+
+describe('ClinicVisitPage review fix regressions', () => {
+  it('reloads a C4 booked appointment after 412 so retry sends the fresh If-Match version', async () => {
+    let version = 5;
+    mockRoutes({
+      appointment: () => Promise.resolve(appointmentView(version, 'apt-c4')),
+      post: (descriptor) => {
+        if (descriptor.url.includes('/apt-c4/check-in') && descriptor.headers['If-Match'] === '5') {
+          version = 6;
+          return Promise.reject(transportFailure('conflict', 'corr-c4-stale'));
+        }
+        return Promise.resolve(worklistItem({ appointmentId: 'apt-c4', version: 2 }));
+      },
+    });
+    wrap(<ClinicVisitPage />);
+    fireEvent.change(screen.getByLabelText('Appointment ID'), { target: { value: 'apt-c4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check in' }));
+    const errBox = await screen.findByTestId('clinic-command-error');
+    fireEvent.click(within(errBox).getByRole('button', { name: 'Reload' }));
+    await waitFor(() =>
+      expect(
+        sendMock.mock.calls.filter(
+          (call) => call[0].method === 'GET' && call[0].url.includes('/appointments/apt-c4'),
+        ).length,
+      ).toBeGreaterThanOrEqual(2),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Check in' }).disabled).toBe(false),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Check in' }));
+    await screen.findByText('Patient checked in.');
+    const checkIns = sendMock.mock.calls.filter((call) => call[0].url.includes('/apt-c4/check-in'));
+    expect(checkIns.map((call) => call[0].headers['If-Match'])).toEqual(['5', '6']);
+  });
+
+  it('disables Check in when switching from a scheduled row to a walk-in row', async () => {
+    mockRoutes({
+      worklist: () =>
+        Promise.resolve([
+          worklistItem({ id: 'wl-1', appointmentId: 'apt-1', patientId: 'patient-1' }),
+          worklistItem({ id: 'wl-2', appointmentId: null, intakeReason: 'walk', patientId: 'patient-2', startsAt: null }),
+        ]),
+    });
+    wrap(<ClinicVisitPage />);
+    await loadFacility();
+    await selectRow('Patient apt-1');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Check in' }).disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Patient patient-2' }));
+    expect(screen.getByTestId('clinic-selection').textContent).toContain('patient-2');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Check in' }).disabled).toBe(true);
   });
 });

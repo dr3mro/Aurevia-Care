@@ -107,7 +107,8 @@ export function ClinicVisitPage() {
   const setError = useCallback((field: keyof FieldErrors, message: string) => { setErrors((prev) => ({ ...prev, [field]: message })); }, []);
 
   if (trackedOrg !== organizationId) {
-    setTrackedOrg(organizationId); setSelectedId(null); setCommandError(undefined); setStatus('');
+    setTrackedOrg(organizationId); setFacilityCode(''); setLoadedFacility('');
+    setSelectedId(null); setCommandError(undefined); setStatus('');
     setVerifyForm(INITIAL_VERIFY); setIntakeForm(INITIAL_INTAKE); setStaffForm(INITIAL_STAFF);
     setVitalForm(INITIAL_VITAL); setActionForm(INITIAL_ACTION); setErrors(EMPTY_ERRORS);
     setCompareOpen(false); setCopyText(null); setCopyNotice('');
@@ -146,8 +147,8 @@ export function ClinicVisitPage() {
   const reloadAll = useCallback(() => {
     setCommandError(undefined);
     worklist.reload();
-    const id = selected?.appointmentId;
-    if (id !== undefined && id !== null) { void appt.loadAppointment(id).catch(() => undefined); }
+    const id = selected?.appointmentId ?? appt.appointment?.id ?? null;
+    if (id !== null) { void appt.loadAppointment(id).catch(() => undefined); }
   }, [worklist, selected, appt]);
   const onCopy = () => { void copySnapshot(formatClinicDraftSnapshot(drafts), t).then(({ notice, fallback }) => { setCopyNotice(notice); setCopyText(fallback); }); };
   const recoveryActions = { onRetry: reloadAll, onReload: reloadAll, onCompare: () => setCompareOpen(true), onCopy, onSignIn: () => navigate('/signed-out') };
@@ -197,7 +198,9 @@ export function ClinicVisitPage() {
 
   const receptionAllowed = canManageReception(role);
   const selectedAppointmentId = selected?.appointmentId ?? null;
-  const checkInAppointmentId = selectedAppointmentId ?? (verifyForm.appointmentId.trim().length > 0 ? verifyForm.appointmentId.trim() : null);
+  const typedAppointmentId = verifyForm.appointmentId.trim();
+  const fallbackAppointmentId = typedAppointmentId.length > 0 ? typedAppointmentId : null;
+  const checkInAppointmentId = selected !== null ? selected.appointmentId : fallbackAppointmentId;
   return (
     <div className="page" data-breakpoint={breakpoint} aria-busy={submitting} style={{ display: 'grid', gap: tokens.spacing.lg, minInlineSize: 0 }}>
       <h1 style={{ margin: 0, fontSize: 'var(--sc-type-heading-size)', lineHeight: 'var(--sc-type-heading-line-height)' }}>{t('title')}</h1>
