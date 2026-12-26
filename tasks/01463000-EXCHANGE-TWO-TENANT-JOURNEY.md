@@ -1,6 +1,7 @@
-- [ ] EXCHANGE-TWO-TENANT-JOURNEY · Prove clinic, laboratory, radiology and pharmacy working as separate organizations
+- [-] EXCHANGE-TWO-TENANT-JOURNEY · Prove clinic, laboratory, radiology and pharmacy working as separate organizations
+  - agent: swarm-9
+  - attempts: 1
   - priority: high
-  - attempts: 0
   - requirements: PRD-02, XCH-01, XCH-03, ARC-02
   - scope: apps/api/src/test/java/com/aurevia/acceptance/exchangejourney
   - details:
