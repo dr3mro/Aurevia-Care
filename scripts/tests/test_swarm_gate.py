@@ -79,6 +79,28 @@ class ClassificationTests(unittest.TestCase):
     def test_worker_branch_and_title(self):
         self.assertEqual(gate.classify_pull_request("swarm/TASK-01-7")[0], gate.WORKER)
         self.assertEqual(gate.classify_pull_request("odd/x", title="OTHER-9: fix")[0], gate.WORKER)
+        self.assertEqual(
+            gate.classify_pull_request("swarm/SCHEDULING-ADMIN-WEB-2084"),
+            (gate.WORKER, "SCHEDULING-ADMIN-WEB"),
+        )
+        self.assertEqual(
+            gate.classify_pull_request("odd/x", title="SCHEDULING-ADMIN-WEB: Staff web"),
+            (gate.WORKER, "SCHEDULING-ADMIN-WEB"),
+        )
+        self.assertEqual(
+            gate.classify_pull_request("swarm/BAD-1"),
+            (gate.UNKNOWN, ""),
+        )
+        self.assertEqual(
+            gate.classify_pull_request("swarm/BAD-1-2"),
+            (gate.WORKER, "BAD-1"),
+        )
+
+    def test_single_word_uppercase_title_without_digits_is_human(self):
+        self.assertEqual(
+            gate.classify_pull_request("feature/x", title="FOO: bar"),
+            (gate.HUMAN, ""),
+        )
 
     def test_conventional_commit_prefix_is_not_a_worker(self):
         for prefix in ("feat", "fix", "docs", "chore", "refactor"):
@@ -1316,6 +1338,26 @@ class ValidateTasksCommandTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertNotIn("Traceback", err)
         self.assertIn("unreadable", err.lower())
+
+    def test_task_identifier_accepts_hyphenated_uppercase_and_numeric_ids(self):
+        for task_id in ("SCHEDULING-ADMIN-WEB", "01320000"):
+            with self.subTest(task_id=task_id):
+                checks = {
+                    c.name: c.state
+                    for c in gate.validate_task_metadata(f"- [-] {task_id} · work it\n", task_id, 42)
+                }
+                self.assertEqual(checks["task_identifier"], gate.PASSED)
+
+    def test_all_repo_task_ids_match_task_id_pattern(self):
+        task_dir = ROOT / "tasks"
+        ids = []
+        for path in sorted(task_dir.glob("*.md")):
+            match = gate.TASK_LINE.search(path.read_text(encoding="utf-8"))
+            if match is not None:
+                ids.append((path.name, match.group(2)))
+        self.assertGreater(len(ids), 0)
+        invalid = [(name, tid) for name, tid in ids if not gate.TASK_ID.fullmatch(tid)]
+        self.assertEqual(invalid, [])
 
 
 if __name__ == "__main__":
