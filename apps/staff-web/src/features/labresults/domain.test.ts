@@ -4,15 +4,20 @@ import { blasts, emptyReport, entererSubject, hemoglobin, nonCriticalReport, pot
 import {
   canCorrectState,
   canEnterInErrorState,
+  canReleaseState,
+  canSaveState,
   canVerify,
   canVerifyState,
   displayObservation,
   draftValueForRow,
   glyphForFlag,
   hasCriticalResult,
+  normalizeQualifierSymbol,
   parseQualifiedDraft,
+  syncObservationKind,
   toResultReport,
   toResultRow,
+  toWireQualifier,
 } from './domain';
 import type { ObservationView, ReportView } from './api';
 
@@ -55,10 +60,47 @@ describe('lab result domain mapping', () => {
   it('maps an observation to a row preserving qualifier and values', () => {
     const row = toResultRow(makeObservation({ qualifier: '<', value: '5', abnormalFlag: 'critical' }));
     expect(row.id).toBe('GLU');
+    expect(row.kind).toBe('qualified_numeric');
     expect(row.qualifier).toBe('<');
     expect(row.value).toBe('5');
     expect(row.flag).toBe('critical');
     expect(row.previous).toBeNull();
+  });
+  it('normalizes backend qualifier enum names and syncs kind on response mapping', () => {
+    expect(toResultRow(makeObservation({ kind: 'qualified_numeric', qualifier: 'lt', value: '5' }))).toMatchObject({
+      kind: 'qualified_numeric',
+      qualifier: '<',
+    });
+    expect(toResultRow(makeObservation({ kind: 'numeric', qualifier: 'LTE', value: '10' }))).toMatchObject({
+      kind: 'qualified_numeric',
+      qualifier: '<=',
+    });
+    expect(toResultRow(makeObservation({ kind: 'qualified_numeric', qualifier: 'gt', value: '100' }))).toMatchObject({
+      kind: 'qualified_numeric',
+      qualifier: '>',
+    });
+    expect(toResultRow(makeObservation({ kind: 'qualified_numeric', qualifier: 'GTE', value: '0' }))).toMatchObject({
+      kind: 'qualified_numeric',
+      qualifier: '>=',
+    });
+    expect(toResultRow(makeObservation({ kind: 'qualified_numeric', qualifier: 'none', value: '7' }))).toMatchObject({
+      kind: 'numeric',
+      qualifier: null,
+    });
+    expect(toResultRow(makeObservation({ kind: 'numeric', qualifier: '', value: '7' }))).toMatchObject({
+      kind: 'numeric',
+      qualifier: null,
+    });
+    expect(toResultRow(makeObservation({ kind: 'text', presence: 'unknown', value: null, textValue: null }))).toMatchObject({
+      kind: 'text',
+      presence: 'unknown',
+      qualifier: null,
+    });
+    expect(toResultRow(makeObservation({ kind: 'coded', presence: 'absent', value: null, codedValue: null }))).toMatchObject({
+      kind: 'coded',
+      presence: 'absent',
+      qualifier: null,
+    });
   });
   it('maps null-ish observation fields to safe defaults', () => {
     const row = toResultRow(makeObservation({ unit: null, abnormalFlag: null, method: 'm', instrument: 'i' }));
@@ -134,6 +176,64 @@ describe('parseQualifiedDraft', () => {
   });
 });
 
+describe('qualifier wire conversion and kind synchronization', () => {
+  it('normalizes symbols, enum names, empty, exact, and unknown qualifiers', () => {
+    expect(normalizeQualifierSymbol(null)).toBeNull();
+    expect(normalizeQualifierSymbol('')).toBeNull();
+    expect(normalizeQualifierSymbol('=')).toBeNull();
+    expect(normalizeQualifierSymbol('none')).toBeNull();
+    expect(normalizeQualifierSymbol('lt')).toBe('<');
+    expect(normalizeQualifierSymbol(' <= ')).toBe('<=');
+    expect(normalizeQualifierSymbol('GT')).toBe('>');
+    expect(normalizeQualifierSymbol('>=')).toBe('>=');
+    expect(normalizeQualifierSymbol('~')).toBe('~');
+  });
+
+  it('converts display symbols and enum names to backend Qualifier enum values', () => {
+    expect(toWireQualifier(null)).toBe('none');
+    expect(toWireQualifier('')).toBe('none');
+    expect(toWireQualifier('=')).toBe('none');
+    expect(toWireQualifier('NONE')).toBe('none');
+    expect(toWireQualifier('<')).toBe('lt');
+    expect(toWireQualifier('lt')).toBe('lt');
+    expect(toWireQualifier('>')).toBe('gt');
+    expect(toWireQualifier('GT')).toBe('gt');
+    expect(toWireQualifier('<=')).toBe('lte');
+    expect(toWireQualifier('lte')).toBe('lte');
+    expect(toWireQualifier('>=')).toBe('gte');
+    expect(toWireQualifier('GTE')).toBe('gte');
+    expect(toWireQualifier(' ~ ')).toBe('~');
+  });
+
+  it('synchronizes numeric and qualified_numeric kinds without changing text or coded', () => {
+    expect(syncObservationKind('numeric', '<')).toBe('qualified_numeric');
+    expect(syncObservationKind('numeric', 'lte')).toBe('qualified_numeric');
+    expect(syncObservationKind('numeric', '>')).toBe('qualified_numeric');
+    expect(syncObservationKind('numeric', '>=')).toBe('qualified_numeric');
+    expect(syncObservationKind('qualified_numeric', null)).toBe('numeric');
+    expect(syncObservationKind('qualified_numeric', 'none')).toBe('numeric');
+    expect(syncObservationKind('text', '<')).toBe('text');
+    expect(syncObservationKind('coded', 'lt')).toBe('coded');
+  });
+
+  it('round-trips qualified draft strings including <=10, >100, >=0, and exact numeric', () => {
+    const cases: [string, string, string, string | null][] = [
+      ['<5', 'qualified_numeric', 'lt', '5'],
+      ['<=10', 'qualified_numeric', 'lte', '10'],
+      ['>100', 'qualified_numeric', 'gt', '100'],
+      ['>=0', 'qualified_numeric', 'gte', '0'],
+      ['42.5', 'numeric', 'none', '42.5'],
+    ];
+    for (const [draft, expectedKind, expectedQualifier, expectedValue] of cases) {
+      const parsed = parseQualifiedDraft(draft);
+      const wireQualifier = toWireQualifier(parsed.qualifier);
+      expect(syncObservationKind('numeric', wireQualifier)).toBe(expectedKind);
+      expect(wireQualifier).toBe(expectedQualifier);
+      expect(parsed.value).toBe(expectedValue);
+    }
+  });
+});
+
 describe('displayObservation', () => {
   it('includes unit when present', () => {
     const row = toResultRow(makeObservation({ value: '5', unit: 'mg/L' }));
@@ -166,20 +266,41 @@ describe('displayObservation', () => {
 });
 
 describe('verification and state rules', () => {
-  it('canVerify requires a different non-empty verifier', () => {
+  it('canVerify requires a different non-empty verifier with whitespace trimmed on both sides', () => {
     expect(canVerify('a', '')).toBe(false);
     expect(canVerify('a', '   ')).toBe(false);
     expect(canVerify('a', 'a')).toBe(false);
+    expect(canVerify(' a ', 'a')).toBe(false);
+    expect(canVerify('a', ' a ')).toBe(false);
     expect(canVerify('a', 'b')).toBe(true);
   });
-  it('state guards', () => {
+  it('enforces backend VerificationState transition matrix', () => {
+    expect(canSaveState('preliminary')).toBe(true);
+    expect(canSaveState('final')).toBe(false);
+    expect(canSaveState('corrected')).toBe(false);
+    expect(canSaveState('entered_in_error')).toBe(false);
+
     expect(canVerifyState('preliminary')).toBe(true);
     expect(canVerifyState('final')).toBe(false);
+    expect(canVerifyState('corrected')).toBe(false);
+    expect(canVerifyState('entered_in_error')).toBe(false);
+
+    expect(canCorrectState('preliminary')).toBe(false);
     expect(canCorrectState('final')).toBe(true);
     expect(canCorrectState('corrected')).toBe(true);
-    expect(canCorrectState('preliminary')).toBe(true);
-    expect(canEnterInErrorState('entered_in_error')).toBe(false);
+    expect(canCorrectState('entered_in_error')).toBe(false);
+    expect(canCorrectState('unknown')).toBe(false);
+
+    expect(canReleaseState('preliminary')).toBe(false);
+    expect(canReleaseState('final')).toBe(true);
+    expect(canReleaseState('corrected')).toBe(true);
+    expect(canReleaseState('entered_in_error')).toBe(false);
+
+    expect(canEnterInErrorState('preliminary')).toBe(true);
     expect(canEnterInErrorState('final')).toBe(true);
+    expect(canEnterInErrorState('corrected')).toBe(true);
+    expect(canEnterInErrorState('entered_in_error')).toBe(false);
+    expect(canEnterInErrorState('unknown')).toBe(false);
   });
   it('detects critical result', () => {
     expect(hasCriticalResult([toResultRow(makeObservation({ abnormalFlag: 'critical' }))])).toBe(true);
