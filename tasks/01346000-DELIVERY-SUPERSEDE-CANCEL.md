@@ -1,7 +1,7 @@
-- [-] DELIVERY-SUPERSEDE-CANCEL · Cancel superseded Delivery runs on the same branch
-  - agent: orca
+- [x] DELIVERY-SUPERSEDE-CANCEL · Cancel superseded Delivery runs on the same branch
   - scope: .github/workflows/delivery.yml, scripts/tests/test_workflow_concurrency.py, docs/reference/testing-guide.md, docs/swarm/EFFICIENCY.md, .opencode/config/README-SETUP.md, .opencode/config/WORKSPACE.md, .opencode/skills/aurevia-github-workflow/SKILL.md
   - evidence:
+    On main in 1632dc168 (git history, checked 2026-12-25); the mark was never updated.
     - Red first: `python3 -I -m unittest discover -s scripts/tests -p test_workflow_concurrency.py -q` failed on the pinned group/cancel expression and docs assertions before production YAML changed.
     - Green (tool): same command -> `Ran 18 tests ... OK`; full `python3 -I -m unittest discover -s scripts/tests -q` -> `Ran 2022 tests ... OK`; `REQUIRE_PY_COVERAGE=1 COVERAGE_BASE=HEAD bash scripts/python-coverage.sh` -> `python coverage: every changed script line is covered`.
     - Policy (tool): `check-constraints.py`, `check-secrets.py`, `check-docs.py`, `check-names.py`, `check-wiring.py`, `gen-opencode.py` all exit 0; `actionlint .github/workflows/delivery.yml` -> no output.
