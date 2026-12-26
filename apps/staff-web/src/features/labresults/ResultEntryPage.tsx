@@ -90,7 +90,7 @@ function toObservationInput(row: ResultReport['rows'][number], draft: string): O
 
 interface LoadedData {
   report: ReportView;
-  accession: AccessionDetailResponse | null;
+  accession: AccessionDetailResponse;
 }
 
 /**
@@ -99,10 +99,10 @@ interface LoadedData {
  */
 export function ResultEntryPage({ currentUser = '', reportId: reportIdProp }: ResultEntryPageProps) {
   const organizationId = useActiveOrganization();
-  return <ResultEntryContent key={organizationId} organizationId={organizationId} currentUser={currentUser} reportIdProp={reportIdProp} />;
+  return <ResultEntryLoader key={organizationId} organizationId={organizationId} currentUser={currentUser} reportIdProp={reportIdProp} />;
 }
 
-function ResultEntryContent({
+function ResultEntryLoader({
   organizationId,
   currentUser,
   reportIdProp,
@@ -111,16 +111,8 @@ function ResultEntryContent({
   currentUser: string;
   reportIdProp: string | undefined;
 }) {
-  const { locale } = useI18n();
   const { params } = useRoute();
   const reportId = reportIdProp ?? params.id ?? '';
-  const [edits, setEdits] = useState<Record<string, string>>({});
-  const [editsKey, setEditsKey] = useState('');
-  const [reason, setReason] = useState('');
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [overrideReport, setOverrideReport] = useState<ReportView | null>(null);
-
   const result = useApi<LoadedData>(
     async () => {
       const report = await readReport(reportId, organizationId);
@@ -130,53 +122,73 @@ function ResultEntryContent({
     [reportId],
   );
 
-  const reportView = overrideReport ?? (result.status === 'ready' ? result.data.report : null);
-  const accession = result.status === 'ready' ? result.data.accession : null;
+  if (result.status === 'loading') {
+    return <LoadingState />;
+  }
+  if (result.status === 'error') {
+    return StateView.forTransportError(result.error, { onRetry: result.reload });
+  }
+  return (
+    <ResultEntryContent
+      key={`${result.data.report.reportId}:${result.data.report.version}`}
+      organizationId={organizationId}
+      currentUser={currentUser}
+      initialData={result.data}
+    />
+  );
+}
 
-  const report = useMemo(() => {
-    if (!reportView) {
-      return null;
-    }
-    const label = accession?.accession.accessionNo ?? reportView.specimenId;
-    return toResultReport(reportView, label);
-  }, [reportView, accession]);
+function ResultEntryContent({
+  organizationId,
+  currentUser,
+  initialData,
+}: {
+  organizationId: string;
+  currentUser: string;
+  initialData: LoadedData;
+}) {
+  const { locale } = useI18n();
+  const [data, setData] = useState<LoadedData>(initialData);
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState('');
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const reportKey = report ? `${report.id}:${report.version}` : '';
+  const report = useMemo(
+    () => toResultReport(data.report, data.accession.accession.accessionNo),
+    [data],
+  );
+
   const baseDrafts = useMemo(() => {
-    if (!report) {
-      return {};
-    }
     const next: Record<string, string> = {};
     for (const row of report.rows) {
       next[row.id] = draftValueForRow(row);
     }
     return next;
   }, [report]);
-  const drafts = editsKey === reportKey ? { ...baseDrafts, ...edits } : baseDrafts;
+  const drafts = { ...baseDrafts, ...edits };
 
   const handleValueChange = useCallback((rowId: string, value: string) => {
     setEdits((current) => ({ ...current, [rowId]: value }));
-    setEditsKey(reportKey);
     setStatusMessage(null);
-  }, [reportKey]);
+  }, []);
 
   const handleReasonChange = useCallback((value: string) => {
     setReason(value);
   }, []);
 
-  function accessionInfo(r: ResultReport): { accessionNo: string; accessionIssuer: string } {
-    const acc = accession?.accession;
-    return { accessionNo: acc?.accessionNo ?? r.accession, accessionIssuer: acc?.accessionIssuer ?? 'UNKNOWN' };
-  }
+  const accession = {
+    accessionNo: data.accession.accession.accessionNo,
+    accessionIssuer: data.accession.accession.accessionIssuer,
+  };
 
   async function runAction(action: () => Promise<ReportView>, successMessage: string): Promise<void> {
     try {
       const updated = await action();
-      setOverrideReport(updated);
+      setData({ report: updated, accession: data.accession });
       // Clear local edits so a post-success edit does not resurrect stale values
       // over the fresh server revision.
       setEdits({});
-      setEditsKey('');
       setErrorMessage(null);
       setStatusMessage(successMessage);
     } catch (failure: unknown) {
@@ -188,10 +200,10 @@ function ResultEntryContent({
 
   async function handleSave(r: ResultReport) {
     const body = {
-      patientId: r.patientId, accessionNo: accessionInfo(r).accessionNo, accessionIssuer: accessionInfo(r).accessionIssuer,
+      patientId: r.patientId, accessionNo: accession.accessionNo, accessionIssuer: accession.accessionIssuer,
       expectedVersion: r.version, owner: r.enteredBy, queue: 'critical-queue', dueAfter: null, escalation: null,
       observations: r.rows.map((row) => {
-        const edited = editsKey === reportKey ? edits[row.id] : undefined;
+        const edited = edits[row.id];
         return toObservationInput(row, edited ?? draftValueForRow(row));
       }),
     };
@@ -200,12 +212,12 @@ function ResultEntryContent({
 
   async function handleVerify(r: ResultReport) {
     const verifierLabel = currentUser.trim() !== '' ? currentUser : r.enteredBy;
-    await runAction(() => verifyReport(r.id, decisionBody(r, accessionInfo(r), null), organizationId), labMessage(locale, 'verifiedStatus', { subject: verifierLabel }));
+    await runAction(() => verifyReport(r.id, decisionBody(r, accession, null), organizationId), labMessage(locale, 'verifiedStatus', { subject: verifierLabel }));
   }
 
   async function handleDecision(r: ResultReport, kind: 'correct' | 'error') {
     const trimmed = reason.trim();
-    const body = decisionBody(r, accessionInfo(r), trimmed);
+    const body = decisionBody(r, accession, trimmed);
     if (kind === 'correct') {
       await runAction(() => correctReport(r.id, body, organizationId), labText(locale, 'correctStatus'));
       return;
@@ -213,13 +225,7 @@ function ResultEntryContent({
     await runAction(() => enterReportInError(r.id, body, organizationId), labMessage(locale, 'enteredInErrorStatus', { reason: trimmed }));
   }
 
-  if (result.status === 'loading') {
-    return <LoadingState />;
-  }
-  if (result.status === 'error') {
-    return StateView.forTransportError(result.error, { onRetry: result.reload });
-  }
-  if (!report || report.rows.length === 0) {
+  if (report.rows.length === 0) {
     return <EmptyState />;
   }
 
