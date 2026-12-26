@@ -1,7 +1,12 @@
 import { formatInstant } from '../../i18n/format';
 import type { Locale } from '../../i18n/messages';
 import { fillMessagePlaceholders } from '../duplicates/messagePlaceholders';
-import type { DifferenceKind, ReleaseState, ReleaseVisibility } from './domain';
+import type {
+  DifferenceKind,
+  ReleaseLifecycleState,
+  ReleaseState,
+  ReleaseVisibility,
+} from './domain';
 
 /**
  * English and Arabic labels for report release, correction and withdrawal.
@@ -15,7 +20,6 @@ import type { DifferenceKind, ReleaseState, ReleaseVisibility } from './domain';
 /** Every label key used by the release screen, in both locales. */
 export const releaseKeys = [
   'title',
-  'syntheticNotice',
   'comparisonCaption',
   'colTest',
   'colBefore',
@@ -28,6 +32,8 @@ export const releaseKeys = [
   'noDifferences',
   'valueNotPresent',
   'correctionRegion',
+  'replacementRevisionLabel',
+  'replacementRevisionError',
   'changeLabel',
   'reasonLabel',
   'reasonRequiredError',
@@ -50,9 +56,16 @@ export const releaseKeys = [
   'visibilityReleased',
   'visibilityWithheld',
   'statePreliminary',
+  'stateHeld',
   'stateFinal',
   'stateCorrected',
   'stateWithdrawn',
+  'stateUnknown',
+  'conflictError',
+  'forbiddenError',
+  'sessionExpiredError',
+  'invalidError',
+  'saveFailedError',
 ] as const;
 
 /** One release label key. */
@@ -62,7 +75,6 @@ export type ReleaseMessageKey = (typeof releaseKeys)[number];
 export const releaseMessages: Record<Locale, Record<ReleaseMessageKey, string>> = {
   en: {
     title: 'Laboratory report release and corrections',
-    syntheticNotice: 'Synthetic data only. No patient record or analyser is connected.',
     comparisonCaption: 'Side-by-side revision comparison for accession {accession}',
     colTest: 'Test',
     colBefore: 'Original (v{version})',
@@ -75,6 +87,9 @@ export const releaseMessages: Record<Locale, Record<ReleaseMessageKey, string>> 
     noDifferences: 'No observations changed between these revisions.',
     valueNotPresent: 'Not present in this revision',
     correctionRegion: 'Correction',
+    replacementRevisionLabel: 'Replacement revision ID (required)',
+    replacementRevisionError:
+      'Enter a different revision ID (3–128 letters, digits, ., _, :, or -).',
     changeLabel: 'What changed',
     reasonLabel: 'Reason for correction (required)',
     reasonRequiredError: 'State why this correction is needed before recording it.',
@@ -98,13 +113,23 @@ export const releaseMessages: Record<Locale, Record<ReleaseMessageKey, string>> 
     visibilityReleased: 'Released',
     visibilityWithheld: 'Not visible',
     statePreliminary: 'Preliminary',
+    stateHeld: 'Held for review',
     stateFinal: 'Final',
     stateCorrected: 'Corrected',
     stateWithdrawn: 'Withdrawn',
+    stateUnknown: 'Unknown state',
+    conflictError:
+      'This release was changed by someone else. Your typed values are kept so you can review and try again.',
+    forbiddenError:
+      'You do not have permission to perform this release action. Your typed values are kept.',
+    sessionExpiredError:
+      'Your session has expired. Sign in again; your typed values are kept here.',
+    invalidError:
+      'The server rejected this release input. Review the values and try again; your typed values are kept.',
+    saveFailedError: 'The release action could not be saved. Your typed values are still here.',
   },
   ar: {
     title: 'إصدار تقارير المختبر والتصحيحات',
-    syntheticNotice: 'بيانات توضيحية فقط؛ لا يوجد سجل مريض أو جهاز تحليل متصل.',
     comparisonCaption: 'مقارنة المراجعات جنبًا إلى جنب للوصول {accession}',
     colTest: 'الاختبار',
     colBefore: 'الأصلي (إصدار {version})',
@@ -117,6 +142,9 @@ export const releaseMessages: Record<Locale, Record<ReleaseMessageKey, string>> 
     noDifferences: 'لم تتغيّر أي ملاحظة بين هاتين المراجعتين.',
     valueNotPresent: 'غير موجود في هذه المراجعة',
     correctionRegion: 'التصحيح',
+    replacementRevisionLabel: 'معرّف المراجعة البديلة (مطلوب)',
+    replacementRevisionError:
+      'أدخل معرّف مراجعة مختلفًا (3 إلى 128 حرفًا أو رقمًا أو الرموز . _ : -).',
     changeLabel: 'ما الذي تغيّر',
     reasonLabel: 'سبب التصحيح (مطلوب)',
     reasonRequiredError: 'اذكر سبب التصحيح قبل تسجيله.',
@@ -139,9 +167,19 @@ export const releaseMessages: Record<Locale, Record<ReleaseMessageKey, string>> 
     visibilityReleased: 'تم الإصدار',
     visibilityWithheld: 'غير ظاهر',
     statePreliminary: 'أولي',
+    stateHeld: 'معلّق للمراجعة',
     stateFinal: 'نهائي',
     stateCorrected: 'مُصحّح',
     stateWithdrawn: 'مُسحوب',
+    stateUnknown: 'حالة غير معروفة',
+    conflictError:
+      'تم تغيير هذا الإصدار بواسطة شخص آخر. القيم التي كتبتها محفوظة للمراجعة والمحاولة مرة أخرى.',
+    forbiddenError: 'ليست لديك صلاحية لتنفيذ إجراء الإصدار هذا. القيم التي كتبتها محفوظة.',
+    sessionExpiredError:
+      'انتهت صلاحية الجلسة. سجّل الدخول مرة أخرى؛ القيم التي كتبتها محفوظة هنا.',
+    invalidError:
+      'رفض الخادم مدخلات الإصدار هذه. راجع القيم وحاول مرة أخرى؛ القيم التي كتبتها محفوظة.',
+    saveFailedError: 'تعذّر حفظ إجراء الإصدار. القيم التي كتبتها ما زالت موجودة.',
   },
 };
 
@@ -183,6 +221,25 @@ const STATE_KEYS: Readonly<Record<ReleaseState, ReleaseMessageKey>> = {
 /** Resolve the word for a report state. */
 export function stateKey(state: ReleaseState): ReleaseMessageKey {
   return STATE_KEYS[state];
+}
+
+/** Backend release lifecycle label keys, indexed by normalized state. */
+const LIFECYCLE_STATE_KEYS: Readonly<Record<ReleaseLifecycleState, ReleaseMessageKey>> = {
+  HELD: 'stateHeld',
+  AUTHORIZED: 'stateFinal',
+  WITHDRAWN: 'stateWithdrawn',
+  CORRECTED: 'stateCorrected',
+  UNKNOWN: 'stateUnknown',
+};
+
+/**
+ * Resolve the localized word for a normalized backend release lifecycle state.
+ *
+ * @param state - Normalized backend `ReleaseLifecycleState`.
+ * @returns Localized message key.
+ */
+export function lifecycleStateKey(state: ReleaseLifecycleState): ReleaseMessageKey {
+  return LIFECYCLE_STATE_KEYS[state];
 }
 
 /** Visibility label keys, indexed by visibility. */

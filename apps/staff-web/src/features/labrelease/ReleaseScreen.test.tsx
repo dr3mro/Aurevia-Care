@@ -30,6 +30,11 @@ function renderScreen(
     state?: ReleaseState;
     withdrawal?: typeof withdrawalDetail | null;
     correction?: CorrectionValues;
+    correctedRevisionId?: string;
+    currentRevisionId?: string;
+    releaseState?: 'HELD' | 'AUTHORIZED' | 'WITHDRAWN' | 'CORRECTED' | 'UNKNOWN';
+    patientVisibleNow?: boolean;
+    busy?: boolean;
     withdrawReason?: string;
     correctionNotice?: string | null;
     before?: typeof originalRevision;
@@ -37,27 +42,30 @@ function renderScreen(
   } = {},
 ) {
   const onCorrectionChange = vi.fn();
+  const onCorrectedRevisionIdChange = vi.fn();
   const onWithdrawReasonChange = vi.fn();
   const onCorrect = vi.fn();
   const onWithdraw = vi.fn();
-  renderWithLocale(
-    <ReleaseScreen
-      before={options.before ?? originalRevision}
-      after={options.after ?? correctedRevision}
-      state={options.state ?? 'final'}
-      withdrawal={options.withdrawal === undefined ? null : options.withdrawal}
-      locale={options.locale ?? 'en'}
-      correction={options.correction ?? { changeSummary: proposedChange, reason: '' }}
-      withdrawReason={options.withdrawReason ?? ''}
-      correctionNotice={options.correctionNotice ?? null}
-      onCorrectionChange={onCorrectionChange}
-      onWithdrawReasonChange={onWithdrawReasonChange}
-      onCorrect={onCorrect}
-      onWithdraw={onWithdraw}
-    />,
-    options.locale ?? 'en',
-  );
-  return { onCorrectionChange, onWithdrawReasonChange, onCorrect, onWithdraw };
+  const props = {
+    before: originalRevision,
+    after: correctedRevision,
+    state: 'final' as ReleaseState,
+    withdrawal: null,
+    locale: 'en' as Locale,
+    correction: { changeSummary: proposedChange, reason: '' },
+    withdrawReason: '',
+    correctionNotice: null,
+    currentRevisionId: 'rev-1',
+    correctedRevisionId: 'rev-2',
+    ...options,
+    onCorrectionChange,
+    onCorrectedRevisionIdChange,
+    onWithdrawReasonChange,
+    onCorrect,
+    onWithdraw,
+  };
+  const view = renderWithLocale(<ReleaseScreen {...props} />, props.locale);
+  return { ...view, onCorrectionChange, onCorrectedRevisionIdChange, onWithdrawReasonChange, onCorrect, onWithdraw };
 }
 
 describe('LAB-02 side-by-side revision comparison', () => {
@@ -96,8 +104,9 @@ describe('LAB-02 side-by-side revision comparison', () => {
 });
 
 describe('LAB-02 correction form', () => {
-  it('requires a reason and keeps the proposed change visible', () => {
+  it('requires a reason, keeps the proposed change visible, and omits hardcoded lang="en" on textareas', () => {
     renderScreen();
+    expect(screen.queryByText(/Synthetic data only/i)).toBeNull();
     const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Record correction' });
     expect(button.disabled).toBe(true);
     expect(screen.getByTestId('correction-reason-required').textContent).toContain(
@@ -105,7 +114,24 @@ describe('LAB-02 correction form', () => {
     );
     const summary = screen.getByLabelText<HTMLTextAreaElement>('What changed');
     expect(summary.value).toBe(proposedChange);
-    expect(summary.getAttribute('lang')).toBe('en');
+    expect(summary.getAttribute('lang')).toBeNull();
+    expect(summary.getAttribute('dir')).toBe('auto');
+    expect(screen.getByLabelText('Reason for correction (required)').getAttribute('lang')).toBeNull();
+    expect(screen.getByLabelText('Reason for withdrawal (required)').getAttribute('lang')).toBeNull();
+  });
+
+  it('rejects a blank or identical replacement revision id', () => {
+    const { onCorrectedRevisionIdChange } = renderScreen({
+      currentRevisionId: 'rev-1',
+      correctedRevisionId: 'rev-1',
+      correction: { changeSummary: proposedChange, reason: 'Fix' },
+    });
+    expect(screen.getByTestId('correction-revision-invalid')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Record correction' }).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Replacement revision ID (required)'), {
+      target: { value: 'rev-2' },
+    });
+    expect(onCorrectedRevisionIdChange).toHaveBeenCalledWith('rev-2');
   });
 
   it('sends the edited change summary and reason without losing either field', () => {
@@ -204,10 +230,41 @@ describe('LAB-02 release status for clinician and patient', () => {
     expect(screen.getByTestId('release-status-patient').textContent).toContain('Not visible');
   });
 
-  it('still shows the withdrawn state when no withdrawal detail was supplied', () => {
+  it('still shows the withdrawn state when no withdrawal detail was supplied and hides both mutation forms', () => {
     renderScreen({ state: 'withdrawn' });
     expect(screen.queryByTestId('withdrawn-notice')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Record correction' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Withdraw report' })).toBeNull();
     expect(screen.getByTestId('release-state').textContent).toContain('Withdrawn');
+  });
+
+  it('respects authoritative HELD, timed AUTHORIZED, CORRECTED, and UNKNOWN release states', () => {
+    const { unmount: unmountHeld } = renderScreen({ releaseState: 'HELD', patientVisibleNow: false });
+    expect(screen.getByTestId('release-state').textContent).toContain('Held for review');
+    expect(screen.getByTestId('release-status-clinician').textContent).toContain('Released');
+    expect(screen.getByTestId('release-status-patient').textContent).toContain('Not visible');
+    expect(screen.queryByRole('button', { name: 'Record correction' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Withdraw report' })).toBeTruthy();
+    unmountHeld();
+
+    const { unmount: unmountTimed } = renderScreen({ releaseState: 'AUTHORIZED' });
+    expect(screen.getByTestId('release-status-patient').textContent).toContain('Not visible');
+    expect(screen.getByRole('button', { name: 'Record correction' })).toBeTruthy();
+    unmountTimed();
+
+    const { unmount: unmountCorrected } = renderScreen({ releaseState: 'CORRECTED', patientVisibleNow: true });
+    expect(screen.getByTestId('release-status-clinician').textContent).toContain('Not visible');
+    expect(screen.getByTestId('release-status-patient').textContent).toContain('Not visible');
+    expect(screen.queryByRole('button', { name: 'Record correction' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Withdraw report' })).toBeNull();
+    unmountCorrected();
+
+    renderScreen({ releaseState: 'UNKNOWN', patientVisibleNow: true });
+    expect(screen.getByTestId('release-state').textContent).toContain('Unknown state');
+    expect(screen.getByTestId('release-status-clinician').textContent).toContain('Not visible');
+    expect(screen.getByTestId('release-status-patient').textContent).toContain('Not visible');
+    expect(screen.queryByRole('button', { name: 'Record correction' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Withdraw report' })).toBeNull();
   });
 });
 

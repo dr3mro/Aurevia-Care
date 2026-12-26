@@ -163,3 +163,110 @@ export const differenceGlyph: Readonly<Record<DifferenceKind, string>> = {
   added: '+',
   removed: '−',
 };
+
+/**
+ * Normalized backend release lifecycle state from
+ * `com.aurevia.exchange.release.ReleaseState`, failing closed to `'UNKNOWN'`.
+ */
+export type ReleaseLifecycleState = 'HELD' | 'AUTHORIZED' | 'WITHDRAWN' | 'CORRECTED' | 'UNKNOWN';
+
+/** Minimal projection fields required to evaluate release visibility rules. */
+export interface ReleaseVisibilityInput {
+  releaseState: string;
+  patientVisibleNow: boolean;
+}
+
+const KNOWN_RELEASE_STATES = new Set<string>(['HELD', 'AUTHORIZED', 'WITHDRAWN', 'CORRECTED']);
+
+const REVISION_ID_PATTERN = /^[A-Za-z0-9._:-]{3,128}$/;
+
+/**
+ * Normalize a wire release state to the authoritative `ReleaseState` enum set.
+ * Unrecognized strings fail closed to `'UNKNOWN'` so they are never treated as
+ * released or mutable.
+ *
+ * @param raw - Raw `releaseState` string returned by the API.
+ * @returns Normalized lifecycle state or `'UNKNOWN'`.
+ */
+export function normalizeReleaseState(raw: string): ReleaseLifecycleState {
+  if (KNOWN_RELEASE_STATES.has(raw)) {
+    return raw as ReleaseLifecycleState;
+  }
+  return 'UNKNOWN';
+}
+
+/**
+ * Whether a release may be superseded by a correction. Matches backend
+ * `ReleaseState.canTransitionTo(CORRECTED)`: only `'AUTHORIZED'` is eligible.
+ *
+ * @param wireState - Raw `releaseState` from the release projection.
+ * @returns `true` only for `'AUTHORIZED'`.
+ */
+export function canCorrectRelease(wireState: string): boolean {
+  return normalizeReleaseState(wireState) === 'AUTHORIZED';
+}
+
+/**
+ * Whether a release may be withdrawn. Matches backend
+ * `ReleaseState.canTransitionTo(WITHDRAWN)`: `'HELD'` and `'AUTHORIZED'` only.
+ *
+ * @param wireState - Raw `releaseState` from the release projection.
+ * @returns `true` only for `'HELD'` and `'AUTHORIZED'`.
+ */
+export function canWithdrawRelease(wireState: string): boolean {
+  const state = normalizeReleaseState(wireState);
+  return state === 'HELD' || state === 'AUTHORIZED';
+}
+
+/**
+ * Whether the patient can currently see a released report. Requires both
+ * authoritative `'AUTHORIZED'` state and server-computed `patientVisibleNow`.
+ *
+ * @param view - Release state and server-computed visibility flag.
+ * @returns `true` only when authorized and visible now.
+ */
+export function isPatientVisible(view: ReleaseVisibilityInput): boolean {
+  return normalizeReleaseState(view.releaseState) === 'AUTHORIZED' && view.patientVisibleNow;
+}
+
+/**
+ * Resolve clinician or patient visibility directly from the authoritative
+ * backend release projection, failing closed for terminal or unknown states.
+ *
+ * @param view - Release state and server-computed `patientVisibleNow`.
+ * @param audience - Target audience (`'clinician'` or `'patient'`).
+ * @returns `'released'` or `'withheld'`.
+ */
+export function audienceReleaseVisibility(
+  view: ReleaseVisibilityInput,
+  audience: ReleaseAudience,
+): ReleaseVisibility {
+  const state = normalizeReleaseState(view.releaseState);
+  if (state === 'WITHDRAWN' || state === 'CORRECTED' || state === 'UNKNOWN') {
+    return 'withheld';
+  }
+  if (audience === 'patient') {
+    return isPatientVisible(view) ? 'released' : 'withheld';
+  }
+  return 'released';
+}
+
+/**
+ * Validate a replacement immutable revision identifier for release correction.
+ * Mirrors `ReleaseService` (`[A-Za-z0-9._:-]{3,128}`) and rejects re-pointing
+ * at the current revision identifier (which the backend rejects with 409).
+ *
+ * @param candidate - Proposed replacement revision identifier.
+ * @param currentRevisionId - Current revision identifier on the release.
+ * @returns `true` only when the trimmed candidate is syntactically valid and distinct.
+ */
+export function isValidReplacementRevisionId(
+  candidate: string,
+  currentRevisionId: string,
+): boolean {
+  const trimmed = candidate.trim();
+  if (!REVISION_ID_PATTERN.test(trimmed)) {
+    return false;
+  }
+  return trimmed !== currentRevisionId.trim();
+}
