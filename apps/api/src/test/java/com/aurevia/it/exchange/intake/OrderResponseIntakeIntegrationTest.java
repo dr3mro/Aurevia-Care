@@ -2,6 +2,7 @@ package com.aurevia.it.exchange.intake;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
@@ -355,6 +356,29 @@ class OrderResponseIntakeIntegrationTest {
                 .exchange((req, res) -> ResponseEntity.status(res.getStatusCode())
                         .body(new String(res.getBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)));
         assertEquals(HttpStatus.GONE, retrieved.getStatusCode());
+    }
+
+    @Test
+    void unknownActorIsRejectedByLedgerTrigger() throws Exception {
+        String authz = createAuthorization("LAB-INTAKE-6", "treatment");
+        ResponseEntity<String> placed = postOrder(ORG_A, "clinician-1111", patientId(ORG_A), authz, "treatment", "LAB-INTAKE-6");
+        String orderId = readTree(placed.getBody()).path("id").asText();
+
+        try (Connection connection = DriverManager.getConnection(URL, "aurevia_migrate", "")) {
+            connection.setAutoCommit(false);
+            bind(connection, ORG_B, "unknown-subject");
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "INSERT INTO public.exchange_response_event "
+                            + "(organization_id, order_id, order_version, action, from_state, to_state) "
+                            + "VALUES (CAST(? AS uuid), CAST(? AS uuid), 1, 'note', 'requested', 'requested')")) {
+                ps.setString(1, ORG_B);
+                ps.setString(2, orderId);
+                java.sql.SQLException error = assertThrows(java.sql.SQLException.class, ps::executeUpdate);
+                assertEquals("42501", error.getSQLState());
+            } finally {
+                connection.rollback();
+            }
+        }
     }
 
     private static int countResponseRows(String org, String orderId) throws Exception {

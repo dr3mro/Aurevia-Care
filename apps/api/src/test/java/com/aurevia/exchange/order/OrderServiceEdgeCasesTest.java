@@ -719,4 +719,10 @@ class OrderServiceEdgeCasesTest {
         assertEquals(500, error.status());
         assertEquals("DIGEST_UNAVAILABLE", error.code());
     }
+
+    @Test
+    void sha256HexReturnsKnownDigest() {
+        assertEquals("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+                OrderService.sha256Hex("hello"));
+    }
 }
