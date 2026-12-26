@@ -1,5 +1,5 @@
-- [-] FIX-OWNERSHIP-CONTEXT-GATE · Resolve contextual script references and explain Delivery skips
-  - agent: orca
+- [x] FIX-OWNERSHIP-CONTEXT-GATE · Resolve contextual script references and explain Delivery skips
+  - evidence: on main in 45821f817 (git history, checked 2026-12-25); the mark was never updated
   - attempts: 0
   - scope: scripts/check-ownership.py, scripts/check-delivery-gate.py, scripts/tests/test_check_ownership.py, scripts/tests/test_check_delivery_gate.py, scripts/tests/test_delivery_workflow_gates.py, tasks/01340500-FIX-OWNERSHIP-CONTEXT-GATE.md
   - requirements: OPS-06
