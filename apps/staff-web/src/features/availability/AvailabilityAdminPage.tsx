@@ -407,6 +407,11 @@ function useAvailabilityAdmin(organizationId: string) {
     try {
       const items = await listResources(code, organizationId);
       setResources(items);
+      setAvailabilityDraft((current) =>
+        current.resourceCode === '' || items.some((item) => item.code === current.resourceCode)
+          ? current
+          : { ...current, resourceCode: '' },
+      );
       setListStatus('ready');
     } catch (failure: unknown) {
       setListError(toTransportError(failure));
@@ -417,6 +422,9 @@ function useAvailabilityAdmin(organizationId: string) {
   }
 
   async function handleLoad(): Promise<void> {
+    if (loadingRef.current) {
+      return;
+    }
     const trimmed = normalizeCode(facilityCode);
     if (trimmed === '') {
       setFacilityError('facilityCodeRequired');

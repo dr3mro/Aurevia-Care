@@ -471,6 +471,43 @@ describe('AvailabilityAdminPage in-flight guards', () => {
     expect(await screen.findByText(stateViewText('en', 'empty'))).toBeTruthy();
   });
 
+  it('ignores load for a different facility while a load request is pending without mutating applied or draft facility', async () => {
+    let resolveFirst!: (value: unknown) => void;
+    sendMock.mockReturnValueOnce(new Promise((r) => { resolveFirst = r; }));
+    wrap(<AvailabilityAdminPage />);
+
+    loadFacility('MAIN');
+    expect(sendMock).toHaveBeenCalledTimes(1);
+    expect(descriptorAt(0).url).toContain('facilityCode=MAIN');
+    expect(screen.getByLabelText('Facility code', { selector: '#resource-facilityCode' })).toHaveProperty('value', 'MAIN');
+
+    loadFacility('EAST');
+    expect(sendMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText('Facility code', { selector: '#resource-facilityCode' })).toHaveProperty('value', 'MAIN');
+
+    act(() => resolveFirst([{ facilityCode: 'MAIN', kind: 'clinician', code: 'DR_1', displayName: 'Dr One' }]));
+    expect(await screen.findByText('Dr One')).toBeTruthy();
+    expect(screen.getByLabelText('Facility code', { selector: '#resource-facilityCode' })).toHaveProperty('value', 'MAIN');
+
+    sendMock.mockResolvedValueOnce([{ facilityCode: 'MAIN', kind: 'clinician', code: 'DR_1', displayName: 'Dr One' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh resources' }));
+    await waitFor(() => expect(sendMock).toHaveBeenCalledTimes(2));
+    expect(descriptorAt(1).url).toContain('facilityCode=MAIN');
+  });
+
+  it('ignores refresh clicks while a load request is pending', async () => {
+    let resolve!: (value: unknown) => void;
+    sendMock.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+    wrap(<AvailabilityAdminPage />);
+
+    loadFacility('MAIN');
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh resources' }));
+    expect(sendMock).toHaveBeenCalledTimes(1);
+
+    act(() => resolve([]));
+    expect(await screen.findByText(stateViewText('en', 'empty'))).toBeTruthy();
+  });
+
   it('ignores duplicate create resource submits while pending', async () => {
     let resolve!: (value: unknown) => void;
     sendMock.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
@@ -524,6 +561,53 @@ describe('AvailabilityAdminPage in-flight guards', () => {
 
     act(() => resolve({ code: 'FOLLOW_UP', durationMinutes: 30 }));
     expect(await screen.findByText('FOLLOW_UP (30)')).toBeTruthy();
+  });
+});
+
+describe('AvailabilityAdminPage facility switching', () => {
+  beforeEach(() => {
+    sendMock.mockReset();
+  });
+
+  it('clears stale availability resourceCode when switching to a facility without that resource', async () => {
+    sendMock.mockResolvedValueOnce([{ facilityCode: 'MAIN', kind: 'clinician', code: 'DR_1', displayName: 'Dr One' }]);
+    wrap(<AvailabilityAdminPage />);
+    loadFacility('MAIN');
+    await screen.findByText('Dr One');
+
+    const resourceSelect = screen.getByLabelText('Resource', { selector: '#availability-resourceCode' });
+    fireEvent.change(resourceSelect, { target: { value: 'DR_1' } });
+    fireEvent.change(screen.getByLabelText('Start (local)'), { target: { value: '09:00' } });
+    fireEvent.change(screen.getByLabelText('End (local)'), { target: { value: '10:00' } });
+    expect(resourceSelect).toHaveProperty('value', 'DR_1');
+
+    sendMock.mockResolvedValueOnce([{ facilityCode: 'EAST', kind: 'clinician', code: 'DR_2', displayName: 'Dr Two' }]);
+    loadFacility('EAST');
+    await screen.findByText('Dr Two');
+    expect(resourceSelect).toHaveProperty('value', '');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add availability' }));
+    expect(await screen.findByText('This field is required.')).toBeTruthy();
+    expect(sendMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('retains availability resourceCode when reloading a facility that still contains that resource', async () => {
+    sendMock.mockResolvedValueOnce([{ facilityCode: 'MAIN', kind: 'clinician', code: 'DR_1', displayName: 'Dr One' }]);
+    wrap(<AvailabilityAdminPage />);
+    loadFacility('MAIN');
+    await screen.findByText('Dr One');
+
+    const resourceSelect = screen.getByLabelText('Resource', { selector: '#availability-resourceCode' });
+    fireEvent.change(resourceSelect, { target: { value: 'DR_1' } });
+    expect(resourceSelect).toHaveProperty('value', 'DR_1');
+
+    sendMock.mockResolvedValueOnce([
+      { facilityCode: 'MAIN', kind: 'clinician', code: 'DR_1', displayName: 'Dr One' },
+      { facilityCode: 'MAIN', kind: 'room', code: 'ROOM_1', displayName: 'Room 1' },
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh resources' }));
+    await screen.findByText('Room 1');
+    expect(resourceSelect).toHaveProperty('value', 'DR_1');
   });
 });
 
