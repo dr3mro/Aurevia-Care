@@ -69,6 +69,7 @@ export type NavigationLabelKey =
   | 'staff'
   | 'configuration'
   | 'policies'
+  | 'schedulingAdmin'
   | 'audit'
   | 'queues'
   | 'sessions'
@@ -246,6 +247,13 @@ export const navigation: NavigationItem[] = [
     roles: ['tenant_admin'],
   },
   {
+    id: 'admin-scheduling',
+    route: '/admin/scheduling',
+    group: 'Administration',
+    labelKey: 'schedulingAdmin',
+    roles: ['tenant_admin'],
+  },
+  {
     id: 'admin-audit',
     route: '/admin/audit',
     group: 'Administration',
@@ -310,6 +318,7 @@ export const navigationLabels: Record<Locale, Record<NavigationLabelKey, string>
     staff: 'Staff',
     configuration: 'Configuration',
     policies: 'Clinical policies',
+    schedulingAdmin: 'Scheduling administration',
     audit: 'Audit',
     queues: 'Operations queues',
     sessions: 'Sessions',
@@ -352,6 +361,7 @@ export const navigationLabels: Record<Locale, Record<NavigationLabelKey, string>
     staff: 'الموظفون',
     configuration: 'الإعدادات',
     policies: 'السياسات السريرية',
+    schedulingAdmin: 'إدارة الجدولة',
     audit: 'سجل التدقيق',
     queues: 'قوائم العمليات',
     sessions: 'الجلسات',

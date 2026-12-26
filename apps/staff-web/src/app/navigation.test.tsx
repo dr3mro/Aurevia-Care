@@ -62,6 +62,7 @@ describe('staff web navigation model (screen map section 2)', () => {
       'admin-staff',
       'admin-config',
       'admin-policies',
+      'admin-scheduling',
       'admin-audit',
     ]);
   });
@@ -180,6 +181,7 @@ describe('staff web navigation rail', () => {
       'Staff',
       'Configuration',
       'Clinical policies',
+      'Scheduling administration',
       'Audit',
     ]);
   });
