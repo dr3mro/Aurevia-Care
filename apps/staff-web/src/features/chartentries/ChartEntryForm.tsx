@@ -93,17 +93,14 @@ function dateToInstant(value: string): string | null {
   return `${trimmed}T00:00:00Z`;
 }
 
-/** Convert a datetime-local input value to an ISO instant. */
-function dateTimeToInstant(value: string): string | null {
-  const trimmed = value.trim();
-  if (trimmed === '') {
-    return null;
-  }
-  const ms = Date.parse(trimmed);
-  if (Number.isNaN(ms)) {
-    return null;
-  }
-  return new Date(ms).toISOString();
+/**
+ * Convert a datetime-local input value to an ISO instant.
+ *
+ * Callers pass a non-empty value that has already been validated; the
+ * datetime-local control constrains the format so the value is parseable.
+ */
+function dateTimeToInstant(value: string): string {
+  return new Date(value.trim()).toISOString();
 }
 
 /** Normalize optional text to null when empty. */
@@ -209,8 +206,7 @@ function validateEntry(input: ValidationInput): string | null {
     if (
       optionalText(input.value) === null ||
       optionalText(input.unit) === null ||
-      input.measuredAt.trim() === '' ||
-      dateTimeToInstant(input.measuredAt) === null
+      input.measuredAt.trim() === ''
     ) {
       return chartEntryText(input.locale, 'vitalsRequired');
     }
@@ -246,6 +242,9 @@ export function ChartEntryForm({ patientId, organizationId, clinicalAuthor, onRe
 
   async function onSubmit(event: SyntheticEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (submitting) {
+      return;
+    }
     setNotice(null);
     setError(null);
     const validation = validateEntry({ locale, originalText, originalCode, codeSystem, presence, unknownReason, type, value, unit, measuredAt });

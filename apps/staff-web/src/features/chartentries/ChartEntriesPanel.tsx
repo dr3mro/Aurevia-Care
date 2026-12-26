@@ -53,6 +53,9 @@ export function ChartEntriesPanel({
   }
 
   async function onVerify(entry: ChartEntryRecord): Promise<void> {
+    if (verifyingId !== null) {
+      return;
+    }
     setNotice(null);
     setVerifyError(null);
     setVerifyingId(entry.id);

@@ -327,13 +327,17 @@ describe('ChartEntryForm submission', () => {
     fireEvent.change(screen.getByLabelText('Text (original)'), { target: { value: 'Heart rate' } });
     fireEvent.change(screen.getByLabelText('Value'), { target: { value: '72' } });
     fireEvent.change(screen.getByLabelText('Unit'), { target: { value: 'bpm' } });
-    fireEvent.change(screen.getByLabelText('Measured at'), { target: { value: 'not-a-date' } });
+    const measuredAt = screen.getByLabelText<HTMLInputElement>('Measured at');
+    // A datetime-local control rejects unparseable text; jsdom normalizes it to
+    // empty, which the form rejects as a missing measurement time.
+    fireEvent.change(measuredAt, { target: { value: 'not-a-date' } });
+    expect(measuredAt.value).toBe('');
     fireEvent.submit(screen.getByRole('form', { name: 'Record chart entry' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Vitals require a value, a unit, and a measurement time.');
     expect(sendMock).not.toHaveBeenCalled();
   });
 
-  it('shows recording state while submit is pending', async () => {
+  it('shows recording state while submit is pending and ignores re-submit', async () => {
     let resolve!: (value: ChartEntryRecord) => void;
     const pending = new Promise<ChartEntryRecord>((res) => { resolve = res; });
     sendMock.mockReturnValueOnce(pending);
@@ -341,8 +345,12 @@ describe('ChartEntryForm submission', () => {
       <ChartEntryForm patientId="patient-1" organizationId="org-a" clinicalAuthor="clinician-1" onRecorded={vi.fn()} />,
     );
     fireEvent.change(screen.getByLabelText('Text (original)'), { target: { value: 'X' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Record entry' }));
+    const form = screen.getByRole('form', { name: 'Record chart entry' });
+    fireEvent.submit(form);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Recording…' }).disabled).toBe(true);
+    // A second submit while in-flight is ignored (defensive idempotency guard).
+    fireEvent.submit(form);
+    expect(sendMock).toHaveBeenCalledTimes(1);
     resolve(entry({ originalText: 'X' }));
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Record entry' }).disabled).toBe(false));
   });
@@ -356,9 +364,15 @@ describe('ChartEntryForm submission', () => {
     fireEvent.change(screen.getByLabelText('Text (original)'), { target: { value: 'Hypertension' } });
     fireEvent.change(screen.getByLabelText('Code (original)'), { target: { value: 'I10' } });
     fireEvent.change(screen.getByLabelText('Code system'), { target: { value: 'ICD-10' } });
+    fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'EXTERNAL_RECORD' } });
     fireEvent.click(screen.getByRole('button', { name: 'Record entry' }));
     await waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1));
-    expect(descriptorAt(0).body).toMatchObject({ originalCode: 'I10', codeSystem: 'ICD-10', clinicalAuthor: null });
+    expect(descriptorAt(0).body).toMatchObject({
+      originalCode: 'I10',
+      codeSystem: 'ICD-10',
+      clinicalAuthor: null,
+      source: 'EXTERNAL_RECORD',
+    });
   });
 });
 
@@ -437,6 +451,7 @@ describe('ChartEntriesPanel', () => {
 
   it('verifies an entry successfully and updates it', async () => {
     const existing = entry({ id: 'entry-5', verification: 'UNVERIFIED', version: 1 });
+    const other = entry({ id: 'entry-5b', originalText: 'Other', verification: 'UNVERIFIED', version: 1, clinicalAuthor: null });
     const verified = { ...existing, verification: 'VERIFIED' as const, version: 2, verifiedBy: 'clinician-1' };
     sendMock.mockResolvedValueOnce(verified);
     renderWithProviders(
@@ -445,15 +460,20 @@ describe('ChartEntriesPanel', () => {
         organizationId="org-a"
         clinicalAuthor="clinician-1"
         canVerify={true}
-        initialEntries={[existing]}
+        initialEntries={[existing, other]}
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Verify entry' }));
+    // The null clinical author renders the fallback.
+    expect(screen.getByText('Clinical author: —')).toBeTruthy();
+
+    const buttons = screen.getAllByRole('button', { name: 'Verify entry' });
+    fireEvent.click(must(buttons[0]));
     await waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('Chart entry verified.')).toBeTruthy();
     expect(screen.getByText('Verification: Verified')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Verify entry' })).toBeNull();
+    // The other entry remains unverified.
+    expect(screen.getAllByRole('button', { name: 'Verify entry' })).toHaveLength(1);
   });
 
   it('does not show verify for already verified entries even when canVerify is true', () => {
@@ -487,8 +507,9 @@ describe('ChartEntriesPanel', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
   });
 
-  it('shows verifying state while verify is pending', async () => {
+  it('shows verifying state while verify is pending and ignores re-entry', async () => {
     const existing = entry({ id: 'entry-8', verification: 'UNVERIFIED', version: 1 });
+    const other = entry({ id: 'entry-8b', originalText: 'Other', verification: 'UNVERIFIED', version: 1 });
     let resolve!: (value: ChartEntryRecord) => void;
     const pending = new Promise<ChartEntryRecord>((res) => { resolve = res; });
     sendMock.mockReturnValueOnce(pending);
@@ -498,11 +519,15 @@ describe('ChartEntriesPanel', () => {
         organizationId="org-a"
         clinicalAuthor="clinician-1"
         canVerify={true}
-        initialEntries={[existing]}
+        initialEntries={[existing, other]}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Verify entry' }));
+    const [first, second] = screen.getAllByRole('button', { name: 'Verify entry' });
+    fireEvent.click(must(first));
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Verifying…' }).disabled).toBe(true);
+    // A second verify while in-flight is ignored (defensive guard).
+    fireEvent.click(must(second));
+    expect(sendMock).toHaveBeenCalledTimes(1);
     resolve({ ...existing, verification: 'VERIFIED', version: 2 });
     expect(await screen.findByText('Chart entry verified.')).toBeTruthy();
   });
