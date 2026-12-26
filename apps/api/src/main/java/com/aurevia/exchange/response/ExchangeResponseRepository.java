@@ -318,6 +318,54 @@ public class ExchangeResponseRepository {
                 REVISION_MAPPER).stream().findFirst();
     }
 
+    /**
+     * Insert the recipient-owned response record for a released exchange order.
+     *
+     * <p>Called by the sender in the same transaction as the release. The row is
+     * owned by the recipient organization; the RLS intake policy admits the insert
+     * only when a matching work item exists for this order. The response record id
+     * is the same as the released exchange order id ({@code orderId}) so one
+     * released order maps to one recipient response record.</p>
+     *
+     * @param recipientOrg recipient organization identifier (owner)
+     * @param orderId      released exchange order identifier, used as the response record id
+     * @param orderCode    released order code from the snapshot
+     * @param checksum     SHA-256 hex checksum of the released snapshot content
+     * @param actorSubject authenticated sender subject
+     */
+    public void insertIntake(String recipientOrg, String orderId, String orderCode,
+                             String checksum, String actorSubject) {
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("org", recipientOrg)
+                .addValue("id", orderId)
+                .addValue("orderCode", orderCode)
+                .addValue("checksum", checksum)
+                .addValue("actor", actorSubject);
+        int inserted = jdbc.update("""
+                INSERT INTO public.exchange_response_order
+                    (organization_id, id, order_code, state, revision, content_checksum, created_by)
+                VALUES (CAST(:org AS uuid), CAST(:id AS uuid), :orderCode, 'requested', 1, :checksum,
+                        (SELECT id FROM public.user_identity WHERE organization_id = public.app_org()
+                          AND subject = :actor))
+                ON CONFLICT (organization_id, id) DO NOTHING
+                """, params);
+        if (inserted == 0) {
+            return;
+        }
+        jdbc.update("""
+                INSERT INTO public.exchange_response_revision
+                    (organization_id, order_id, revision, previous_revision, content_checksum, change_summary)
+                VALUES (CAST(:org AS uuid), CAST(:id AS uuid), 1, NULL, :checksum, 'released')
+                ON CONFLICT (organization_id, order_id, revision) DO NOTHING
+                """, params);
+        jdbc.update("""
+                INSERT INTO public.exchange_response_event
+                    (organization_id, order_id, order_version, action, from_state, to_state)
+                VALUES (CAST(:org AS uuid), CAST(:id AS uuid), 1, 'received', NULL, 'requested')
+                ON CONFLICT (organization_id, order_id, order_version) DO NOTHING
+                """, params);
+    }
+
     private static Instant instant(ResultSet resultSet, String column) throws SQLException {
         return resultSet.getObject(column, OffsetDateTime.class).toInstant();
     }

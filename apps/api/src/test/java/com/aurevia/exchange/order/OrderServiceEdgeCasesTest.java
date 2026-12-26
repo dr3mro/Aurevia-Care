@@ -66,7 +66,7 @@ class OrderServiceEdgeCasesTest {
         repository = mock(OrderRepository.class);
         audit = mock(AuditAppender.class);
         transactions = mock(TransactionTemplate.class);
-        service = new OrderService(repository, audit, transactions, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new OrderService(repository, mock(com.aurevia.exchange.response.ExchangeResponseRepository.class), audit, transactions, Clock.fixed(NOW, ZoneOffset.UTC));
         doAnswer(invocation -> {
             TransactionCallback<?> callback = invocation.getArgument(0);
             return callback.doInTransaction(mock(TransactionStatus.class));
@@ -601,7 +601,7 @@ class OrderServiceEdgeCasesTest {
             TransactionCallback<?> callback = invocation.getArgument(0);
             return callback.doInTransaction(mock(TransactionStatus.class));
         }).when(tx).execute(any());
-        OrderService midnightService = new OrderService(repository, audit, tx,
+        OrderService midnightService = new OrderService(repository, mock(com.aurevia.exchange.response.ExchangeResponseRepository.class), audit, tx,
                 Clock.fixed(midnightDstSpring, ZoneOffset.UTC));
         TenantContext.set(new TenantContext(ORG, ADMIN, "EXCHANGE", "corr-midnight"));
         when(repository.hasActiveMembership(ADMIN)).thenReturn(true);
@@ -612,7 +612,7 @@ class OrderServiceEdgeCasesTest {
         assertEquals(midnightDstSpring.plusSeconds(7L * 24 * 3600), created.expiresAt());
 
         Instant dstFall = Instant.parse("2026-10-25T01:00:00Z");
-        OrderService fallService = new OrderService(repository, audit, tx, Clock.fixed(dstFall, ZoneOffset.UTC));
+        OrderService fallService = new OrderService(repository, mock(com.aurevia.exchange.response.ExchangeResponseRepository.class), audit, tx, Clock.fixed(dstFall, ZoneOffset.UTC));
         AuthorizationView fall = fallService.authorize(validAuthorizeRequest());
         assertEquals(dstFall.plusSeconds(7L * 24 * 3600), fall.expiresAt());
     }
