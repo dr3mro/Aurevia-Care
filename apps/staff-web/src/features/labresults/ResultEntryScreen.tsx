@@ -124,6 +124,13 @@ export interface VerificationPanelProps {
   onRelease: () => void;
 }
 
+function verifiedSubject(report: ResultReport): string | null {
+  if (canVerifyState(report.status) || report.verifier === null || report.verifier === '') {
+    return null;
+  }
+  return report.verifier;
+}
+
 /** Summarise what will be released and allow only a distinct second user to verify. */
 export function VerificationPanel({
   report,
@@ -135,10 +142,11 @@ export function VerificationPanel({
   onRelease,
 }: VerificationPanelProps) {
   const { tokens } = useTheme();
-  const knownVerifier = verifier.trim() !== '';
-  const sameUser = knownVerifier && !canVerify(report.enteredBy, verifier);
+  const isPreliminary = canVerifyState(report.status);
+  const issuedBy = verifiedSubject(report);
+  const sameUser = isPreliminary && verifier.trim() !== '' && !canVerify(report.enteredBy, verifier);
   // If verifier is unknown (session gap), allow the action and let backend enforce.
-  const verifyAllowed = !blockedByContext && canVerifyState(report.status) && !sameUser;
+  const verifyAllowed = !blockedByContext && isPreliminary && !sameUser;
   const releaseVisible = canReleaseState(report.status);
   const critical = hasCriticalResult(report.rows);
   return (
@@ -148,7 +156,12 @@ export function VerificationPanel({
     >
       <h3>{labText(locale, 'verifyRegion')}</h3>
       <p data-testid="report-state">{labText(locale, statusKey(report.status))}</p>
-      <p>{labMessage(locale, 'enteredBy', { subject: report.enteredBy })}</p>
+      {isPreliminary ? (
+        <p>{labMessage(locale, 'enteredBy', { subject: report.enteredBy })}</p>
+      ) : null}
+      {issuedBy !== null ? (
+        <p data-testid="report-verifier">{labMessage(locale, 'verifiedStatus', { subject: issuedBy })}</p>
+      ) : null}
       <p>{labMessage(locale, 'verifyAs', { subject: verifier === '' ? '—' : verifier })}</p>
       <h4>{labText(locale, 'summaryTitle')}</h4>
       <p>{labMessage(locale, 'summaryCount', { count: String(report.rows.length) })}</p>
@@ -194,7 +207,6 @@ export function VerificationPanel({
 /** Props for correction / entered-in-error actions. */
 export interface CorrectionPanelProps {
   report: ResultReport;
-  verifier: string;
   locale: Locale;
   reason: string;
   blockedByContext: boolean;
@@ -203,10 +215,14 @@ export interface CorrectionPanelProps {
   onEnterInError: () => void;
 }
 
-/** Render correction and entered-in-error actions with mandatory reason and four-eyes guard. */
+/**
+ * Render correction and entered-in-error actions with mandatory reason.
+ * On issued revisions `report.actor` holds the verifier/corrector rather than
+ * the original enterer, so four-eyes segregation for corrections is enforced
+ * authoritatively by the backend (`422 SELF_VERIFICATION`).
+ */
 export function CorrectionPanel({
   report,
-  verifier,
   locale,
   reason,
   blockedByContext,
@@ -216,9 +232,7 @@ export function CorrectionPanel({
 }: CorrectionPanelProps) {
   const { tokens } = useTheme();
   const missing = reason.trim() === '';
-  const stateAllowsCorrect = canCorrectState(report.status);
-  const sameUser = verifier.trim() !== '' && !canVerify(report.enteredBy, verifier);
-  const canCorrect = !blockedByContext && stateAllowsCorrect && !missing && !sameUser;
+  const canCorrect = !blockedByContext && canCorrectState(report.status) && !missing;
   const canError = !blockedByContext && canEnterInErrorState(report.status) && !missing;
   return (
     <section
@@ -239,11 +253,6 @@ export function CorrectionPanel({
       {missing ? (
         <p role="alert" id="result-decision-reason-error" data-testid="result-reason-required">
           {labText(locale, 'correctReasonError')}
-        </p>
-      ) : null}
-      {sameUser && stateAllowsCorrect ? (
-        <p role="alert" data-testid="correct-blocked">
-          {labText(locale, 'selfVerificationError')}
         </p>
       ) : null}
       <div style={{ display: 'flex', gap: tokens.spacing.sm, flexWrap: 'wrap' }}>
@@ -420,7 +429,6 @@ export function ResultEntryScreen({
       />
       <CorrectionPanel
         report={report}
-        verifier={verifier}
         locale={locale}
         reason={reason}
         blockedByContext={blocked}

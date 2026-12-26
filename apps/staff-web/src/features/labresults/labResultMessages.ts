@@ -141,9 +141,9 @@ export const labResultMessages: Record<Locale, Record<LabResultMessageKey, strin
     initialCaptureHeading: 'Initial observation capture',
     initialCaptureCodeLabel: 'Test code',
     initialCaptureValueLabel: 'Result value',
-    initialCaptureUnitLabel: 'Unit',
+    initialCaptureUnitLabel: 'Unit (required)',
     initialCaptureSubmit: 'Capture preliminary results',
-    initialCaptureRequiredError: 'Enter a test code and value before capturing results.',
+    initialCaptureRequiredError: 'Enter a test code, numeric value, and unit before capturing results.',
     specimenNotCollectedError: 'Only a collected specimen can receive initial results.',
   },
   ar: {
@@ -207,9 +207,9 @@ export const labResultMessages: Record<Locale, Record<LabResultMessageKey, strin
     initialCaptureHeading: 'إدخال الملاحظات الأولية',
     initialCaptureCodeLabel: 'رمز الاختبار',
     initialCaptureValueLabel: 'قيمة النتيجة',
-    initialCaptureUnitLabel: 'الوحدة',
+    initialCaptureUnitLabel: 'الوحدة (مطلوب)',
     initialCaptureSubmit: 'تسجيل النتائج الأولية',
-    initialCaptureRequiredError: 'أدخل رمز الاختبار والقيمة قبل تسجيل النتائج.',
+    initialCaptureRequiredError: 'أدخل رمز الاختبار وقيمة رقمية والوحدة قبل تسجيل النتائج.',
     specimenNotCollectedError: 'يمكن تسجيل النتائج الأولية فقط للعينة المجمّعة.',
   },
 };

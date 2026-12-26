@@ -186,10 +186,9 @@ function ResultEntryLoader({
 
   const result = useApi<LoadedState>(
     async (signal) => {
+      let report: ReportView;
       try {
-        const report = await readReport(reportId, organizationId, signal);
-        const accession = await readAccession(report.specimenId, organizationId, signal);
-        return { mode: 'report', report, accession };
+        report = await readReport(reportId, organizationId, signal);
       } catch (failure: unknown) {
         const err = toTransportError(failure);
         if (err.kind === 'not-found' && !signal.aborted) {
@@ -198,6 +197,8 @@ function ResultEntryLoader({
         }
         throw err;
       }
+      const accession = await readAccession(report.specimenId, organizationId, signal);
+      return { mode: 'report', report, accession };
     },
     [reportId],
   );
@@ -329,15 +330,15 @@ function InitialCaptureContent({
   async function handleSubmit(): Promise<void> {
     const trimmedCode = code.trim();
     const trimmedValue = value.trim();
-    if (trimmedCode === '' || trimmedValue === '') {
+    const trimmedUnit = unit.trim();
+    const parsed = parseQualifiedDraft(trimmedValue);
+    if (trimmedCode === '' || parsed.value === null || trimmedUnit === '') {
       setErrorMessage(labText(locale, 'initialCaptureRequiredError'));
       return;
     }
-    const parsed = parseQualifiedDraft(trimmedValue);
     const wireQualifier = toWireQualifier(parsed.qualifier);
     const acc = accession.accession;
     const owner = currentUser.trim() !== '' ? currentUser.trim() : acc.accessionIssuer;
-    const trimmedUnit = unit.trim() !== '' ? unit.trim() : null;
     await run(
       () =>
         enterResults(

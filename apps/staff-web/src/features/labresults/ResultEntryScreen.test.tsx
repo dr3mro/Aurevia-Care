@@ -54,8 +54,8 @@ function renderScreen(overrides: Partial<Parameters<typeof ResultEntryScreen>[0]
     onEnterInError: vi.fn(),
     ...overrides,
   };
-  renderWithLocale(<ResultEntryScreen {...props} />, props.locale);
-  return props;
+  const view = renderWithLocale(<ResultEntryScreen {...props} />, props.locale);
+  return { ...view, ...props };
 }
 
 describe('ResultEntryScreen', () => {
@@ -163,12 +163,30 @@ describe('ResultEntryScreen safety and state guards', () => {
     expect(screen.queryByText(/Synthetic data only/i)).toBeNull();
   });
 
-  it('disables Save outside preliminary state and blocks self-correction with trimmed subjects', () => {
-    renderScreen({ report: makeReport({ status: 'final' }), verifier: ' tech-1 ', reason: 'fix' });
+  it('disables Save outside preliminary, hides Entered by on final, and relies on backend for correction four-eyes', () => {
+    renderScreen({
+      report: makeReport({ status: 'final', verifier: 'tech-2' }),
+      verifier: ' tech-1 ',
+      reason: 'fix',
+    });
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save results' }).disabled).toBe(true);
-    expect(screen.getByTestId('correct-blocked')).toBeTruthy();
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Record correction' }).disabled).toBe(true);
+    expect(screen.queryByText(/Entered by tech-1/)).toBeNull();
+    expect(screen.getByTestId('report-verifier').textContent).toContain('Verified by tech-2');
+    expect(screen.queryByTestId('verify-blocked')).toBeNull();
+    expect(screen.queryByTestId('correct-blocked')).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Record correction' }).disabled).toBe(false);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Enter in error' }).disabled).toBe(false);
+  });
+
+  it('shows Entered by on preliminary and omits report-verifier when verifier is null', () => {
+    const first = renderScreen({ report: makeReport({ status: 'preliminary' }), verifier: 'tech-2' });
+    expect(screen.getByText('Entered by tech-1')).toBeTruthy();
+    expect(screen.queryByTestId('report-verifier')).toBeNull();
+    first.unmount();
+
+    renderScreen({ report: makeReport({ status: 'corrected', verifier: null }), verifier: 'tech-2' });
+    expect(screen.queryByText(/Entered by/)).toBeNull();
+    expect(screen.queryByTestId('report-verifier')).toBeNull();
   });
 
   it('disables Enter in error when entered_in_error and hides Release on preliminary', () => {

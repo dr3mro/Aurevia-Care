@@ -191,8 +191,13 @@ describe('LAB-02 result-entry page (API-connected)', () => {
     expect(enterResults).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText('Test code'), { target: { value: 'CRP' } });
+    fireEvent.change(screen.getByLabelText('Result value'), { target: { value: '<' } });
+    fireEvent.change(screen.getByLabelText('Unit (required)'), { target: { value: 'mg/L' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Capture preliminary results' }));
+    expect(await screen.findByTestId('initial-capture-error')).toBeTruthy();
+    expect(enterResults).not.toHaveBeenCalled();
+
     fireEvent.change(screen.getByLabelText('Result value'), { target: { value: '<5' } });
-    fireEvent.change(screen.getByLabelText('Unit'), { target: { value: 'mg/L' } });
 
     const dirtyEvent = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(dirtyEvent);
@@ -231,7 +236,7 @@ describe('LAB-02 result-entry page (API-connected)', () => {
     expect(enterResults).not.toHaveBeenCalled();
   });
 
-  it('handles initial capture failure with empty owner/unit without discarding typed inputs', async () => {
+  it('rejects blank unit and keeps typed inputs on initial capture failure', async () => {
     readReport.mockRejectedValueOnce(new TransportError('not-found', { correlationId: 'c4', code: 'NOT_FOUND', retryAfterSeconds: undefined }));
     readAccession.mockResolvedValueOnce(makeAccession({ id: 's-err', state: 'collected' }));
     enterResults.mockRejectedValueOnce(new TransportError('forbidden', { correlationId: 'c-f', code: 'FORBIDDEN', retryAfterSeconds: undefined }));
@@ -241,14 +246,20 @@ describe('LAB-02 result-entry page (API-connected)', () => {
     fireEvent.change(screen.getByLabelText('Test code'), { target: { value: 'GLU' } });
     fireEvent.change(screen.getByLabelText('Result value'), { target: { value: '5.5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Capture preliminary results' }));
+    expect((await screen.findByTestId('initial-capture-error')).textContent).toContain('unit');
+    expect(enterResults).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Unit (required)'), { target: { value: 'mmol/L' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Capture preliminary results' }));
 
     expect((await screen.findByTestId('initial-capture-error')).textContent).toContain('permission');
     expect(enterResults.mock.calls[0]?.[1]).toMatchObject({
       owner: 'LAB',
-      observations: [expect.objectContaining({ unit: null })],
+      observations: [expect.objectContaining({ unit: 'mmol/L' })],
     });
     expect(screen.getByLabelText<HTMLInputElement>('Test code').value).toBe('GLU');
     expect(screen.getByLabelText<HTMLInputElement>('Result value').value).toBe('5.5');
+    expect(screen.getByLabelText<HTMLInputElement>('Unit (required)').value).toBe('mmol/L');
   });
 });
 
@@ -570,6 +581,27 @@ describe('LAB-02 result-entry page edge cases', () => {
     };
     expect(secondBody.observations.find((o) => o.code === 'NOTE')?.textValue).toBe('updated note');
     expect(secondBody.observations.find((o) => o.code === 'CODED')?.codedValue).toBe('NEG');
+  });
+
+  it('fails closed when readReport succeeds but readAccession returns 404 (never misroutes to initial capture)', async () => {
+    readReport.mockResolvedValueOnce(makeReport({ reportId: 'r-existing', specimenId: 's-missing' }));
+    readAccession.mockRejectedValueOnce(new TransportError('not-found', { correlationId: 'c-miss', code: 'NOT_FOUND', retryAfterSeconds: undefined }));
+    renderPage({ id: 'r-existing' });
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByText('Initial observation capture')).toBeNull();
+    expect(readAccession).toHaveBeenCalledTimes(1);
+    expect(readAccession).toHaveBeenCalledWith('s-missing', expect.any(String), expect.any(AbortSignal));
+  });
+
+  it('allows legitimate verifier to attempt correction on final report and surfaces backend SELF_VERIFICATION', async () => {
+    readReport.mockResolvedValueOnce(makeReport({ state: 'final', actor: 'lab-tech-2', verifier: 'lab-tech-2' }));
+    correctReport.mockRejectedValueOnce(new TransportError('invalid', { correlationId: 'c-self', code: 'SELF_VERIFICATION', retryAfterSeconds: undefined }));
+    renderPage({ currentUser: 'lab-tech-2' });
+    await screen.findByText('Laboratory result entry and verification');
+    expect(screen.queryByText(/Entered by lab-tech-2/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Reason for correction (required)'), { target: { value: 'fix' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record correction' }));
+    expect((await screen.findByTestId('result-error')).textContent).toContain('second user');
   });
 
   it('ignores state updates if unmounted before a mutation resolves or rejects', async () => {

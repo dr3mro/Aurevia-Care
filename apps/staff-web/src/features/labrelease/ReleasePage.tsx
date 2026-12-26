@@ -260,7 +260,7 @@ function ReleaseContent({
   // not fabricate a before/after diff.
   const before: ReportRevision | null = null;
   const after = useMemo(() => (view ? toRevision(view, view.revisionVersion) : null), [view]);
-  const actorName = actor !== '' ? actor : 'system';
+  const actorName = actor.trim() !== '' ? actor.trim() : '—';
 
   const handleCorrectionChange = useCallback((values: CorrectionValues) => {
     setCorrection(values);

@@ -313,6 +313,29 @@ describe('LAB-02 release page resilience, errors, and lifecycle', () => {
     expect(readRelease).not.toHaveBeenCalled();
   });
 
+  it('uses em-dash instead of fabricating "system" when actor is empty or whitespace', async () => {
+    readRelease.mockResolvedValueOnce(
+      makeRelease({ releaseState: 'WITHDRAWN', withdrawalNotice: 'Wrong accession', patientVisibleNow: false }),
+    );
+    const first = renderPage({ actor: '   ' });
+    const notice = await screen.findByTestId('withdrawn-notice');
+    expect(notice.textContent).toContain('—');
+    expect(notice.textContent).not.toContain('system');
+    first.unmount();
+
+    correctRelease.mockResolvedValueOnce(
+      makeRelease({ releaseState: 'AUTHORIZED', revisionId: 'rev-2', revisionVersion: 4, correctionContext: 'corrected from rel-1' }),
+    );
+    renderPage({ actor: '' });
+    await screen.findByText('Laboratory report release and corrections');
+    fireEvent.change(screen.getByLabelText('Replacement revision ID (required)'), { target: { value: 'rev-2' } });
+    fireEvent.change(screen.getByLabelText('Reason for correction (required)'), { target: { value: 'typo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record correction' }));
+    const status = await screen.findByTestId('correction-status');
+    expect(status.textContent).toContain('Corrected by —');
+    expect(status.textContent).not.toContain('system');
+  });
+
   it('shows withdrawn notice with null reason fallback and ignores unmount races', async () => {
     readRelease.mockResolvedValueOnce(makeRelease({ releaseState: 'WITHDRAWN', withdrawalNotice: null, patientVisibleNow: false }));
     const first = renderPage({ actor: 'nurse' });
