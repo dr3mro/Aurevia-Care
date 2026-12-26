@@ -122,7 +122,13 @@ export const navigation: NavigationItem[] = [
     labelKey: 'scheduleBook',
     roles: ['reception'],
   },
-  { id: 'check-in', route: '/checkin', group: 'Clinic', labelKey: 'checkIn', roles: ['reception'] },
+  {
+    id: 'check-in',
+    route: '/checkin',
+    group: 'Clinic',
+    labelKey: 'checkIn',
+    roles: ['reception', 'clinician'],
+  },
   {
     id: 'patients',
     route: '/patients',

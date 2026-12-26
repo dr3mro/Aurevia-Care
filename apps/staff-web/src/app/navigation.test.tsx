@@ -53,6 +53,13 @@ describe('staff web navigation model (screen map section 2)', () => {
     expect(idsFor('reception')).toContain('patients');
   });
 
+  it('gives clinician Clinic check-in access alongside Scheduling and Patients', () => {
+    const items = navigationFor('clinician');
+    expect(items.map((item) => item.group)).toContain('Clinic');
+    expect(idsFor('clinician')).toContain('check-in');
+    expect(idsFor('finance')).not.toContain('check-in');
+  });
+
   it('gives the tenant admin the Administration items', () => {
     const adminItems = navigationFor('tenant_admin').filter(
       (item) => item.group === 'Administration',
@@ -165,6 +172,12 @@ describe('staff web navigation rail', () => {
     expect(links).toContain('Patients');
     expect(links).not.toContain('Facilities');
     expect(within(rail).queryByRole('region', { name: 'Administration' })).toBeNull();
+  });
+
+  it('renders Check-in in the clinician rail', () => {
+    renderShell('clinician');
+    const rail = screen.getByRole('group', { name: 'Sections' });
+    expect(within(rail).getByRole('link', { name: 'Check-in' })).toBeTruthy();
   });
 
   it('renders the Administration region for a tenant admin', () => {
