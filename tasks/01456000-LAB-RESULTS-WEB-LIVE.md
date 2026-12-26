@@ -1,5 +1,6 @@
-- [-] LAB-RESULTS-WEB-LIVE · Staff web: connect laboratory result entry, verification and release to the API (HIGH PRIORITY patient safety)
-  - agent: swarm-8
+- [x] LAB-RESULTS-WEB-LIVE · Staff web: connect laboratory result entry, verification and release to the API (HIGH PRIORITY patient safety)
+  - pr: #2149
+  - evidence: PR #2149; integrator ran scripts/integrator-gate.sh on the merge result (tool evidence); Delivery re-verifies main after the push; notes in docs/swarm/LAB-RESULTS-WEB-LIVE.md; simulated review only
   - attempts: 1
   - priority: high
   - requirements: LAB-02, XCH-06, WEB-09
