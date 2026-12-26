@@ -16,11 +16,14 @@ import { patientsText } from './messages';
 export interface PatientOverviewScreenProps {
   overview: PatientOverview;
   locale: Locale;
+  /** Whether the signed-in role may open the clinical chart; hides the link when not. */
+  canOpenChart: boolean;
 }
 
 /**
  * Show one patient's identity, any likely-duplicate warnings computed by the
- * server, and a link to the longitudinal chart. No record is merged or linked.
+ * server, and a link to the longitudinal chart for a role that may open it. No
+ * record is merged or linked.
  *
  * The root uses the responsive `page` wrapper: its single-column grid and
  * logical safe-area padding keep every value readable from 320 px upward and
@@ -30,7 +33,11 @@ export interface PatientOverviewScreenProps {
  * because jsdom cannot evaluate a media query; width changes layout only, never
  * the values, actions or clinical meaning shown here.
  */
-export function PatientOverviewScreen({ overview, locale }: PatientOverviewScreenProps) {
+export function PatientOverviewScreen({
+  overview,
+  locale,
+  canOpenChart,
+}: PatientOverviewScreenProps) {
   const { tokens } = useTheme();
   const breakpoint = useBreakpoint();
   const patient = overview.patient;
@@ -94,16 +101,18 @@ export function PatientOverviewScreen({ overview, locale }: PatientOverviewScree
           </ul>
         </section>
       )}
-      <p>
-        <Link to={`/patients/${patient.id}/chart`}>
-          {/* Link owns the anchor but exposes no className, so the shared
-              .touch class sits on its content: the anchor's clickable box then
-              inherits the 24px fine and 44px coarse target floors. */}
-          <span className="touch" style={{ display: 'inline-flex', alignItems: 'center' }}>
-            {patientsText(locale, 'chartLink')}
-          </span>
-        </Link>
-      </p>
+      {canOpenChart ? (
+        <p>
+          <Link to={`/patients/${patient.id}/chart`}>
+            {/* Link owns the anchor but exposes no className, so the shared
+                .touch class sits on its content: the anchor's clickable box then
+                inherits the 24px fine and 44px coarse target floors. */}
+            <span className="touch" style={{ display: 'inline-flex', alignItems: 'center' }}>
+              {patientsText(locale, 'chartLink')}
+            </span>
+          </Link>
+        </p>
+      ) : null}
     </div>
   );
 }

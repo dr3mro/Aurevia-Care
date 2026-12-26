@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { ActiveOrganizationProvider } from '../../api/activeOrganization';
 import { TransportError, send } from '../../api/transport';
 import type * as TransportModule from '../../api/transport';
 import { RouterProvider } from '../../app/router';
+import { E2E_ROLE_GLOBAL } from '../../app/useRole';
 import { stateViewText } from '../../components/stateViewMessages';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import type { Locale } from '../../i18n/messages';
@@ -66,6 +67,12 @@ function deferred<T>() {
 
 beforeEach(() => {
   sendMock.mockReset();
+  // Only a clinician sees the chart link that this file checks.
+  vi.stubGlobal(E2E_ROLE_GLOBAL, 'clinician');
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('PatientOverviewPage edge cases', () => {
