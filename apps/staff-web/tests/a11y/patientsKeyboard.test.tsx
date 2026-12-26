@@ -1,11 +1,12 @@
 import type { ReactElement } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ActiveOrganizationProvider } from '../../src/api/activeOrganization';
 import type { RequestDescriptor } from '../../src/api/client';
 import { send } from '../../src/api/transport';
 import type * as TransportModule from '../../src/api/transport';
 import { RouterProvider } from '../../src/app/router';
+import { E2E_ROLE_GLOBAL } from '../../src/app/useRole';
 import { I18nProvider } from '../../src/i18n/I18nProvider';
 import { ThemeProvider } from '../../src/theme/ThemeProvider';
 import { PatientOverviewPage } from '../../src/features/patients/PatientOverviewPage';
@@ -150,6 +151,10 @@ beforeEach(() => {
   sendMock.mockReset();
 });
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe('PatientsPage keyboard-only and focus order (WEB-09, UX-01)', () => {
   it('reaches search and register controls by Tab in DOM order with visible focus', async () => {
     resolvePatientsRequests();
@@ -262,6 +267,7 @@ describe('PatientsPage keyboard-only and focus order (WEB-09, UX-01)', () => {
 
 describe('PatientOverviewPage keyboard-only and focus order (WEB-09, UX-01)', () => {
   it('reaches the chart link by Tab with visible focus and has no keyboard trap', async () => {
+    vi.stubGlobal(E2E_ROLE_GLOBAL, 'clinician');
     resolvePatientsRequests();
     const view = render(patientOverviewElement(<PatientOverviewPage />));
 
