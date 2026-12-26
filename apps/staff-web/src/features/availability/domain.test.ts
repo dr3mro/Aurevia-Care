@@ -83,6 +83,14 @@ describe('availability domain', () => {
 
   it('validates resource drafts and reports field errors', () => {
     expect(validateResourceDraft({ facilityCode: 'MAIN', kind: 'clinician', code: 'DR_1', displayName: 'Dr One' })).toEqual({});
+    expect(
+      validateResourceDraft({ facilityCode: 'MAIN', kind: 'clinician', code: 'DR_1', displayName: ` ${'A'.repeat(200)} ` }),
+    ).toEqual({});
+    expect(
+      validateResourceDraft({ facilityCode: 'MAIN', kind: 'clinician', code: 'DR_1', displayName: 'A'.repeat(201) }),
+    ).toEqual({
+      displayName: 'displayNameTooLong',
+    });
     expect(validateResourceDraft({ facilityCode: '', kind: 'room', code: '', displayName: '' })).toEqual({
       facilityCode: 'fieldRequired',
       code: 'fieldRequired',
@@ -92,11 +100,24 @@ describe('availability domain', () => {
       facilityCode: 'invalidCode',
       code: 'invalidCode',
     });
-
   });
 
-  it('validates availability drafts including time format', () => {
+  it('validates availability drafts including time format and ordering', () => {
     expect(validateAvailabilityDraft({ resourceCode: 'DR_1', weekday: '1', startLocal: '09:00', endLocal: '17:00' })).toEqual({});
+    expect(validateAvailabilityDraft({ resourceCode: 'DR_1', weekday: '7', startLocal: '02:30', endLocal: '03:30' })).toEqual({});
+    expect(validateAvailabilityDraft({ resourceCode: 'DR_1', weekday: '1', startLocal: '09:00', endLocal: '09:00:01' })).toEqual({});
+    expect(validateAvailabilityDraft({ resourceCode: 'DR_1', weekday: '1', startLocal: '17:00', endLocal: '09:00' })).toEqual({
+      endLocal: 'invalidWindow',
+    });
+    expect(validateAvailabilityDraft({ resourceCode: 'DR_1', weekday: '1', startLocal: '09:00', endLocal: '09:00' })).toEqual({
+      endLocal: 'invalidWindow',
+    });
+    expect(validateAvailabilityDraft({ resourceCode: 'DR_1', weekday: '1', startLocal: '09:00:30', endLocal: '09:00' })).toEqual({
+      endLocal: 'invalidWindow',
+    });
+    expect(validateAvailabilityDraft({ resourceCode: 'DR_1', weekday: '1', startLocal: ' 09:00 ', endLocal: '09:00' })).toEqual({
+      endLocal: 'invalidWindow',
+    });
     expect(validateAvailabilityDraft({ resourceCode: '', weekday: '0', startLocal: '', endLocal: '' })).toEqual({
       resourceCode: 'fieldRequired',
       weekday: 'invalidWeekday',
@@ -105,6 +126,12 @@ describe('availability domain', () => {
     });
     expect(validateAvailabilityDraft({ resourceCode: 'DR_1', weekday: '2', startLocal: '9:00', endLocal: '25:00' })).toEqual({
       startLocal: 'invalidLocalTime',
+      endLocal: 'invalidLocalTime',
+    });
+    expect(validateAvailabilityDraft({ resourceCode: 'DR_1', weekday: '2', startLocal: '9:00', endLocal: '17:00' })).toEqual({
+      startLocal: 'invalidLocalTime',
+    });
+    expect(validateAvailabilityDraft({ resourceCode: 'DR_1', weekday: '2', startLocal: '09:00', endLocal: '25:00' })).toEqual({
       endLocal: 'invalidLocalTime',
     });
   });

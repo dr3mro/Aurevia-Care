@@ -112,6 +112,15 @@ export function parseWeekday(value: string): number | undefined {
 /** Field errors for the resource creation form. */
 export type ResourceErrors = Partial<Record<keyof ResourceDraft, AvailabilityMessageKey>>;
 
+/** Maximum display name length enforced by SchedulingAdminService.MAX_NAME. */
+const MAX_DISPLAY_NAME_LENGTH = 200;
+
+/** Normalize a validated local time string (HH:MM or HH:MM:SS) to HH:MM:SS for comparison. */
+function normalizeLocalTime(value: string): string {
+  const trimmed = value.trim();
+  return trimmed.length === 5 ? `${trimmed}:00` : trimmed;
+}
+
 /** Validate a resource draft; returns an empty object when valid. */
 export function validateResourceDraft(draft: ResourceDraft): ResourceErrors {
   const errors: ResourceErrors = {};
@@ -125,8 +134,11 @@ export function validateResourceDraft(draft: ResourceDraft): ResourceErrors {
   } else if (!isValidCode(draft.code)) {
     errors.code = 'invalidCode';
   }
-  if (draft.displayName.trim() === '') {
+  const displayName = draft.displayName.trim();
+  if (displayName === '') {
     errors.displayName = 'fieldRequired';
+  } else if (displayName.length > MAX_DISPLAY_NAME_LENGTH) {
+    errors.displayName = 'displayNameTooLong';
   }
   return errors;
 }
@@ -152,6 +164,13 @@ export function validateAvailabilityDraft(draft: AvailabilityDraft): Availabilit
     errors.endLocal = 'fieldRequired';
   } else if (!isValidLocalTime(draft.endLocal)) {
     errors.endLocal = 'invalidLocalTime';
+  }
+  if (
+    errors.startLocal === undefined &&
+    errors.endLocal === undefined &&
+    normalizeLocalTime(draft.endLocal) <= normalizeLocalTime(draft.startLocal)
+  ) {
+    errors.endLocal = 'invalidWindow';
   }
   return errors;
 }
