@@ -1,9 +1,9 @@
-- [-] INTEGRATOR-BATCH-ARTIFACTS · Split validated-batch artifacts and fix stacked-plan generation
-  - agent: orca
+- [x] INTEGRATOR-BATCH-ARTIFACTS · Split validated-batch artifacts and fix stacked-plan generation
   - scope: .github/workflows/swarm-integrator.yml, scripts/integration_stack.py, scripts/swarm.py, scripts/agent-run.sh, scripts/tests/test_integration_stack.py, tasks/01330000-INTEGRATOR-BATCH-ARTIFACTS.md
   - details:
     Run 45823997824 (queue [1760, 1761]) failed in "Publish the validated batch" with FileNotFoundError 'validated/manifest.json'. The validate job uploads artifact `validated-batch` with several paths, so upload-artifact flattens to the repo-root common ancestor and publishes `validated/manifest.json`; the publish job downloads with `path: validated`, producing `validated/validated/manifest.json`. Split into two artifacts: `validated-batch` with only `validated` (flat layout) and `stack-plan` with the `.agent/stack-*` files (if-no-files-found: ignore). Update all consumers to read from the real download paths. Add a publish-step guard that emits ::error:: and fails when `validated/manifest.json` or `validated/main.bundle` is missing. Separately, replace the stdin heredoc that failed with `ModuleNotFoundError: No module named 'scripts'` (and hid it behind `|| true`) with a real CLI entry point in scripts/integration_stack.py that sets its own sys.path, write to `.agent/stack-plan.json`, and remove `|| true`. Confirm integrate_publish works with an empty accepted list and add that test.
   - evidence:
+    On main in e3a6af4c4 (git history, checked 2026-12-25); the mark was never updated.
     Skills loaded by matched clause: aurevia-delivery (delivery loop), aurevia-senior-python (integration_stack.py and swarm.py), aurevia-senior-shell (agent-run.sh and shellcheck), aurevia-github-workflow (workflow change), aurevia-debugger (diagnose failed Actions run).
 
     Root cause evidence (tool): Actions run 45823997824, job 139948300277 failed in `integrate_publish`; local reads of `.github/workflows/swarm-integrator.yml` and `scripts/swarm.py:6734` confirmed the nested download path; the stack-plan heredoc used `python3 -I -` and imported `scripts.integration_stack`, which is off sys.path under `-I`, hidden by `|| true`.

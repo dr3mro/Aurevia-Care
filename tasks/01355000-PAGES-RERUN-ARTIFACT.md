@@ -1,10 +1,10 @@
-- [-] PAGES-RERUN-ARTIFACT · Give the Pages artifact a per-attempt name so reruns do not duplicate it
-  - agent: orca
+- [x] PAGES-RERUN-ARTIFACT · Give the Pages artifact a per-attempt name so reruns do not duplicate it
   - scope: .github/workflows/pages.yml, scripts/tests/test_pages_workflow.py
   - details:
     Publish developer reference run 45823955725 was attempt 2 and contained two artifacts named `github-pages` (IDs 15120160233 from attempt 1 and 15119813101 from attempt 2). `actions/upload-pages-artifact@v3` uploads with `overwrite: false`, and `actions/deploy-pages@v4` defaults to `artifact_name: github-pages`, so the rerun made `deploy-pages` fail with `Multiple artifacts named "github-pages" were unexpectedly found`. Set the upload `name` and the deploy `artifact_name` to `github-pages-${{ github.run_attempt }}` and add a regression test that the two expressions match. The Node 20 / punycode warnings are unrelated deprecations.
     Evidence source: tool reads of the Actions run, its artifacts and job log; action.yml for both pinned actions.
   - evidence:
+    On main in aa070bbe5 (git history, checked 2026-12-25); the mark was never updated.
     Skills loaded by matched clause: aurevia-delivery (delivery loop), aurevia-github-workflow (Pages workflow change).
 
     Red first (tool): run 45823955725 attempt 2 reported `Multiple artifacts named "github-pages" were unexpectedly found for this workflow run. Artifact count is 2`; API listed artifact IDs 15120160233 and 15119813101 both named `github-pages`; upload step logged `overwrite: false`.
