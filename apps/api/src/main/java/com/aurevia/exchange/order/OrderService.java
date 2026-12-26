@@ -1,9 +1,12 @@
 package com.aurevia.exchange.order;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -15,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aurevia.api.ApiException;
 import com.aurevia.audit.AuditAppender;
+import com.aurevia.exchange.response.ExchangeResponseRepository;
 import com.aurevia.tenant.TenantContext;
 
 /**
@@ -56,6 +60,7 @@ public class OrderService {
     private static final List<String> STATUSES = List.of("awaiting_local_patient", "ready");
 
     private final OrderRepository repository;
+    private final ExchangeResponseRepository responseRepository;
     private final AuditAppender audit;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -63,14 +68,16 @@ public class OrderService {
     /**
      * Create the service.
      *
-     * @param repository   RLS-bounded exchange repository
-     * @param audit        transactional audit appender
-     * @param transactions tenant-guarded transaction template
-     * @param clock        injected clock used for validity windows
+     * @param repository         RLS-bounded exchange repository
+     * @param responseRepository RLS-bounded recipient-response repository used to intake the response record
+     * @param audit              transactional audit appender
+     * @param transactions       tenant-guarded transaction template
+     * @param clock              injected clock used for validity windows
      */
-    public OrderService(OrderRepository repository, AuditAppender audit,
-                        TransactionTemplate transactions, Clock clock) {
+    public OrderService(OrderRepository repository, ExchangeResponseRepository responseRepository,
+                        AuditAppender audit, TransactionTemplate transactions, Clock clock) {
         this.repository = repository;
+        this.responseRepository = responseRepository;
         this.audit = audit;
         this.transactions = transactions;
         this.clock = clock;
@@ -135,6 +142,13 @@ public class OrderService {
                     disclosureExpiry(now, duration), fingerprint);
             repository.insertWorkItem(workItemId, destination, authorizationId, id, patientId,
                     identity.mrn(), identity.issuer(), priority, question, workQueue, fingerprint);
+            // The recipient response record is owned by the destination organization and
+            // created in this same transaction from the released snapshot content only.
+            // Its id is the released exchange order id (order_ref), so one released order
+            // maps to one recipient response record and the work item/order reference is
+            // the lookup key on both sides.
+            responseRepository.insertIntake(destination, id, orderCode, sha256Hex(content),
+                    context.subject());
             audit.append(context, SCOPE, CREATE_ACTION, ORDER_RESOURCE, SCOPE, id, "SUCCESS");
             return order;
         });
@@ -398,6 +412,42 @@ public class OrderService {
      */
     private static Instant disclosureExpiry(Instant now, int duration) {
         return now.plusSeconds(duration * 60L);
+    }
+
+    /**
+     * Compute the SHA-256 hex checksum of the released snapshot content.
+     *
+     * <p>The checksum is derived only from the immutable released snapshot content so
+     * the recipient response record can prove which released content it was created
+     * from without depending on mutable order fields.</p>
+     *
+     * @param content released snapshot content
+     * @return 64-character lower-case hex SHA-256 digest
+     * @throws ApiException when SHA-256 is unavailable
+     */
+    static String sha256Hex(String content) {
+        return digestHex("SHA-256", content);
+    }
+
+    /**
+     * Compute a hex digest with an explicit algorithm name.
+     *
+     * <p>Package-private so a deterministic unit test can cover the unavailable-algorithm
+     * branch without relying on JVM configuration.</p>
+     *
+     * @param algorithm JCA algorithm name
+     * @param content   content to hash
+     * @return lower-case hex digest
+     * @throws ApiException when the algorithm is unavailable
+     */
+    static String digestHex(String algorithm, String content) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance(algorithm);
+            byte[] bytes = digest.digest(content.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(bytes);
+        } catch (NoSuchAlgorithmException e) {
+            throw new ApiException(500, "DIGEST_UNAVAILABLE", "SHA-256 digest is unavailable");
+        }
     }
 
     private ApiException checkGrant(AuthorizationView grant, TenantContext context, String action,

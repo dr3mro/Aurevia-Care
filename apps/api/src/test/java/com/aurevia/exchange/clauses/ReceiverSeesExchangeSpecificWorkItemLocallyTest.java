@@ -82,7 +82,7 @@ class ReceiverSeesExchangeSpecificWorkItemLocallyTest {
     void setUp() {
         repository = mock(OrderRepository.class);
         audit = mock(AuditAppender.class);
-        service = new OrderService(repository, audit, transactions(), Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new OrderService(repository, mock(com.aurevia.exchange.response.ExchangeResponseRepository.class), audit, transactions(), Clock.fixed(NOW, ZoneOffset.UTC));
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("synthetic-auth");
         mvc = MockMvcBuilders.standaloneSetup(new OrderController(service))

@@ -55,6 +55,8 @@ const stepUpStrings: StepUpStrings = {
   changeContact: 'Confirm contact change',
   confirm: 'Sign in again',
   cancel: 'Cancel',
+  success: 'Change confirmed.',
+  error: 'We could not complete that change. Please try again.',
 };
 
 const supportStrings: SupportStrings = {
