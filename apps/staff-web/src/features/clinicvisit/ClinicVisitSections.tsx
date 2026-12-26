@@ -1,14 +1,16 @@
 /**
  * Presentational sections for the clinic visit worklist screen.
  *
- * Each section renders tokenized spacing, explicit validation alerts, and
- * role-aligned controls while keeping workflow state and network I/O in
- * `ClinicVisitPage.tsx`.
+ * Each section renders tokenized spacing, explicit validation alerts, valid
+ * ARIA table semantics, BiDi isolation, and role-aligned controls while
+ * keeping workflow state and network I/O in `ClinicVisitPage.tsx`.
  */
 import type { SyntheticEvent } from 'react';
 import type { ApiResult } from '../../api/useApi';
 import { Button } from '../../components/Button';
+import { MixedScriptText } from '../../components/MixedScriptText';
 import { EmptyState, LoadingState, StateView } from '../../components/StateViews';
+import type { StateViewActions } from '../../components/StateViews';
 import { useTheme } from '../../theme/ThemeProvider';
 import { IDENTIFIER_CATEGORIES, canHandoff, worklistRowLabel } from './domain';
 import type { IdentifierCategory, WorklistItem } from './domain';
@@ -69,6 +71,8 @@ export interface ActionFormState {
   rescheduleTime: string;
 }
 
+const FOCUSABLE_TAB_INDEX = 0;
+
 const IDENTIFIER_LABEL_KEYS: Record<IdentifierCategory, ClinicVisitMessageKey> = {
   MRN: 'identifierMrn',
   GOV_ID: 'identifierGovId',
@@ -114,6 +118,8 @@ export function Field({ label, value, name, onChange, disabled, placeholder }: F
 export interface WorklistSectionProps {
   /** Translator function. */
   t: ClinicVisitTranslator;
+  /** Active BCP 47 language tag for mixed-script values. */
+  lang: string;
   /** Result from the facility worklist query. */
   worklist: ApiResult<WorklistItem[]>;
   /** Loaded facility code, or empty before first load. */
@@ -124,18 +130,22 @@ export interface WorklistSectionProps {
   selectedId: string | null;
   /** Currently selected worklist row. */
   selected: WorklistItem | null;
+  /** Recovery callbacks for error/session-expired states. */
+  errorActions: StateViewActions;
   /** Callback invoked when a row is selected. */
   onSelect: (item: WorklistItem) => void;
 }
 
-/** Facility worklist table section with loading, empty, and error states. */
+/** Facility worklist table section with loading, empty, error, a11y, and BiDi support. */
 export function WorklistSection({
   t,
+  lang,
   worklist,
   loadedFacility,
   items,
   selectedId,
   selected,
+  errorActions,
   onSelect,
 }: WorklistSectionProps) {
   const { tokens } = useTheme();
@@ -145,12 +155,12 @@ export function WorklistSection({
       {worklist.status === 'loading' && loadedFacility.length > 0 ? <LoadingState /> : null}
       {worklist.status === 'error' ? (
         <div data-testid="clinic-worklist-error">
-          {StateView.forTransportError(worklist.error, { onRetry: worklist.reload })}
+          {StateView.forTransportError(worklist.error, errorActions)}
         </div>
       ) : null}
       {worklist.status === 'ready' && loadedFacility.length > 0 && items.length === 0 ? <EmptyState /> : null}
       {items.length > 0 ? (
-        <div style={{ overflowX: 'auto' }}>
+        <div className="table-region" role="region" aria-label={t('worklist')} tabIndex={FOCUSABLE_TAB_INDEX}>
           <table>
             <thead>
               <tr>
@@ -163,34 +173,50 @@ export function WorklistSection({
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => (
-                <tr
-                  key={item.id}
-                  aria-selected={selectedId === item.id}
-                  data-selected={selectedId === item.id ? 'true' : 'false'}
-                >
-                  <td>
-                    <button
-                      type="button"
-                      onClick={() => onSelect(item)}
-                      aria-label={`${t('patient')} ${worklistRowLabel(item)}`}
-                    >
-                      {item.patientId}
-                    </button>
-                  </td>
-                  <td>{item.appointmentId ?? item.intakeReason ?? '-'}</td>
-                  <td>{item.startsAt ?? '-'}</td>
-                  <td>{item.assigneeSubject ?? '-'}</td>
-                  <td>{item.assignedAt ?? '-'}</td>
-                  <td>{item.priority}</td>
-                </tr>
-              ))}
+              {items.map((item) => {
+                const isSelected = selectedId === item.id;
+                return (
+                  <tr key={item.id} data-selected={isSelected ? 'true' : 'false'}>
+                    <td>
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => onSelect(item)}
+                        aria-label={`${t('patient')} ${worklistRowLabel(item)}`}
+                      >
+                        <bdi dir="ltr">{item.patientId}</bdi>
+                      </button>
+                    </td>
+                    <td>
+                      {item.appointmentId !== null ? (
+                        <bdi dir="ltr">{item.appointmentId}</bdi>
+                      ) : item.intakeReason !== null ? (
+                        <MixedScriptText text={item.intakeReason} lang={lang} />
+                      ) : (
+                        '-'
+                      )}
+                    </td>
+                    <td>{item.startsAt !== null ? <bdi dir="ltr">{item.startsAt}</bdi> : '-'}</td>
+                    <td>
+                      {item.assigneeSubject !== null ? <bdi dir="ltr">{item.assigneeSubject}</bdi> : '-'}
+                    </td>
+                    <td>{item.assignedAt !== null ? <bdi dir="ltr">{item.assignedAt}</bdi> : '-'}</td>
+                    <td>{item.priority}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       ) : null}
       <p data-testid="clinic-selection">
-        {selected !== null ? `${t('appointment')}: ${worklistRowLabel(selected)}` : t('selectRow')}
+        {selected !== null ? (
+          <>
+            {t('appointment')}: <bdi dir="ltr">{worklistRowLabel(selected)}</bdi>
+          </>
+        ) : (
+          t('selectRow')
+        )}
       </p>
     </section>
   );
@@ -210,10 +236,20 @@ export interface VerifySectionProps {
   error: string;
   /** Whether the current role may verify identity. */
   allowed: boolean;
+  /** Disables submit while a command is already in flight. */
+  submitting: boolean;
 }
 
 /** Identity verification form using bounded identifier categories (no PII free text). */
-export function VerifySection({ t, form, onChange, onSubmit, error, allowed }: VerifySectionProps) {
+export function VerifySection({
+  t,
+  form,
+  onChange,
+  onSubmit,
+  error,
+  allowed,
+  submitting,
+}: VerifySectionProps) {
   const { tokens } = useTheme();
   const toggleCategory = (category: IdentifierCategory, checked: boolean): void => {
     const next = checked
@@ -286,7 +322,7 @@ export function VerifySection({ t, form, onChange, onSubmit, error, allowed }: V
           </>
         )}
         {error.length > 0 ? <p role="alert">{error}</p> : null}
-        <Button type="submit" disabled={!allowed}>{t('verify')}</Button>
+        <Button type="submit" disabled={!allowed || submitting}>{t('verify')}</Button>
       </form>
     </section>
   );
@@ -306,6 +342,8 @@ export interface CheckInSectionProps {
   canOpen: boolean;
   /** Whether the role may start an appointment. */
   canStart: boolean;
+  /** Disables command buttons while another mutation is in flight. */
+  submitting: boolean;
   /** Check-in click handler. */
   onCheckIn: (id: string) => void;
   /** Open-encounter click handler. */
@@ -322,6 +360,7 @@ export function CheckInSection({
   canCheckIn,
   canOpen,
   canStart,
+  submitting,
   onCheckIn,
   onOpenEncounter,
   onStart,
@@ -332,17 +371,23 @@ export function CheckInSection({
       <h2 id="clinic-checkin-heading" style={{ margin: 0 }}>{t('checkIn')}</h2>
       <div style={{ display: 'flex', gap: tokens.spacing.sm, flexWrap: 'wrap' }}>
         {checkInAppointmentId !== null && canCheckIn ? (
-          <Button type="button" onClick={() => onCheckIn(checkInAppointmentId)}>{t('checkIn')}</Button>
+          <Button type="button" disabled={submitting} onClick={() => onCheckIn(checkInAppointmentId)}>
+            {t('checkIn')}
+          </Button>
         ) : (
           <Button type="button" disabled>{t('checkIn')}</Button>
         )}
         {selectedAppointmentId !== null && canOpen ? (
-          <Button type="button" onClick={() => onOpenEncounter(selectedAppointmentId)}>{t('openEncounter')}</Button>
+          <Button type="button" disabled={submitting} onClick={() => onOpenEncounter(selectedAppointmentId)}>
+            {t('openEncounter')}
+          </Button>
         ) : (
           <Button type="button" disabled>{t('openEncounter')}</Button>
         )}
         {selectedAppointmentId !== null && canStart ? (
-          <Button type="button" onClick={() => onStart(selectedAppointmentId)}>{t('start')}</Button>
+          <Button type="button" disabled={submitting} onClick={() => onStart(selectedAppointmentId)}>
+            {t('start')}
+          </Button>
         ) : (
           <Button type="button" disabled>{t('start')}</Button>
         )}
@@ -365,10 +410,20 @@ export interface IntakeSectionProps {
   error: string;
   /** Whether the role may record walk-in intake. */
   allowed: boolean;
+  /** Disables submit while a command is already in flight. */
+  submitting: boolean;
 }
 
 /** Walk-in intake form section. */
-export function IntakeSection({ t, form, onChange, onSubmit, error, allowed }: IntakeSectionProps) {
+export function IntakeSection({
+  t,
+  form,
+  onChange,
+  onSubmit,
+  error,
+  allowed,
+  submitting,
+}: IntakeSectionProps) {
   const { tokens } = useTheme();
   return (
     <section aria-labelledby="clinic-intake-heading" style={{ display: 'grid', gap: tokens.spacing.sm }}>
@@ -392,7 +447,7 @@ export function IntakeSection({ t, form, onChange, onSubmit, error, allowed }: I
           onChange={(reason) => onChange({ ...form, reason })}
         />
         {error.length > 0 ? <p role="alert">{error}</p> : null}
-        <Button type="submit" disabled={!allowed}>{t('intakeSubmit')}</Button>
+        <Button type="submit" disabled={!allowed || submitting}>{t('intakeSubmit')}</Button>
       </form>
     </section>
   );
@@ -412,6 +467,8 @@ export interface AssignSectionProps {
   error: string;
   /** Whether the role may assign worklist rows. */
   allowed: boolean;
+  /** Disables submit while a command is already in flight. */
+  submitting: boolean;
   /** Assign click handler. */
   onAssign: (item: WorklistItem) => Promise<void>;
 }
@@ -424,6 +481,7 @@ export function AssignSection({
   onChange,
   error,
   allowed,
+  submitting,
   onAssign,
 }: AssignSectionProps) {
   const { tokens } = useTheme();
@@ -440,7 +498,9 @@ export function AssignSection({
       {error.length > 0 ? <p role="alert">{error}</p> : null}
       <div>
         {selected !== null && allowed ? (
-          <Button type="button" onClick={() => { void onAssign(selected); }}>{t('assign')}</Button>
+          <Button type="button" disabled={submitting} onClick={() => { void onAssign(selected); }}>
+            {t('assign')}
+          </Button>
         ) : (
           <Button type="button" disabled>{t('assign')}</Button>
         )}
@@ -467,6 +527,8 @@ export interface HandoffSectionProps {
   error: string;
   /** Whether the role may hand off worklist rows. */
   allowed: boolean;
+  /** Disables submit while a command is already in flight. */
+  submitting: boolean;
   /** Handoff click handler. */
   onHandoff: (item: WorklistItem) => Promise<void>;
 }
@@ -481,6 +543,7 @@ export function HandoffSection({
   onChangeReason,
   error,
   allowed,
+  submitting,
   onHandoff,
 }: HandoffSectionProps) {
   const { tokens } = useTheme();
@@ -499,7 +562,9 @@ export function HandoffSection({
       {error.length > 0 ? <p role="alert">{error}</p> : null}
       <div>
         {selected !== null && canHandoff(selected) && allowed ? (
-          <Button type="button" onClick={() => { void onHandoff(selected); }}>{t('handoffSubmit')}</Button>
+          <Button type="button" disabled={submitting} onClick={() => { void onHandoff(selected); }}>
+            {t('handoffSubmit')}
+          </Button>
         ) : (
           <Button type="button" disabled>{t('handoffSubmit')}</Button>
         )}
@@ -522,10 +587,20 @@ export interface VitalsSectionProps {
   onSubmit: (event: SyntheticEvent<HTMLFormElement>) => Promise<void>;
   /** Inline validation message, or empty string. */
   error: string;
+  /** Disables submit while a command is already in flight. */
+  submitting: boolean;
 }
 
 /** Vitals capture section posting clinician-observed entries to the chart API. */
-export function VitalsSection({ t, vitalsBlocked, form, onChange, onSubmit, error }: VitalsSectionProps) {
+export function VitalsSection({
+  t,
+  vitalsBlocked,
+  form,
+  onChange,
+  onSubmit,
+  error,
+  submitting,
+}: VitalsSectionProps) {
   const { tokens } = useTheme();
   return (
     <section aria-labelledby="clinic-vitals-heading" style={{ display: 'grid', gap: tokens.spacing.sm }}>
@@ -547,7 +622,7 @@ export function VitalsSection({ t, vitalsBlocked, form, onChange, onSubmit, erro
           onChange={(measuredAt) => onChange({ ...form, measuredAt })}
         />
         {error.length > 0 ? <p role="alert">{error}</p> : null}
-        <Button type="submit" disabled={vitalsBlocked}>{t('vitalsSubmit')}</Button>
+        <Button type="submit" disabled={vitalsBlocked || submitting}>{t('vitalsSubmit')}</Button>
       </form>
     </section>
   );
@@ -569,6 +644,8 @@ export interface ActionsSectionProps {
   canComplete: boolean;
   /** Whether the role may record no-show or reschedule. */
   canRescheduleOrNoShow: boolean;
+  /** Disables command buttons while another mutation is in flight. */
+  submitting: boolean;
   /** Complete click handler. */
   onComplete: (id: string) => void;
   /** No-show click handler. */
@@ -586,6 +663,7 @@ export function ActionsSection({
   error,
   canComplete,
   canRescheduleOrNoShow,
+  submitting,
   onComplete,
   onNoShow,
   onReschedule,
@@ -612,17 +690,23 @@ export function ActionsSection({
       {error.length > 0 ? <p role="alert">{error}</p> : null}
       <div style={{ display: 'flex', gap: tokens.spacing.sm, flexWrap: 'wrap' }}>
         {selectedAppointmentId !== null && canComplete ? (
-          <Button type="button" onClick={() => onComplete(selectedAppointmentId)}>{t('complete')}</Button>
+          <Button type="button" disabled={submitting} onClick={() => onComplete(selectedAppointmentId)}>
+            {t('complete')}
+          </Button>
         ) : (
           <Button type="button" disabled>{t('complete')}</Button>
         )}
         {selectedAppointmentId !== null && canRescheduleOrNoShow ? (
-          <Button type="button" onClick={() => onNoShow(selectedAppointmentId)}>{t('noShow')}</Button>
+          <Button type="button" disabled={submitting} onClick={() => onNoShow(selectedAppointmentId)}>
+            {t('noShow')}
+          </Button>
         ) : (
           <Button type="button" disabled>{t('noShow')}</Button>
         )}
         {selectedAppointmentId !== null && canRescheduleOrNoShow ? (
-          <Button type="button" onClick={() => onReschedule(selectedAppointmentId)}>{t('reschedule')}</Button>
+          <Button type="button" disabled={submitting} onClick={() => onReschedule(selectedAppointmentId)}>
+            {t('reschedule')}
+          </Button>
         ) : (
           <Button type="button" disabled>{t('reschedule')}</Button>
         )}

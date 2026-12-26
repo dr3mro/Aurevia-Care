@@ -78,6 +78,13 @@ export const clinicVisitKeys = [
   'invalidNumber',
   'invalidTime',
   'actionDone',
+  'compareTitle',
+  'localDraft',
+  'serverRecord',
+  'closeCompare',
+  'copyReady',
+  'copyFallback',
+  'copiedChanges',
 ] as const;
 
 /** Union of valid clinic visit message keys. */
@@ -155,6 +162,13 @@ const messages = {
     fieldRequired: 'This field is required.',
     invalidNumber: 'Enter a valid number.',
     invalidTime: 'Enter a valid date and time.',
+    compareTitle: 'Compare local draft with server record',
+    localDraft: 'Your local draft',
+    serverRecord: 'Latest server record',
+    closeCompare: 'Close comparison',
+    copyReady: 'Select and copy your saved draft below.',
+    copyFallback: 'Copy your draft text below',
+    copiedChanges: 'Draft copied to clipboard.',
   },
   ar: {
     title: 'قائمة زيارات العيادة',
@@ -227,6 +241,13 @@ const messages = {
     fieldRequired: 'هذا الحقل مطلوب.',
     invalidNumber: 'أدخل رقمًا صالحًا.',
     invalidTime: 'أدخل تاريخًا ووقتًا صالحين.',
+    compareTitle: 'مقارنة المسودة المحلية بسجل الخادم',
+    localDraft: 'مسودتك المحلية',
+    serverRecord: 'أحدث سجل من الخادم',
+    closeCompare: 'إغلاق المقارنة',
+    copyReady: 'حدّد مسودتك أدناه وانسخها.',
+    copyFallback: 'انسخ نص مسودتك أدناه',
+    copiedChanges: 'تم نسخ المسودة إلى الحافظة.',
   },
 } as const;
 
