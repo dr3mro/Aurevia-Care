@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { ActiveOrganizationProvider } from '../../api/activeOrganization';
 import type { RequestDescriptor } from '../../api/client';
@@ -225,6 +225,7 @@ describe('AvailabilityAdminPage commands', () => {
 
     expect(await screen.findByText(stateViewText('en', 'error'))).toBeTruthy();
     expect(screen.getByText('corr-404')).toBeTruthy();
+    expect(screen.getByText('The request could not be completed. Your entries were kept.')).toBeTruthy();
     expect(screen.getByLabelText('Start (local)')).toHaveProperty('value', '08:00');
     expect(screen.getByLabelText('End (local)')).toHaveProperty('value', '09:00');
   });
@@ -402,5 +403,228 @@ describe('AvailabilityAdminPage coverage edges', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create visit type' }));
 
     expect(await screen.findByText('(0)')).toBeTruthy();
+  });
+});
+
+describe('AvailabilityAdminPage validation and BookingRules', () => {
+  beforeEach(() => {
+    sendMock.mockReset();
+  });
+
+  it('blocks load when facility code format is invalid', async () => {
+    wrap(<AvailabilityAdminPage />);
+    loadFacility('main');
+    expect(await screen.findByText('Use 2-32 uppercase letters, numbers, hyphens, or underscores.')).toBeTruthy();
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects inverted availability window before submitting', async () => {
+    sendMock.mockResolvedValueOnce([{ facilityCode: 'MAIN', kind: 'clinician', code: 'DR_1', displayName: 'Dr One' }]);
+    wrap(<AvailabilityAdminPage />);
+    loadFacility('MAIN');
+    await screen.findByRole('table', { name: 'Scheduling resources' });
+
+    fireEvent.change(screen.getByLabelText('Resource', { selector: '#availability-resourceCode' }), { target: { value: 'DR_1' } });
+    fireEvent.change(screen.getByLabelText('Start (local)'), { target: { value: '17:00' } });
+    fireEvent.change(screen.getByLabelText('End (local)'), { target: { value: '09:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add availability' }));
+
+    expect(await screen.findByText('End time must be later than start time.')).toBeTruthy();
+    expect(sendMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects display name longer than 200 characters before submitting', async () => {
+    wrap(<AvailabilityAdminPage />);
+    fireEvent.change(screen.getByLabelText('Facility code', { selector: '#resource-facilityCode' }), { target: { value: 'MAIN' } });
+    fireEvent.change(screen.getByLabelText('Resource code', { selector: '#resource-code' }), { target: { value: 'DR_1' } });
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'A'.repeat(201) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create resource' }));
+
+    expect(await screen.findByText('Display name must be 200 characters or fewer.')).toBeTruthy();
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it('documents real BookingRules configuration keys managed in /admin/config', () => {
+    wrap(<AvailabilityAdminPage />);
+    expect(screen.getByText(/\/admin\/config/)).toBeTruthy();
+    expect(screen.getByText(/booking\.min_notice_minutes/)).toBeTruthy();
+    expect(screen.getByText(/booking\.max_advance_days/)).toBeTruthy();
+    expect(screen.getByText(/booking\.hold_minutes/)).toBeTruthy();
+  });
+});
+
+describe('AvailabilityAdminPage in-flight guards', () => {
+  beforeEach(() => {
+    sendMock.mockReset();
+  });
+
+  it('ignores duplicate load clicks while a load request is pending', async () => {
+    let resolve!: (value: unknown) => void;
+    sendMock.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+    wrap(<AvailabilityAdminPage />);
+
+    loadFacility('MAIN');
+    fireEvent.click(screen.getByRole('button', { name: 'Load resources' }));
+    expect(sendMock).toHaveBeenCalledTimes(1);
+
+    act(() => resolve([]));
+    expect(await screen.findByText(stateViewText('en', 'empty'))).toBeTruthy();
+  });
+
+  it('ignores duplicate create resource submits while pending', async () => {
+    let resolve!: (value: unknown) => void;
+    sendMock.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+    sendMock.mockResolvedValueOnce([]);
+    wrap(<AvailabilityAdminPage />);
+
+    fireEvent.change(screen.getByLabelText('Facility code', { selector: '#resource-facilityCode' }), { target: { value: 'MAIN' } });
+    fireEvent.change(screen.getByLabelText('Resource code', { selector: '#resource-code' }), { target: { value: 'DR_1' } });
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Dr One' } });
+    const submit = screen.getByRole('button', { name: 'Create resource' });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    expect(sendMock).toHaveBeenCalledTimes(1);
+
+    act(() => resolve({ id: 'r1', facilityCode: 'MAIN', kind: 'clinician', code: 'DR_1', displayName: 'Dr One' }));
+    expect(await screen.findByText('Resource created.')).toBeTruthy();
+    expect(await screen.findByText(stateViewText('en', 'empty'))).toBeTruthy();
+  });
+
+  it('ignores duplicate add availability submits while pending', async () => {
+    sendMock.mockResolvedValueOnce([{ facilityCode: 'MAIN', kind: 'clinician', code: 'DR_1', displayName: 'Dr One' }]);
+    let resolve!: (value: unknown) => void;
+    sendMock.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+    wrap(<AvailabilityAdminPage />);
+    loadFacility('MAIN');
+    await screen.findByRole('table', { name: 'Scheduling resources' });
+
+    fireEvent.change(screen.getByLabelText('Resource', { selector: '#availability-resourceCode' }), { target: { value: 'DR_1' } });
+    fireEvent.change(screen.getByLabelText('Start (local)'), { target: { value: '09:00' } });
+    fireEvent.change(screen.getByLabelText('End (local)'), { target: { value: '10:00' } });
+    const submit = screen.getByRole('button', { name: 'Add availability' });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    expect(sendMock).toHaveBeenCalledTimes(2);
+
+    act(() => resolve({ facilityCode: 'MAIN', resourceCode: 'DR_1', weekday: 1, startLocal: '09:00', endLocal: '10:00' }));
+    expect(await screen.findByText('Availability window added.')).toBeTruthy();
+  });
+
+  it('ignores duplicate create visit type submits while pending', async () => {
+    let resolve!: (value: unknown) => void;
+    sendMock.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+    wrap(<AvailabilityAdminPage />);
+
+    fireEvent.change(screen.getByLabelText('Visit type code'), { target: { value: 'FOLLOW_UP' } });
+    fireEvent.change(screen.getByLabelText('Duration (minutes)'), { target: { value: '30' } });
+    const submit = screen.getByRole('button', { name: 'Create visit type' });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    expect(sendMock).toHaveBeenCalledTimes(1);
+
+    act(() => resolve({ code: 'FOLLOW_UP', durationMinutes: 30 }));
+    expect(await screen.findByText('FOLLOW_UP (30)')).toBeTruthy();
+  });
+});
+
+describe('AvailabilityAdminPage WEB-09 unsaved guard and recovery', () => {
+  beforeEach(() => {
+    sendMock.mockReset();
+  });
+
+  it('warns on beforeunload only when a draft has unsaved changes', async () => {
+    sendMock.mockResolvedValueOnce([]);
+    wrap(<AvailabilityAdminPage />);
+
+    const clean = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+
+    // Loading a facility copies its code into resourceDraft.facilityCode, which stays clean.
+    loadFacility('MAIN');
+    await screen.findByText(stateViewText('en', 'empty'));
+    const loadedClean = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(loadedClean);
+    expect(loadedClean.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Draft Name' } });
+    const dirty = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirty);
+    expect(dirty.defaultPrevented).toBe(true);
+
+    // Submitting and succeeding clears the draft back to clean.
+    sendMock.mockResolvedValueOnce({ id: 'r1', facilityCode: 'MAIN', kind: 'clinician', code: 'DR_1', displayName: 'Draft Name' });
+    sendMock.mockResolvedValueOnce([{ facilityCode: 'MAIN', kind: 'clinician', code: 'DR_1', displayName: 'Draft Name' }]);
+    fireEvent.change(screen.getByLabelText('Resource code', { selector: '#resource-code' }), { target: { value: 'DR_1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create resource' }));
+    await screen.findByText('Resource created.');
+
+    const saved = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(saved);
+    expect(saved.defaultPrevented).toBe(false);
+  });
+
+  it('warns on beforeunload when an unapplied facility, kind, or weekday draft changes', () => {
+    wrap(<AvailabilityAdminPage />);
+    fireEvent.change(screen.getByLabelText('Facility code', { selector: '#resource-facilityCode' }), { target: { value: 'EAST' } });
+    const facilityDirty = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(facilityDirty);
+    expect(facilityDirty.defaultPrevented).toBe(true);
+
+    fireEvent.change(screen.getByLabelText('Facility code', { selector: '#resource-facilityCode' }), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'room' } });
+    const kindDirty = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(kindDirty);
+    expect(kindDirty.defaultPrevented).toBe(true);
+
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'clinician' } });
+    fireEvent.change(screen.getByLabelText('Weekday'), { target: { value: '2' } });
+    const weekdayDirty = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(weekdayDirty);
+    expect(weekdayDirty.defaultPrevented).toBe(true);
+  });
+
+  it('renders timeout and offline transport errors with correlation id and retries', async () => {
+    wrap(<AvailabilityAdminPage />);
+    sendMock.mockRejectedValueOnce(transportFailure('timeout', 'corr-timeout'));
+    fireEvent.change(screen.getByLabelText('Visit type code'), { target: { value: 'CHECKUP' } });
+    fireEvent.change(screen.getByLabelText('Duration (minutes)'), { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create visit type' }));
+
+    const banner = await screen.findByTestId('visit-type-command-error');
+    expect(within(banner).getByText(stateViewText('en', 'error'))).toBeTruthy();
+    expect(within(banner).getByText('corr-timeout')).toBeTruthy();
+    expect(within(banner).getByText('The request could not be completed. Your entries were kept.')).toBeTruthy();
+
+    sendMock.mockResolvedValueOnce({ code: 'CHECKUP', durationMinutes: 20 });
+    fireEvent.click(within(banner).getByRole('button', { name: stateViewText('en', 'retry') }));
+    expect(await screen.findByText('CHECKUP (20)')).toBeTruthy();
+
+    sendMock.mockRejectedValueOnce(transportFailure('offline', 'corr-offline'));
+    loadFacility('MAIN');
+    const listError = await screen.findByTestId('availability-list-error');
+    expect(within(listError).getByText(stateViewText('en', 'error'))).toBeTruthy();
+    expect(within(listError).getByText('corr-offline')).toBeTruthy();
+  });
+
+  it('reloads facility resources when Reload is clicked on a command conflict', async () => {
+    sendMock.mockResolvedValueOnce([]);
+    wrap(<AvailabilityAdminPage />);
+    loadFacility('MAIN');
+    await screen.findByText(stateViewText('en', 'empty'));
+
+    sendMock.mockRejectedValueOnce(transportFailure('precondition-required', 'corr-precond'));
+    fireEvent.change(screen.getByLabelText('Facility code', { selector: '#resource-facilityCode' }), { target: { value: 'MAIN' } });
+    fireEvent.change(screen.getByLabelText('Resource code', { selector: '#resource-code' }), { target: { value: 'DR_1' } });
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Dr One' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create resource' }));
+
+    const banner = await screen.findByTestId('resource-command-error');
+    expect(within(banner).getByText(stateViewText('en', 'conflict'))).toBeTruthy();
+    expect(within(banner).getByText('The request was refused because it conflicts with existing data. Your entries were kept.')).toBeTruthy();
+
+    sendMock.mockResolvedValueOnce([{ facilityCode: 'MAIN', kind: 'clinician', code: 'DR_1', displayName: 'Dr One' }]);
+    fireEvent.click(within(banner).getByRole('button', { name: stateViewText('en', 'reload') }));
+    expect(await screen.findByRole('table', { name: 'Scheduling resources' })).toBeTruthy();
   });
 });

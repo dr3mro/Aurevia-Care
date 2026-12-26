@@ -4,7 +4,7 @@
  * and visit types using the published scheduling-admin API. No PHI is shown;
  * only facility/resource/visit-type codes entered by staff are displayed.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';
 import { TransportError } from '../../api/transport';
@@ -21,6 +21,7 @@ import type { SchedulingResource, SchedulingVisitType } from './api';
 import {
   WEEKDAYS,
   hasErrors,
+  isValidCode,
   normalizeCode,
   parseDurationMinutes,
   parseWeekday,
@@ -48,10 +49,58 @@ function toTransportError(failure: unknown): TransportError {
 
 /** Map a TransportError to a short localized message for command forms. */
 function commandMessageKey(error: TransportError): AvailabilityMessageKey {
-  if (error.kind === 'conflict') {
+  if (error.kind === 'conflict' || error.kind === 'precondition-required') {
     return 'conflictKept';
   }
-  return 'invalidKept';
+  if (error.kind === 'invalid') {
+    return 'invalidKept';
+  }
+  return 'requestFailedKept';
+}
+
+/**
+ * Ask before leaving while any draft has unsaved input (WEB-09). The listener
+ * is installed only while dirty so a clean or submitted form never blocks navigation.
+ */
+function useUnsavedGuard(dirty: boolean): void {
+  useEffect(() => {
+    if (!dirty) {
+      return undefined;
+    }
+    const warn = (event: BeforeUnloadEvent): void => {
+      event.preventDefault();
+      // Legacy browsers still require the returnValue assignment.
+      Reflect.set(event, 'returnValue', '');
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+}
+
+/** True when any resource, availability, or visit-type draft holds unsaved edits. */
+function hasUnsavedDraft(
+  resourceDraft: ResourceDraft,
+  availabilityDraft: AvailabilityDraft,
+  visitTypeDraft: VisitTypeDraft,
+  appliedFacility: string | undefined,
+): boolean {
+  const hasCustomFacility =
+    resourceDraft.facilityCode.trim() !== '' &&
+    resourceDraft.facilityCode !== appliedFacility;
+  const values = [
+    resourceDraft.code,
+    resourceDraft.displayName,
+    availabilityDraft.startLocal,
+    availabilityDraft.endLocal,
+    visitTypeDraft.code,
+    visitTypeDraft.durationMinutes,
+  ];
+  return (
+    hasCustomFacility ||
+    resourceDraft.kind !== 'clinician' ||
+    availabilityDraft.weekday !== '1' ||
+    values.some((value) => value.trim() !== '')
+  );
 }
 
 /** Build field error summary links from a field->key map. */
@@ -98,6 +147,7 @@ function ResourceListSection(props: {
   onRefresh: () => void;
 }) {
   const { t } = props;
+  const { tokens } = useTheme();
   return (
     <Section title={t('resourcesSection')}>
       <FormField
@@ -108,7 +158,7 @@ function ResourceListSection(props: {
         placeholder={t('facilityCodePlaceholder')}
         {...(props.facilityError === undefined ? {} : { error: t(props.facilityError) })}
       />
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: tokens.spacing.sm, flexWrap: 'wrap' }}>
         <Button onClick={props.onLoad}>{t('loadResources')}</Button>
         <Button variant="secondary" onClick={props.onRefresh}>{t('refreshResources')}</Button>
       </div>
@@ -153,6 +203,7 @@ function CreateResourceSection(props: {
   success: boolean;
   onChange: (draft: ResourceDraft) => void;
   onSubmit: () => void;
+  onReload: () => void;
 }) {
   const { t, draft, errors } = props;
   const labels = { facilityCode: t('facilityCode'), kind: t('kind'), code: t('resourceCode'), displayName: t('displayName') };
@@ -160,7 +211,7 @@ function CreateResourceSection(props: {
     <Section title={t('createResourceSection')}>
       {props.commandError !== undefined ? (
         <div data-testid="resource-command-error">
-          {StateView.forTransportError(props.commandError)}
+          {StateView.forTransportError(props.commandError, { onRetry: props.onSubmit, onReload: props.onReload })}
           <p>{t(commandMessageKey(props.commandError))}</p>
         </div>
       ) : null}
@@ -198,6 +249,7 @@ function AddAvailabilitySection(props: {
   success: boolean;
   onChange: (draft: AvailabilityDraft) => void;
   onSubmit: () => void;
+  onReload: () => void;
 }) {
   const { t, draft, errors } = props;
   const labels = { resourceCode: t('availabilityResource'), weekday: t('weekday'), startLocal: t('startLocal'), endLocal: t('endLocal') };
@@ -207,7 +259,7 @@ function AddAvailabilitySection(props: {
       <p>{t('dstNote')}</p>
       {props.commandError !== undefined ? (
         <div data-testid="availability-command-error">
-          {StateView.forTransportError(props.commandError)}
+          {StateView.forTransportError(props.commandError, { onRetry: props.onSubmit, onReload: props.onReload })}
           <p>{t(commandMessageKey(props.commandError))}</p>
         </div>
       ) : null}
@@ -259,6 +311,7 @@ function CreateVisitTypeSection(props: {
   createdVisitTypes: readonly SchedulingVisitType[];
   onChange: (draft: VisitTypeDraft) => void;
   onSubmit: () => void;
+  onReload: () => void;
 }) {
   const { t, draft, errors } = props;
   const labels = { code: t('visitTypeCode'), durationMinutes: t('durationMinutes') };
@@ -266,7 +319,7 @@ function CreateVisitTypeSection(props: {
     <Section title={t('createVisitTypeSection')}>
       {props.commandError !== undefined ? (
         <div data-testid="visit-type-command-error">
-          {StateView.forTransportError(props.commandError)}
+          {StateView.forTransportError(props.commandError, { onRetry: props.onSubmit, onReload: props.onReload })}
           <p>{t(commandMessageKey(props.commandError))}</p>
         </div>
       ) : null}
@@ -302,17 +355,19 @@ function BookingRulesSection({ t }: { t: T }) {
         <li>{t('ruleLocalClock')}</li>
         <li>{t('ruleVisitTypeDuration')}</li>
       </ul>
+      <p>{t('ruleConfigIntro')}</p>
+      <ul>
+        <li>{t('ruleMinNotice')}</li>
+        <li>{t('ruleMaxAdvance')}</li>
+        <li>{t('ruleHoldMinutes')}</li>
+      </ul>
       <p>{t('dstNote')}</p>
     </Section>
   );
 }
 
-/** Page state per active organization; remounted by key on org switch. */
-function AvailabilityContent({ organizationId }: { organizationId: string }) {
-  const { locale } = useI18n();
-  const { tokens } = useTheme();
-  const t = (key: AvailabilityMessageKey) => availabilityText(locale, key);
-
+/** State, unsaved-change guard, and in-flight-guarded handlers for one organization. */
+function useAvailabilityAdmin(organizationId: string) {
   const [facilityCode, setFacilityCode] = useState('');
   const [appliedFacility, setAppliedFacility] = useState<string | undefined>(undefined);
   const [facilityError, setFacilityError] = useState<AvailabilityMessageKey | undefined>(undefined);
@@ -335,7 +390,18 @@ function AvailabilityContent({ organizationId }: { organizationId: string }) {
   const [visitTypeCommandError, setVisitTypeCommandError] = useState<TransportError | undefined>(undefined);
   const [createdVisitTypes, setCreatedVisitTypes] = useState<readonly SchedulingVisitType[]>([]);
 
+  const loadingRef = useRef(false);
+  const creatingResourceRef = useRef(false);
+  const addingAvailabilityRef = useRef(false);
+  const creatingVisitTypeRef = useRef(false);
+
+  useUnsavedGuard(hasUnsavedDraft(resourceDraft, availabilityDraft, visitTypeDraft, appliedFacility));
+
   async function loadResourcesFor(code: string): Promise<void> {
+    if (loadingRef.current) {
+      return;
+    }
+    loadingRef.current = true;
     setListStatus('loading');
     setListError(undefined);
     try {
@@ -345,6 +411,8 @@ function AvailabilityContent({ organizationId }: { organizationId: string }) {
     } catch (failure: unknown) {
       setListError(toTransportError(failure));
       setListStatus('error');
+    } finally {
+      loadingRef.current = false;
     }
   }
 
@@ -352,6 +420,10 @@ function AvailabilityContent({ organizationId }: { organizationId: string }) {
     const trimmed = normalizeCode(facilityCode);
     if (trimmed === '') {
       setFacilityError('facilityCodeRequired');
+      return;
+    }
+    if (!isValidCode(trimmed)) {
+      setFacilityError('invalidCode');
       return;
     }
     setFacilityError(undefined);
@@ -368,6 +440,9 @@ function AvailabilityContent({ organizationId }: { organizationId: string }) {
   }
 
   async function handleCreateResource(): Promise<void> {
+    if (creatingResourceRef.current) {
+      return;
+    }
     setResourceSuccess(false);
     setResourceCommandError(undefined);
     const errors = validateResourceDraft(resourceDraft);
@@ -376,6 +451,7 @@ function AvailabilityContent({ organizationId }: { organizationId: string }) {
       return;
     }
     const target = normalizeCode(resourceDraft.facilityCode);
+    creatingResourceRef.current = true;
     try {
       await createResource({ facilityCode: target, kind: resourceDraft.kind, code: normalizeCode(resourceDraft.code), displayName: resourceDraft.displayName.trim() }, organizationId);
       setResourceSuccess(true);
@@ -385,10 +461,15 @@ function AvailabilityContent({ organizationId }: { organizationId: string }) {
       await loadResourcesFor(target);
     } catch (failure: unknown) {
       setResourceCommandError(toTransportError(failure));
+    } finally {
+      creatingResourceRef.current = false;
     }
   }
 
   async function handleAddAvailability(): Promise<void> {
+    if (addingAvailabilityRef.current) {
+      return;
+    }
     setAvailabilitySuccess(false);
     setAvailabilityCommandError(undefined);
     const errors = validateAvailabilityDraft(availabilityDraft);
@@ -397,16 +478,22 @@ function AvailabilityContent({ organizationId }: { organizationId: string }) {
     if (weekday === undefined || hasErrors(errors)) {
       return;
     }
+    addingAvailabilityRef.current = true;
     try {
       await addAvailability(normalizeCode(availabilityDraft.resourceCode), { weekday, startLocal: availabilityDraft.startLocal.trim(), endLocal: availabilityDraft.endLocal.trim() }, organizationId);
       setAvailabilitySuccess(true);
       setAvailabilityDraft({ ...EMPTY_AVAILABILITY, resourceCode: availabilityDraft.resourceCode });
     } catch (failure: unknown) {
       setAvailabilityCommandError(toTransportError(failure));
+    } finally {
+      addingAvailabilityRef.current = false;
     }
   }
 
   async function handleCreateVisitType(): Promise<void> {
+    if (creatingVisitTypeRef.current) {
+      return;
+    }
     setVisitTypeCommandError(undefined);
     const errors = validateVisitTypeDraft(visitTypeDraft);
     setVisitTypeErrors(errors);
@@ -414,14 +501,34 @@ function AvailabilityContent({ organizationId }: { organizationId: string }) {
     if (durationMinutes === undefined || hasErrors(errors)) {
       return;
     }
+    creatingVisitTypeRef.current = true;
     try {
       const created = await createVisitType({ code: normalizeCode(visitTypeDraft.code), durationMinutes }, organizationId);
       setCreatedVisitTypes((current) => [...current, created]);
       setVisitTypeDraft({ ...EMPTY_VISIT_TYPE });
     } catch (failure: unknown) {
       setVisitTypeCommandError(toTransportError(failure));
+    } finally {
+      creatingVisitTypeRef.current = false;
     }
   }
+
+  return {
+    facilityCode, setFacilityCode, facilityError, setFacilityError, resources, listStatus, listError,
+    resourceDraft, setResourceDraft, resourceErrors, resourceCommandError, resourceSuccess,
+    availabilityDraft, setAvailabilityDraft, availabilityErrors, availabilityCommandError, availabilitySuccess,
+    visitTypeDraft, setVisitTypeDraft, visitTypeErrors, visitTypeCommandError, createdVisitTypes,
+    handleLoad, handleRefresh, handleCreateResource, handleAddAvailability, handleCreateVisitType,
+  };
+}
+
+/** Page state per active organization; remounted by key on org switch. */
+function AvailabilityContent({ organizationId }: { organizationId: string }) {
+  const { locale } = useI18n();
+  const { tokens } = useTheme();
+  const t = (key: AvailabilityMessageKey) => availabilityText(locale, key);
+  const state = useAvailabilityAdmin(organizationId);
+  const onReload = () => void state.handleRefresh();
 
   return (
     <div className="page" data-testid="availability-admin-page" style={{ display: 'grid', gap: tokens.spacing.lg }}>
@@ -431,18 +538,18 @@ function AvailabilityContent({ organizationId }: { organizationId: string }) {
         <p data-testid="availability-local-clock-note">{t('localWallClockNote')}</p>
       </header>
 
-      <ResourceListSection t={t} facilityCode={facilityCode} facilityError={facilityError} listStatus={listStatus} listError={listError} resources={resources}
-        onFacilityChange={(value) => { setFacilityCode(value); setFacilityError(undefined); }}
-        onLoad={() => void handleLoad()} onRefresh={() => void handleRefresh()} />
+      <ResourceListSection t={t} facilityCode={state.facilityCode} facilityError={state.facilityError} listStatus={state.listStatus} listError={state.listError} resources={state.resources}
+        onFacilityChange={(value) => { state.setFacilityCode(value); state.setFacilityError(undefined); }}
+        onLoad={() => void state.handleLoad()} onRefresh={onReload} />
 
-      <CreateResourceSection t={t} draft={resourceDraft} errors={resourceErrors} commandError={resourceCommandError} success={resourceSuccess}
-        onChange={setResourceDraft} onSubmit={() => void handleCreateResource()} />
+      <CreateResourceSection t={t} draft={state.resourceDraft} errors={state.resourceErrors} commandError={state.resourceCommandError} success={state.resourceSuccess}
+        onChange={state.setResourceDraft} onSubmit={() => void state.handleCreateResource()} onReload={onReload} />
 
-      <AddAvailabilitySection t={t} resources={resources} draft={availabilityDraft} errors={availabilityErrors} commandError={availabilityCommandError} success={availabilitySuccess}
-        onChange={setAvailabilityDraft} onSubmit={() => void handleAddAvailability()} />
+      <AddAvailabilitySection t={t} resources={state.resources} draft={state.availabilityDraft} errors={state.availabilityErrors} commandError={state.availabilityCommandError} success={state.availabilitySuccess}
+        onChange={state.setAvailabilityDraft} onSubmit={() => void state.handleAddAvailability()} onReload={onReload} />
 
-      <CreateVisitTypeSection t={t} draft={visitTypeDraft} errors={visitTypeErrors} commandError={visitTypeCommandError} createdVisitTypes={createdVisitTypes}
-        onChange={setVisitTypeDraft} onSubmit={() => void handleCreateVisitType()} />
+      <CreateVisitTypeSection t={t} draft={state.visitTypeDraft} errors={state.visitTypeErrors} commandError={state.visitTypeCommandError} createdVisitTypes={state.createdVisitTypes}
+        onChange={state.setVisitTypeDraft} onSubmit={() => void state.handleCreateVisitType()} onReload={onReload} />
 
       <BookingRulesSection t={t} />
     </div>
