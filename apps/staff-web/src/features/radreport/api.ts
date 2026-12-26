@@ -1,13 +1,12 @@
 /**
  * Real-API client for structured imaging reports (RAD-01, XCH-05).
  *
- * Builds tenant-scoped descriptors for the existing report endpoints. The report
- * routes are not in the generated client yet, so descriptors are shaped via the
- * shared builder and the URL is substituted; tenant/correlation/idempotency
- * headers remain owned by the shared builder.
+ * Builds tenant-scoped descriptors against the OpenAPI report routes declared in
+ * `src/api/generated/openapi.d.ts`, keeping tenant, correlation, version, and
+ * idempotency headers owned by the shared request builder.
  */
 import { buildRequestDescriptor } from '../../api/client';
-import type { RequestDescriptor, RequestMeta } from '../../api/client';
+import type { ApiPath, RequestDescriptor, RequestMeta } from '../../api/client';
 import { send } from '../../api/transport';
 import type {
   AcknowledgmentState,
@@ -93,33 +92,56 @@ export interface AddendumBody {
   reason: string;
 }
 
+const REPORTS_PATH: ApiPath = '/api/v1/radiology/reports';
+const REPORT_PATH: ApiPath = '/api/v1/radiology/reports/{orderId}';
+const REPORT_REVISIONS_PATH: ApiPath = '/api/v1/radiology/reports/{orderId}/revisions';
+const REPORT_ADDENDA_PATH: ApiPath = '/api/v1/radiology/reports/{orderId}/addenda';
+const REPORT_ADDENDUM_ACK_PATH: ApiPath =
+  '/api/v1/radiology/reports/{orderId}/addenda/{version}/acknowledge';
+const OPEN_ADDENDA_PATH: ApiPath = '/api/v1/radiology/reports/addenda/open';
+const OVERDUE_ADDENDA_PATH: ApiPath = '/api/v1/radiology/reports/addenda/overdue';
+
 /**
- * Build a command descriptor against a report sub-path. Only the URL is
- * substituted; tenant, correlation, version and idempotency headers come from
- * the shared request builder.
+ * Build a POST descriptor from a contract path template and resolved URL,
+ * keeping tenant, correlation, version, and idempotency headers owned by the
+ * shared request builder.
  */
-function commandDescriptor(
-  method: 'GET' | 'POST',
-  path: string,
+function postDescriptor(
+  pathTemplate: ApiPath,
+  url: string,
   meta: RequestMeta,
-  body?: Record<string, unknown>,
+  body: Record<string, unknown>,
 ): RequestDescriptor {
-  const base = buildRequestDescriptor(method, '/api/v1/appointments', meta, body);
-  return { ...base, url: path };
+  const base = buildRequestDescriptor('POST', pathTemplate, meta, body);
+  return { ...base, url };
 }
 
-/** GET a report path scoped to the active organization. */
-function getDescriptor(path: string, organizationId: string): RequestDescriptor {
-  return commandDescriptor('GET', path, { activeOrganization: organizationId });
+/**
+ * Issue a tenant-scoped GET against a contract path template and resolved URL,
+ * forwarding an optional cancellation signal cleanly under exactOptionalPropertyTypes.
+ */
+function sendGet<T>(
+  pathTemplate: ApiPath,
+  url: string,
+  organizationId: string,
+  signal?: AbortSignal,
+): Promise<T> {
+  const base = buildRequestDescriptor('GET', pathTemplate, { activeOrganization: organizationId });
+  const descriptor: RequestDescriptor = { ...base, url };
+  return signal === undefined ? send<T>(descriptor) : send<T>(descriptor, { signal });
 }
 
 /** Read the current delivered report for an order. */
 export async function getReport(
   orderId: string,
   organizationId: string,
+  signal?: AbortSignal,
 ): Promise<ReportDeliveryWire> {
-  return send<ReportDeliveryWire>(
-    getDescriptor(`/api/v1/radiology/reports/${encodeURIComponent(orderId)}`, organizationId),
+  return sendGet<ReportDeliveryWire>(
+    REPORT_PATH,
+    `/api/v1/radiology/reports/${encodeURIComponent(orderId)}`,
+    organizationId,
+    signal,
   );
 }
 
@@ -127,21 +149,34 @@ export async function getReport(
 export async function listRevisions(
   orderId: string,
   organizationId: string,
+  signal?: AbortSignal,
 ): Promise<InterpretationWire[]> {
-  return send<InterpretationWire[]>(
-    getDescriptor(`/api/v1/radiology/reports/${encodeURIComponent(orderId)}/revisions`, organizationId),
+  return sendGet<InterpretationWire[]>(
+    REPORT_REVISIONS_PATH,
+    `/api/v1/radiology/reports/${encodeURIComponent(orderId)}/revisions`,
+    organizationId,
+    signal,
   );
 }
 
 /** List open (unacknowledged) addenda for the current referrer. */
-export async function listOpenAddenda(organizationId: string): Promise<AddendumReceiptWire[]> {
-  return send<AddendumReceiptWire[]>(getDescriptor('/api/v1/radiology/reports/addenda/open', organizationId));
+export async function listOpenAddenda(
+  organizationId: string,
+  signal?: AbortSignal,
+): Promise<AddendumReceiptWire[]> {
+  return sendGet<AddendumReceiptWire[]>(OPEN_ADDENDA_PATH, OPEN_ADDENDA_PATH, organizationId, signal);
 }
 
 /** List overdue unacknowledged addenda for the current referrer. */
-export async function listOverdueAddenda(organizationId: string): Promise<AddendumReceiptWire[]> {
-  return send<AddendumReceiptWire[]>(
-    getDescriptor('/api/v1/radiology/reports/addenda/overdue', organizationId),
+export async function listOverdueAddenda(
+  organizationId: string,
+  signal?: AbortSignal,
+): Promise<AddendumReceiptWire[]> {
+  return sendGet<AddendumReceiptWire[]>(
+    OVERDUE_ADDENDA_PATH,
+    OVERDUE_ADDENDA_PATH,
+    organizationId,
+    signal,
   );
 }
 
@@ -151,10 +186,15 @@ export async function publishReport(
   organizationId: string,
 ): Promise<ReportDeliveryWire> {
   return send<ReportDeliveryWire>(
-    commandDescriptor('POST', '/api/v1/radiology/reports', {
-      activeOrganization: organizationId,
-      idempotencyKey: crypto.randomUUID(),
-    }, { ...body }),
+    postDescriptor(
+      REPORTS_PATH,
+      REPORTS_PATH,
+      {
+        activeOrganization: organizationId,
+        idempotencyKey: crypto.randomUUID(),
+      },
+      { ...body },
+    ),
   );
 }
 
@@ -165,8 +205,8 @@ export async function addAddendum(
   organizationId: string,
 ): Promise<ReportDeliveryWire> {
   return send<ReportDeliveryWire>(
-    commandDescriptor(
-      'POST',
+    postDescriptor(
+      REPORT_ADDENDA_PATH,
       `/api/v1/radiology/reports/${encodeURIComponent(orderId)}/addenda`,
       {
         activeOrganization: organizationId,
@@ -185,8 +225,8 @@ export async function acknowledgeAddendum(
   organizationId: string,
 ): Promise<ReportDeliveryWire> {
   return send<ReportDeliveryWire>(
-    commandDescriptor(
-      'POST',
+    postDescriptor(
+      REPORT_ADDENDUM_ACK_PATH,
       `/api/v1/radiology/reports/${encodeURIComponent(orderId)}/addenda/${version}/acknowledge`,
       {
         activeOrganization: organizationId,

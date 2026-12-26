@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { Suspense } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ActiveOrganizationProvider } from '../../api/activeOrganization';
 import type { RequestDescriptor } from '../../api/client';
 import { TransportError, send } from '../../api/transport';
@@ -763,6 +763,379 @@ describe('RadReportPage review fixes', () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText<HTMLInputElement>('Addendum reason').value).toBe('');
+      expect(screen.getByLabelText<HTMLInputElement>('Patient identifier').value).toBe('pat-2');
+      expect(screen.getByText('ref-2')).toBeTruthy();
     });
+  });
+});
+
+describe('RadReportPage concurrency and abort', () => {
+  it('forwards AbortSignal to all GET calls and aborts on unmount', () => {
+    const pReport = deferred<ReportDeliveryWire>();
+    const pRevs = deferred<ReportDeliveryWire['revisions']>();
+    const pOpen = deferred<AddendumReceiptWire[]>();
+    const pOverdue = deferred<AddendumReceiptWire[]>();
+    sendMock.mockReturnValueOnce(pReport.promise);
+    sendMock.mockReturnValueOnce(pRevs.promise);
+    sendMock.mockReturnValueOnce(pOpen.promise);
+    sendMock.mockReturnValueOnce(pOverdue.promise);
+
+    const view = renderPage();
+    expect(sendMock).toHaveBeenCalledTimes(4);
+    const signals = sendMock.mock.calls.map((call) => required(call[1]?.signal));
+    for (const signal of signals) {
+      expect(signal.aborted).toBe(false);
+    }
+
+    view.unmount();
+    for (const signal of signals) {
+      expect(signal.aborted).toBe(true);
+    }
+    pReport.resolve(reportWire());
+    pRevs.resolve([]);
+    pOpen.resolve([]);
+    pOverdue.resolve([]);
+  });
+
+  it('prevents double-submit while publish/addendum/acknowledge commands are pending', async () => {
+    mockLoad(transportFailure('not-found'));
+    renderPage();
+    await screen.findByText('No report has been published for this order yet.');
+    fireEvent.change(screen.getByLabelText('Referring clinician'), { target: { value: ' ref-1 ' } });
+    fireEvent.change(screen.getByLabelText('Patient identifier'), { target: { value: ' pat-1 ' } });
+    fireEvent.change(screen.getByLabelText('Study Instance UID'), { target: { value: ' study-1 ' } });
+    fireEvent.change(screen.getByLabelText('Technique'), { target: { value: ' T ' } });
+    fireEvent.change(screen.getByLabelText('Comparison'), { target: { value: ' C ' } });
+    fireEvent.change(screen.getByLabelText('Findings'), { target: { value: ' F ' } });
+    fireEvent.change(screen.getByLabelText('Impression'), { target: { value: ' I ' } });
+    fireEvent.change(screen.getByLabelText('Follow-up'), { target: { value: ' FU ' } });
+    fireEvent.change(screen.getByLabelText('Signer attestation'), { target: { value: ' A ' } });
+    fireEvent.change(screen.getByLabelText('Signed at (UTC ISO)'), { target: { value: '2026-01-01T00:00:00Z' } });
+    fireEvent.change(screen.getByLabelText('Template version'), { target: { value: ' v1 ' } });
+
+    const pendingPublish = deferred<ReportDeliveryWire>();
+    sendMock.mockReturnValueOnce(pendingPublish.promise);
+    const publishBtn = screen.getByRole<HTMLButtonElement>('button', { name: 'Publish signed report' });
+    act(() => {
+      publishBtn.click();
+      publishBtn.click();
+    });
+    expect(publishBtn.disabled).toBe(true);
+    expect(sendMock).toHaveBeenCalledTimes(5);
+    expect(descriptorAt(4).body).toMatchObject({
+      referrer: 'ref-1',
+      patientId: 'pat-1',
+      studyInstanceUid: 'study-1',
+      technique: 'T',
+      comparison: 'C',
+      findings: 'F',
+      impression: 'I',
+      followUp: 'FU',
+      attestation: 'A',
+      signedAt: '2026-01-01T00:00:00Z',
+      templateVersion: 'v1',
+    });
+
+    const loadedAfterPublish = reportWire({
+      addenda: [receiptWire({ version: 2, state: 'OPEN' })],
+    });
+    mockLoad(loadedAfterPublish, loadedAfterPublish.revisions, [receiptWire({ version: 2, state: 'OPEN' })], []);
+    await act(async () => {
+      pendingPublish.resolve(loadedAfterPublish);
+      await pendingPublish.promise;
+    });
+
+    await waitFor(() => expect(screen.getByText('This signed report is read-only. Use an addendum for changes.')).toBeTruthy());
+    const afterPublishUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(afterPublishUnload);
+    expect(afterPublishUnload.defaultPrevented).toBe(false);
+
+    // Addendum double-click + acknowledge double-click
+    expect(screen.queryByLabelText('Referring clinician')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Addendum reason'), { target: { value: ' Clarify ' } });
+    const pendingAck = deferred<ReportDeliveryWire>();
+    sendMock.mockReturnValueOnce(pendingAck.promise);
+    const ackBtn = screen.getByRole<HTMLButtonElement>('button', { name: 'Acknowledge addendum v2' });
+    fireEvent.click(ackBtn);
+    fireEvent.click(ackBtn);
+    expect(ackBtn.disabled).toBe(true);
+    expect(sendMock).toHaveBeenCalledTimes(10);
+
+    mockLoad(loadedAfterPublish, loadedAfterPublish.revisions, [], []);
+    await act(async () => {
+      pendingAck.resolve(loadedAfterPublish);
+      await pendingAck.promise;
+    });
+    // In-progress addendum draft and dirty guard preserved across acknowledge.
+    await waitFor(() => {
+      expect(
+        screen.getByRole<HTMLButtonElement>('button', { name: 'Acknowledge addendum v2' }).disabled,
+      ).toBe(false);
+    });
+    expect(screen.getByLabelText<HTMLInputElement>('Addendum reason').value).toBe(' Clarify ');
+    const afterAckUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(afterAckUnload);
+    expect(afterAckUnload.defaultPrevented).toBe(true);
+
+    const pendingAddendum = deferred<ReportDeliveryWire>();
+    sendMock.mockReturnValueOnce(pendingAddendum.promise);
+    const addBtn = screen.getByRole<HTMLButtonElement>('button', { name: 'Add signed addendum' });
+    fireEvent.click(addBtn);
+    fireEvent.click(addBtn);
+    expect(addBtn.disabled).toBe(true);
+    expect(sendMock).toHaveBeenCalledTimes(15);
+    expect(descriptorAt(14).body).toMatchObject({ reason: 'Clarify' });
+
+    const updated = reportWire({ version: 2 });
+    mockLoad(updated, updated.revisions, [], []);
+    await act(async () => {
+      pendingAddendum.resolve(updated);
+      await pendingAddendum.promise;
+    });
+    await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Addendum reason').value).toBe(''));
+    const afterAddendumUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(afterAddendumUnload);
+    expect(afterAddendumUnload.defaultPrevented).toBe(false);
+  });
+});
+
+describe('RadReportPage stale command isolation', () => {
+  it('ignores stale command resolution/rejection across order switch and keeps newer lock', async () => {
+    mockLoad(reportWire(), reportWire().revisions, [], []);
+    renderPage('en', '/radiology/reports/ord-1');
+    await screen.findByText('This signed report is read-only. Use an addendum for changes.');
+    fireEvent.change(screen.getByLabelText('Addendum reason'), { target: { value: 'Old reason' } });
+
+    const oldCmd = deferred<ReportDeliveryWire>();
+    sendMock.mockReturnValueOnce(oldCmd.promise);
+    fireEvent.click(screen.getByRole('button', { name: 'Add signed addendum' }));
+
+    // Switch order while oldCmd is still in flight.
+    const ord2 = reportWire({ orderId: 'ord-2' });
+    mockLoad(ord2, ord2.revisions, [], []);
+    act(() => {
+      window.history.pushState(null, '', '/radiology/reports/ord-2');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await waitFor(() => expect(screen.getByTestId('report-order-id').textContent).toBe('ord-2'));
+
+    // Start a second command on ord-2 BEFORE oldCmd settles.
+    fireEvent.change(screen.getByLabelText('Addendum reason'), { target: { value: 'New reason' } });
+    const newCmd = deferred<ReportDeliveryWire>();
+    sendMock.mockReturnValueOnce(newCmd.promise);
+    const addBtn = screen.getByRole<HTMLButtonElement>('button', { name: 'Add signed addendum' });
+    fireEvent.click(addBtn);
+    expect(addBtn.disabled).toBe(true);
+    const callsAfterNew = sendMock.mock.calls.length;
+
+    // Resolving oldCmd must not announce, reload, or release newCmd's lock.
+    await act(async () => {
+      oldCmd.resolve(reportWire());
+      await oldCmd.promise;
+    });
+    expect(screen.getByTestId('radreport-announcement').textContent).toBe('');
+    expect(sendMock.mock.calls.length).toBe(callsAfterNew);
+    expect(addBtn.disabled).toBe(true);
+
+    // Rejecting a stale command after unmount must not crash or mutate state.
+    const callsBeforeFinish = sendMock.mock.calls.length;
+    await act(async () => {
+      newCmd.resolve(ord2);
+      await newCmd.promise;
+    });
+    expect(sendMock.mock.calls.length).toBeGreaterThan(callsBeforeFinish);
+  });
+
+  it('ignores stale command rejection after scope switch and unmount', async () => {
+    mockLoad(reportWire(), reportWire().revisions, [], []);
+    const view = renderPage('en', '/radiology/reports/ord-1');
+    await screen.findByText('This signed report is read-only. Use an addendum for changes.');
+    fireEvent.change(screen.getByLabelText('Addendum reason'), { target: { value: 'Old reason' } });
+
+    const oldFail = deferred<ReportDeliveryWire>();
+    sendMock.mockReturnValueOnce(oldFail.promise);
+    fireEvent.click(screen.getByRole('button', { name: 'Add signed addendum' }));
+
+    const ord2 = reportWire({ orderId: 'ord-2' });
+    mockLoad(ord2, ord2.revisions, [], []);
+    act(() => {
+      window.history.pushState(null, '', '/radiology/reports/ord-2');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await waitFor(() => expect(screen.getByTestId('report-order-id').textContent).toBe('ord-2'));
+
+    await act(async () => {
+      oldFail.reject(transportFailure('server', 'corr-stale'));
+      await oldFail.promise.catch(() => undefined);
+    });
+    expect(screen.queryByTestId('radreport-command-error')).toBeNull();
+
+    // Also cover unmount while pending.
+    fireEvent.change(screen.getByLabelText('Addendum reason'), { target: { value: 'Before unmount' } });
+    const unmountCmd = deferred<ReportDeliveryWire>();
+    sendMock.mockReturnValueOnce(unmountCmd.promise);
+    fireEvent.click(screen.getByRole('button', { name: 'Add signed addendum' }));
+    view.unmount();
+    await act(async () => {
+      unmountCmd.resolve(ord2);
+      await unmountCmd.promise;
+    });
+  });
+});
+
+describe('RadReportPage validation, cues, and leave guard', () => {
+  it('shows inline signedAt error, critical-finding cue, compare summary, table caption, and BiDi tokens', async () => {
+    const base = reportWire().revisions[0];
+    if (base === undefined) {
+      throw new Error('missing');
+    }
+    const criticalReport = reportWire({
+      revisions: [{ ...base, findings: 'Critical hemorrhage', impression: null }],
+    });
+    mockLoad(criticalReport, criticalReport.revisions, [], []);
+    renderPage();
+    await screen.findByText('This signed report is read-only. Use an addendum for changes.');
+
+    expect(screen.getByTestId('critical-finding-cue').textContent).toContain('critical-result workflow');
+    const table = screen.getByRole('table');
+    expect(table.querySelector('caption')?.textContent).toBe('Revision history');
+    expect(screen.getByTestId('report-order-id').querySelector('bdi[dir="ltr"]')?.textContent).toBe('ord-1');
+    expect(table.querySelector('bdi[dir="ltr"]')?.textContent).toBe('v1');
+
+    // Invalid signedAt shows inline alert and disables submit.
+    fireEvent.change(screen.getByLabelText('Addendum reason'), { target: { value: 'Reason' } });
+    fireEvent.change(screen.getByLabelText('Signed at (UTC ISO)'), { target: { value: 'not-a-timestamp' } });
+    const signedAtInput = screen.getByLabelText<HTMLInputElement>('Signed at (UTC ISO)');
+    expect(signedAtInput.getAttribute('aria-invalid')).toBe('true');
+    expect(signedAtInput.getAttribute('aria-describedby')).toBe('report-signed-at-error');
+    expect(screen.getByText(/UTC ISO-8601/).getAttribute('role')).toBe('alert');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Add signed addendum' }).disabled).toBe(true);
+
+    // Valid instant clears error and triggers conflict compare with server revision summary.
+    fireEvent.change(screen.getByLabelText('Impression'), { target: { value: 'Draft impression' } });
+    fireEvent.change(signedAtInput, { target: { value: '2026-01-01T00:00:00Z' } });
+    expect(signedAtInput.getAttribute('aria-invalid')).toBeNull();
+    sendMock.mockRejectedValueOnce(transportFailure('conflict', 'corr-c'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add signed addendum' }));
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'compare') }));
+    expect(screen.getByTestId('server-revision-summary').textContent).toContain('Version 1');
+    expect(screen.getByTestId<HTMLTextAreaElement>('draft-disclosure').value).toContain('Reason');
+
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'copyMyChanges') }));
+    expect(screen.queryByTestId('server-revision-summary')).toBeNull();
+    expect(screen.getByTestId<HTMLTextAreaElement>('draft-disclosure').value).toContain('Reason');
+
+    // Reload after conflict resets dirty state so beforeunload allows leaving.
+    const dirtyBeforeReload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirtyBeforeReload);
+    expect(dirtyBeforeReload.defaultPrevented).toBe(true);
+    mockLoad(criticalReport, criticalReport.revisions, [], []);
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Addendum reason').value).toBe(''));
+    const cleanAfterReload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(cleanAfterReload);
+    expect(cleanAfterReload.defaultPrevented).toBe(false);
+  });
+
+  it('shows unpublished server summary when comparing conflict before first publish and hides critical cue for normal text', async () => {
+    mockLoad(transportFailure('not-found'));
+    renderPage();
+    await screen.findByText('No report has been published for this order yet.');
+    expect(screen.queryByTestId('critical-finding-cue')).toBeNull();
+
+    // Clean initial publish form allows leaving.
+    const cleanUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(cleanUnload);
+    expect(cleanUnload.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByLabelText('Referring clinician'), { target: { value: 'ref-1' } });
+    fireEvent.change(screen.getByLabelText('Patient identifier'), { target: { value: 'pat-1' } });
+    fireEvent.change(screen.getByLabelText('Study Instance UID'), { target: { value: 'study-1' } });
+    fireEvent.change(screen.getByLabelText('Technique'), { target: { value: 'T' } });
+    fireEvent.change(screen.getByLabelText('Comparison'), { target: { value: 'C' } });
+    fireEvent.change(screen.getByLabelText('Findings'), { target: { value: 'Normal' } });
+    fireEvent.change(screen.getByLabelText('Impression'), { target: { value: 'Normal' } });
+    fireEvent.change(screen.getByLabelText('Follow-up'), { target: { value: 'FU' } });
+    fireEvent.change(screen.getByLabelText('Signer attestation'), { target: { value: 'A' } });
+    fireEvent.change(screen.getByLabelText('Signed at (UTC ISO)'), { target: { value: '2026-01-01T00:00:00Z' } });
+    fireEvent.change(screen.getByLabelText('Template version'), { target: { value: 'v1' } });
+
+    const dirtyUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirtyUnload);
+    expect(dirtyUnload.defaultPrevented).toBe(true);
+
+    sendMock.mockRejectedValueOnce(transportFailure('conflict', 'corr-c2'));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish signed report' }));
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'compare') }));
+    expect(screen.getByTestId('server-revision-summary').textContent).toContain(
+      'No report has been published for this order yet.',
+    );
+  });
+});
+
+describe('RadReportPage tenant re-seed and retry', () => {
+  it('re-seeds draft from new tenant report even when orderId and version match', async () => {
+    const first = reportWire({ version: 1, referrer: 'ref-1', patientId: 'pat-1' });
+    const secondBase = reportWire({ organizationId: 'org-2', version: 1, referrer: 'ref-2', patientId: 'pat-2' });
+    const secondRev = required(secondBase.revisions[0]);
+    const second = {
+      ...secondBase,
+      revisions: [{ ...secondRev, organizationId: 'org-2', patientId: 'pat-2', impression: 'Org two impression' }],
+    };
+    mockLoad(first, first.revisions, [], []);
+    mockLoad(second, second.revisions, [], []);
+
+    const view = render(
+      <ThemeProvider>
+        <I18nProvider initialLocale="en">
+          <ActiveOrganizationProvider value={{ organizationId: 'org-1' }}>
+            <RouterProvider patterns={['/radiology/reports/:orderId']} initialPath="/radiology/reports/ord-1">
+              <RadReportPage />
+            </RouterProvider>
+          </ActiveOrganizationProvider>
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+    await screen.findByText('This signed report is read-only. Use an addendum for changes.');
+    expect(screen.getByLabelText<HTMLInputElement>('Impression').value).toBe('Normal');
+
+    view.rerender(
+      <ThemeProvider>
+        <I18nProvider initialLocale="en">
+          <ActiveOrganizationProvider value={{ organizationId: 'org-2' }}>
+            <RouterProvider patterns={['/radiology/reports/:orderId']} initialPath="/radiology/reports/ord-1">
+              <RadReportPage />
+            </RouterProvider>
+          </ActiveOrganizationProvider>
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLInputElement>('Impression').value).toBe('Org two impression');
+      expect(screen.getByLabelText<HTMLInputElement>('Patient identifier').value).toBe('pat-2');
+      expect(screen.getByText('ref-2')).toBeTruthy();
+    });
+  });
+
+  it('retries failed command without clearing typed draft', async () => {
+    const report = reportWire();
+    mockLoad(report, report.revisions, [], []);
+    renderPage();
+    await screen.findByText('This signed report is read-only. Use an addendum for changes.');
+    fireEvent.change(screen.getByLabelText('Addendum reason'), { target: { value: 'Keep me' } });
+
+    sendMock.mockRejectedValueOnce(transportFailure('server', 'corr-retry'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add signed addendum' }));
+    expect(await screen.findByText(stateViewText('en', 'error'))).toBeTruthy();
+
+    mockLoad(report, report.revisions, [], []);
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'retry') }));
+    await waitFor(() => expect(screen.queryByTestId('radreport-command-error')).toBeNull());
+    expect(screen.getByLabelText<HTMLInputElement>('Addendum reason').value).toBe('Keep me');
   });
 });

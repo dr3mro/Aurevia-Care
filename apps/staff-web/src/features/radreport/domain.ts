@@ -113,9 +113,56 @@ export function emptyDraft(orderContext?: {
   };
 }
 
+const ISO_INSTANT_PATTERN =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?Z$/;
+
+const DRAFT_FIELDS: readonly (keyof ReportDraft)[] = [
+  'referrer',
+  'patientId',
+  'studyInstanceUid',
+  'technique',
+  'comparison',
+  'findings',
+  'impression',
+  'followUp',
+  'attestation',
+  'signedAt',
+  'templateVersion',
+  'reason',
+];
+
 /** True when a value contains non-whitespace content. */
 export function hasText(value: string): boolean {
   return value.trim().length > 0;
+}
+
+/**
+ * True when `value` is a strict UTC ISO-8601 instant matching Java
+ * `Instant.parse` (`YYYY-MM-DDTHH:MM:SS(.frac)?Z` with a valid calendar date
+ * and wall-clock time).
+ */
+export function isValidIsoInstant(value: string): boolean {
+  const match = ISO_INSTANT_PATTERN.exec(value);
+  if (match === null) {
+    return false;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) {
+    return false;
+  }
+  const probe = new Date(0);
+  probe.setUTCFullYear(year, month - 1, day);
+  return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1;
+}
+
+/** True when any editable field of `draft` differs from `baseline`. */
+export function isDraftDirty(draft: ReportDraft, baseline: ReportDraft): boolean {
+  return DRAFT_FIELDS.some((field) => draft[field] !== baseline[field]);
 }
 
 /**
@@ -133,13 +180,15 @@ export function checkStudyContext(
   if (context === undefined) {
     return { ok: true, patientMatches: true, studyMatches: true };
   }
-  const patientMatches = context.patientId === null || draft.patientId === context.patientId;
+  const patientMatches =
+    context.patientId === null || draft.patientId.trim() === context.patientId.trim();
   const studyMatches =
-    context.studyInstanceUid === null || draft.studyInstanceUid === context.studyInstanceUid;
+    context.studyInstanceUid === null ||
+    draft.studyInstanceUid.trim() === context.studyInstanceUid.trim();
   return { ok: patientMatches && studyMatches, patientMatches, studyMatches };
 }
 
-/** True when the signed narrative fields are all present. */
+/** True when the signed narrative fields are all present and `signedAt` is a valid UTC instant. */
 function hasSignedNarrative(draft: ReportDraft): boolean {
   return (
     hasText(draft.technique) &&
@@ -148,7 +197,7 @@ function hasSignedNarrative(draft: ReportDraft): boolean {
     hasText(draft.impression) &&
     hasText(draft.followUp) &&
     hasText(draft.attestation) &&
-    hasText(draft.signedAt) &&
+    isValidIsoInstant(draft.signedAt) &&
     hasText(draft.templateVersion)
   );
 }
