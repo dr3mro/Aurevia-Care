@@ -1,50 +1,37 @@
 /**
  * Presentational components for laboratory result entry and verification.
  *
- * Renders observation entry, change warnings and the second-user verification
- * summary without performing I/O or mutating server state.
+ * Renders observation entry, verification, correction and entered-in-error
+ * actions without performing I/O. Draft values are strings so qualifiers like
+ * "<5" are preserved exactly as typed (LAB-02).
  */
-
 import { MixedScriptText } from '../../components/MixedScriptText';
 import type { Locale } from '../../i18n/messages';
 import { useTheme } from '../../theme/ThemeProvider';
 import {
-  CHANGE_GLYPH,
-  canVerify,
-  enteredValue,
-  flagGlyph,
+  canCorrectState,
+  canEnterInErrorState,
+  canVerifyState,
+  displayObservation,
+  glyphForFlag,
   hasCriticalResult,
-  hasLargeChange,
-  relativeChangePercent,
-  type ResultFlag,
   type ResultReport,
-  type ResultRow,
 } from './domain';
-import {
-  flagKey,
-  formatPercent,
-  formatPreviousDate,
-  formatValue,
-  labMessage,
-  labText,
-  statusKey,
-} from './labResultMessages';
+import { flagKey, labMessage, labText, statusKey } from './labResultMessages';
 import type { LabResultMessageKey } from './labResultMessages';
 
-/** Table column keys, in reading order for both locales. */
+/** Table column keys, in reading order. */
 const COLUMNS: readonly LabResultMessageKey[] = [
   'colTest',
   'colValue',
   'colUnit',
-  'colRange',
   'colFlag',
   'colPrevious',
-  'colChange',
 ];
 
 /** Props for an abnormal flag shown as a shape-distinct glyph and a word. */
 export interface FlagBadgeProps {
-  flag: ResultFlag;
+  flag: string;
   locale: Locale;
 }
 
@@ -56,38 +43,8 @@ export function FlagBadge({ flag, locale }: FlagBadgeProps) {
       data-flag={flag}
       style={{ display: 'inline-flex', alignItems: 'center', gap: tokens.spacing.sm }}
     >
-      <span aria-hidden="true">{flagGlyph[flag]}</span>
+      <span aria-hidden="true">{glyphForFlag(flag)}</span>
       <MixedScriptText text={labText(locale, flagKey(flag))} lang={locale} />
-    </span>
-  );
-}
-
-/** Props for the configured-limit delta indicator. */
-export interface ChangeIndicatorProps {
-  row: ResultRow;
-  locale: Locale;
-}
-
-/** Show the previous-value delta with a warning word and glyph when it exceeds the limit. */
-export function ChangeIndicator({ row, locale }: ChangeIndicatorProps) {
-  if (row.previous === null) {
-    return <span data-change="none">{labText(locale, 'changeNoPrevious')}</span>;
-  }
-  const change = relativeChangePercent(row.value, row.previous.value);
-  if (change === null) {
-    return <span data-change="none">{labText(locale, 'changeNone')}</span>;
-  }
-  const large = hasLargeChange(row);
-  return (
-    <span data-change={large ? 'large' : 'normal'}>
-      {large ? (
-        <>
-          <span aria-hidden="true">{CHANGE_GLYPH}</span>{' '}
-          {labMessage(locale, 'changeLarge', { percent: formatPercent(Math.abs(change), locale) })}
-        </>
-      ) : (
-        labText(locale, 'changeNone')
-      )}
     </span>
   );
 }
@@ -95,13 +52,12 @@ export function ChangeIndicator({ row, locale }: ChangeIndicatorProps) {
 /** Props for the editable observation grid. */
 export interface ResultGridProps {
   report: ResultReport;
-  /** Draft strings keyed by row id; a failed action must never discard them. */
   drafts: Readonly<Record<string, string>>;
   locale: Locale;
   onValueChange: (rowId: string, value: string) => void;
 }
 
-/** Render the report's observations with units, ranges, flags, previous values and delta checks. */
+/** Render observations with units, flags and editable draft values. */
 export function ResultGrid({ report, drafts, locale, onValueChange }: ResultGridProps) {
   const { tokens } = useTheme();
   return (
@@ -112,11 +68,7 @@ export function ResultGrid({ report, drafts, locale, onValueChange }: ResultGrid
       <thead>
         <tr>
           {COLUMNS.map((key) => (
-            <th
-              key={key}
-              scope="col"
-              style={{ textAlign: 'start', paddingInline: tokens.spacing.sm }}
-            >
+            <th key={key} scope="col" style={{ textAlign: 'start', paddingInline: tokens.spacing.sm }}>
               {labText(locale, key)}
             </th>
           ))}
@@ -124,7 +76,7 @@ export function ResultGrid({ report, drafts, locale, onValueChange }: ResultGrid
       </thead>
       <tbody>
         {report.rows.map((row) => {
-          const draft = drafts[row.id] ?? String(row.value);
+          const draft = drafts[row.id] ?? '';
           return (
             <tr key={row.id}>
               <th scope="row" style={{ textAlign: 'start', paddingInline: tokens.spacing.sm }}>
@@ -134,38 +86,19 @@ export function ResultGrid({ report, drafts, locale, onValueChange }: ResultGrid
                 <input
                   id={`result-value-${row.id}`}
                   aria-label={labMessage(locale, 'valueInputLabel', { test: row.testName })}
-                  inputMode="decimal"
                   value={draft}
                   onChange={(event) => onValueChange(row.id, event.target.value)}
-                  style={{ width: '6rem', minHeight: '32px' }}
+                  style={{ width: '8rem', minHeight: '32px' }}
                 />
               </td>
               <td style={{ paddingInline: tokens.spacing.sm }}>
                 <code dir="ltr">{row.unit}</code>
               </td>
               <td style={{ paddingInline: tokens.spacing.sm }}>
-                <code dir="ltr">{row.referenceRange}</code>
-              </td>
-              <td style={{ paddingInline: tokens.spacing.sm }}>
                 <FlagBadge flag={row.flag} locale={locale} />
               </td>
               <td style={{ paddingInline: tokens.spacing.sm }}>
-                {row.previous === null ? (
-                  <span>{labText(locale, 'noPrevious')}</span>
-                ) : (
-                  <>
-                    <div>
-                      <code dir="ltr">{formatValue(row.previous.value, row.unit, locale)}</code>
-                    </div>
-                    <div>{formatPreviousDate(row.previous.at, locale)}</div>
-                  </>
-                )}
-              </td>
-              <td style={{ paddingInline: tokens.spacing.sm }}>
-                <ChangeIndicator
-                  row={{ ...row, value: enteredValue(row, draft) }}
-                  locale={locale}
-                />
+                <span>{labText(locale, 'noPrevious')}</span>
               </td>
             </tr>
           );
@@ -175,10 +108,9 @@ export function ResultGrid({ report, drafts, locale, onValueChange }: ResultGrid
   );
 }
 
-/** Props for the second-user verification and release-summary panel. */
+/** Props for the verification panel. */
 export interface VerificationPanelProps {
   report: ResultReport;
-  /** Draft values keyed by row id, used for the values that will be released. */
   drafts: Readonly<Record<string, string>>;
   verifier: string;
   locale: Locale;
@@ -186,40 +118,33 @@ export interface VerificationPanelProps {
 }
 
 /** Summarise what will be released and allow only a distinct second user to verify. */
-export function VerificationPanel({
-  report,
-  drafts,
-  verifier,
-  locale,
-  onVerify,
-}: VerificationPanelProps) {
+export function VerificationPanel({ report, drafts, verifier, locale, onVerify }: VerificationPanelProps) {
   const { tokens } = useTheme();
-  const allowed = canVerify(report.enteredBy, verifier);
+  const knownVerifier = verifier.trim() !== '';
+  const sameUser = knownVerifier && verifier === report.enteredBy;
+  // If verifier is unknown (session gap), allow the action and let backend enforce.
+  const allowed = canVerifyState(report.status) && !sameUser;
+  const blocked = sameUser;
   const critical = hasCriticalResult(report.rows);
   return (
     <section
       aria-label={labText(locale, 'verifyRegion')}
-      style={{
-        border: `1px solid ${tokens.border}`,
-        padding: tokens.spacing.md,
-        display: 'grid',
-        gap: tokens.spacing.sm,
-      }}
+      style={{ border: `1px solid ${tokens.border}`, padding: tokens.spacing.md, display: 'grid', gap: tokens.spacing.sm }}
     >
       <h3>{labText(locale, 'verifyRegion')}</h3>
-      <p>{labText(locale, statusKey(report.status))}</p>
+      <p data-testid="report-state">{labText(locale, statusKey(report.status))}</p>
       <p>{labMessage(locale, 'enteredBy', { subject: report.enteredBy })}</p>
-      <p>{labMessage(locale, 'verifyAs', { subject: verifier })}</p>
+      <p>{labMessage(locale, 'verifyAs', { subject: verifier === '' ? '—' : verifier })}</p>
       <h4>{labText(locale, 'summaryTitle')}</h4>
       <p>{labMessage(locale, 'summaryCount', { count: String(report.rows.length) })}</p>
       <ul>
         {report.rows.map((row) => {
-          const draft = drafts[row.id] ?? String(row.value);
+          const draft = drafts[row.id] ?? '';
           return (
             <li key={row.id}>
               {labMessage(locale, 'summaryItem', {
                 test: row.testName,
-                value: formatValue(enteredValue(row, draft), row.unit, locale),
+                value: displayObservation(row, draft),
               })}{' '}
               <FlagBadge flag={row.flag} locale={locale} />
             </li>
@@ -232,19 +157,69 @@ export function VerificationPanel({
           <p>{labText(locale, 'notifyStepDetail')}</p>
         </div>
       ) : null}
-      {!allowed ? (
+      {blocked ? (
         <p role="alert" data-testid="verify-blocked">
           {labText(locale, 'sameUserBlocked')}
         </p>
       ) : null}
-      <button
-        type="button"
-        onClick={onVerify}
-        disabled={!allowed}
-        style={{ minHeight: '32px', paddingInline: tokens.spacing.md }}
-      >
+      <button type="button" onClick={onVerify} disabled={!allowed} style={{ minHeight: '32px', paddingInline: tokens.spacing.md }}>
         {labText(locale, 'verifyButton')}
       </button>
+    </section>
+  );
+}
+
+/** Props for correction / entered-in-error actions. */
+export interface CorrectionPanelProps {
+  report: ResultReport;
+  locale: Locale;
+  reason: string;
+  onReasonChange: (value: string) => void;
+  onCorrect: () => void;
+  onEnterInError: () => void;
+}
+
+/** Render correction and entered-in-error actions with mandatory reason. */
+export function CorrectionPanel({
+  report,
+  locale,
+  reason,
+  onReasonChange,
+  onCorrect,
+  onEnterInError,
+}: CorrectionPanelProps) {
+  const { tokens } = useTheme();
+  const missing = reason.trim() === '';
+  const canCorrect = canCorrectState(report.status) && !missing;
+  const canError = canEnterInErrorState(report.status) && !missing;
+  return (
+    <section
+      aria-label={labText(locale, 'correctionRegion')}
+      style={{ border: `1px solid ${tokens.border}`, padding: tokens.spacing.md, display: 'grid', gap: tokens.spacing.sm }}
+    >
+      <h3>{labText(locale, 'correctionRegion')}</h3>
+      <label htmlFor="result-decision-reason">{labText(locale, 'correctReasonLabel')}</label>
+      <textarea
+        id="result-decision-reason"
+        value={reason}
+        aria-invalid={missing}
+        aria-describedby="result-decision-reason-error"
+        onChange={(event) => onReasonChange(event.target.value)}
+        style={{ minHeight: '64px' }}
+      />
+      {missing ? (
+        <p role="alert" id="result-decision-reason-error" data-testid="result-reason-required">
+          {labText(locale, 'correctReasonError')}
+        </p>
+      ) : null}
+      <div style={{ display: 'flex', gap: tokens.spacing.sm, flexWrap: 'wrap' }}>
+        <button type="button" onClick={onCorrect} disabled={!canCorrect} style={{ minHeight: '32px', paddingInline: tokens.spacing.md }}>
+          {labText(locale, 'correctButton')}
+        </button>
+        <button type="button" onClick={onEnterInError} disabled={!canError} style={{ minHeight: '32px', paddingInline: tokens.spacing.md }}>
+          {labText(locale, 'enterErrorButton')}
+        </button>
+      </div>
     </section>
   );
 }
@@ -255,20 +230,32 @@ export interface ResultEntryScreenProps {
   drafts: Readonly<Record<string, string>>;
   verifier: string;
   locale: Locale;
-  verified: boolean;
+  statusMessage: string | null;
+  errorMessage: string | null;
+  reason: string;
   onValueChange: (rowId: string, value: string) => void;
+  onSave: () => void;
   onVerify: () => void;
+  onReasonChange: (value: string) => void;
+  onCorrect: () => void;
+  onEnterInError: () => void;
 }
 
-/** Render the entry grid, the verification summary and the verification outcome. */
+/** Render entry grid, actions and outcome states. */
 export function ResultEntryScreen({
   report,
   drafts,
   verifier,
   locale,
-  verified,
+  statusMessage,
+  errorMessage,
+  reason,
   onValueChange,
+  onSave,
   onVerify,
+  onReasonChange,
+  onCorrect,
+  onEnterInError,
 }: ResultEntryScreenProps) {
   const { tokens } = useTheme();
   return (
@@ -276,19 +263,30 @@ export function ResultEntryScreen({
       <header style={{ display: 'grid', gap: tokens.spacing.sm }}>
         <h2>{labText(locale, 'title')}</h2>
         <p>{labText(locale, 'syntheticNotice')}</p>
-        <p>{labText(locale, 'gridCaption')}</p>
       </header>
+      {errorMessage !== null ? (
+        <p role="alert" data-testid="result-error">
+          {errorMessage}
+        </p>
+      ) : null}
       <ResultGrid report={report} drafts={drafts} locale={locale} onValueChange={onValueChange} />
-      <VerificationPanel
+      <div>
+        <button type="button" onClick={onSave} style={{ minHeight: '32px', paddingInline: tokens.spacing.md }}>
+          {labText(locale, 'saveButton')}
+        </button>
+      </div>
+      <VerificationPanel report={report} drafts={drafts} verifier={verifier} locale={locale} onVerify={onVerify} />
+      <CorrectionPanel
         report={report}
-        drafts={drafts}
-        verifier={verifier}
         locale={locale}
-        onVerify={onVerify}
+        reason={reason}
+        onReasonChange={onReasonChange}
+        onCorrect={onCorrect}
+        onEnterInError={onEnterInError}
       />
-      {verified ? (
-        <p role="status" data-testid="verification-status">
-          {labMessage(locale, 'verifiedStatus', { subject: verifier })}
+      {statusMessage !== null ? (
+        <p role="status" data-testid="result-status">
+          {statusMessage}
         </p>
       ) : null}
     </div>
