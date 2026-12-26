@@ -93,6 +93,18 @@ effective_profile="${AUREVIA_PROFILE:-}"
 if [[ "$effective_profile" == "synthetic-auth" ]]; then
     echo "aurevia: synthetic-auth permits every request and uses header identity; test-only, never expose it" >&2
 fi
+
+# CSRF-COOKIE-BEGIN
+# The staff web sends a write only when it can read an XSRF-TOKEN cookie. The API sets
+# that cookie at a real sign-in, but the synthetic profile has no sign-in and turns CSRF
+# off, so without this every search and save fails in the browser before it is sent.
+csrf_conf="${CSRF_CONF:-/tmp/aurevia-synthetic-csrf.conf}"
+rm -f "$csrf_conf"
+if [[ "$effective_profile" == "synthetic-auth" ]]; then
+    csrf_token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+    printf 'add_header Set-Cookie "XSRF-TOKEN=%s; Path=/; SameSite=Strict";\n' "$csrf_token" > "$csrf_conf"
+fi
+# CSRF-COOKIE-END
 # shellcheck disable=SC2086
 AUREVIA_SERVER_PORT=8080 \
 AUREVIA_DB_URL="jdbc:postgresql://127.0.0.1:5432/$DB" \
