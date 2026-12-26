@@ -278,7 +278,7 @@ export function PatientReleasePanel(props: PatientReleasePanelProps) {
   const compareDraft = useCallback((): void => {
     const server = s.release ? `state=${s.release.state}, kind=${s.release.kind}, version=${s.release.version}, effectiveFrom=${s.release.effectiveFrom}` : 'no release loaded';
     const local = draftSnapshot({ kind, effectiveFrom, holdReason, holdExpiresAt, liftNote, withdrawReason, correctedRevisionId, correctedRevisionVersion, correctionReason });
-    s.setStatus(`Server: ${server}\nLocal: ${local !== '' ? local : '(empty)'}`);
+    s.setStatus(`Server: ${server}\nLocal: ${local}`);
   }, [s, kind, effectiveFrom, holdReason, holdExpiresAt, liftNote, withdrawReason, correctedRevisionId, correctedRevisionVersion, correctionReason]);
 
   async function refreshHistory(id: string): Promise<void> {

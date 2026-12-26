@@ -325,6 +325,9 @@ describe('PatientReleasePanel actions', () => {
     expect(api.correctRelease).not.toHaveBeenCalled();
   });
 
+});
+
+describe('PatientReleasePanel action conflicts and error mapping', () => {
   it('shows conflict state on stale version (409/412) and preserves typed drafts', async () => {
     const rel = makeRelease({ id: 'rel-1', state: 'AUTHORIZED', version: 2 });
     const api = makeApi({
@@ -388,6 +391,27 @@ describe('PatientReleasePanel actions', () => {
       unmount();
     }
   });
+
+  it('ignores unknown release kind values from the select', () => {
+    const api = makeApi();
+    wrap(<PatientReleasePanel {...baseProps} releaseApi={api} />);
+    fireEvent.change(screen.getByLabelText(/Release timing/i), { target: { value: 'BOGUS' } });
+    expect(screen.queryByLabelText(/Effective from/i)).toBeNull();
+    expect(screen.queryByLabelText(/Hold reason/i)).toBeNull();
+  });
+
+  it('compare shows local draft when no release was loaded', async () => {
+    const api = makeApi({
+      authorizeRelease: vi.fn().mockRejectedValue(new TransportError('conflict', { correlationId: undefined, code: undefined, retryAfterSeconds: undefined })),
+    });
+    wrap(<PatientReleasePanel {...baseProps} releaseApi={api} />);
+    fireEvent.click(screen.getByRole('button', { name: /Authorize release/i }));
+    await screen.findByText(/This record changed/i);
+    fireEvent.click(screen.getByRole('button', { name: /Compare/i }));
+    const status = screen.getByTestId('release-status').textContent ?? '';
+    expect(status).toContain('no release loaded');
+    expect(status).toContain('kind: IMMEDIATE');
+  });
 });
 
 describe('PatientReleasePanel history and edge cases', () => {
@@ -418,6 +442,9 @@ describe('PatientReleasePanel history and edge cases', () => {
     expect(await screen.findByText(/Something went wrong/i)).toBeTruthy();
   });
 
+});
+
+describe('PatientReleasePanel conflict recovery and lifecycle', () => {
   it('conflict on authorize keeps form and reload clears conflict when no release exists', async () => {
     const api = makeApi({
       authorizeRelease: vi.fn().mockRejectedValue(new TransportError('conflict', { correlationId: undefined, code: undefined, retryAfterSeconds: undefined })),
@@ -470,6 +497,9 @@ describe('PatientReleasePanel history and edge cases', () => {
     expect((await screen.findByTestId('copied-draft')).textContent).toContain('Still here');
   });
 
+});
+
+describe('PatientReleasePanel lifecycle and defaults', () => {
   it('registers beforeunload when form is dirty and cleans up', () => {
     const addSpy = vi.spyOn(window, 'addEventListener');
     const removeSpy = vi.spyOn(window, 'removeEventListener');
@@ -538,6 +568,20 @@ describe('PatientReleasePanel history and edge cases', () => {
     expect(await screen.findByText(/Sign in again/i)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Sign in/i }));
     expect(await screen.findByTestId('current-release')).toBeTruthy();
+  });
+
+  it('shows error when retry after initial load failure also fails', async () => {
+    const api = makeApi({
+      getRelease: vi.fn()
+        .mockRejectedValueOnce(new TransportError('offline', { correlationId: undefined, code: undefined, retryAfterSeconds: undefined }))
+        .mockRejectedValueOnce(new TransportError('server', { correlationId: 'r2', code: undefined, retryAfterSeconds: undefined })),
+      getReleaseHistory: vi.fn().mockResolvedValue([]),
+    });
+    wrap(<PatientReleasePanel {...baseProps} releaseId="rel-1" releaseApi={api} />);
+    expect(await screen.findByText(/Something went wrong/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+    expect(await screen.findByText(/Something went wrong/i)).toBeTruthy();
+    expect(api.getRelease).toHaveBeenCalledTimes(2);
   });
 
   it('refresh failure after conflict reload shows action error but keeps form', async () => {
