@@ -1,4 +1,6 @@
-- [ ] RADIOLOGY-REPORT-WEB · Staff web: structured imaging report, addenda and overdue acknowledgments
+- [x] RADIOLOGY-REPORT-WEB · Staff web: structured imaging report, addenda and overdue acknowledgments
+  - pr: #2145
+  - evidence: PR #2145; integrator ran scripts/integrator-gate.sh on the merge result (tool evidence); Delivery re-verifies main after the push; notes in docs/swarm/RADIOLOGY-REPORT-WEB.md; simulated review only
   - attempts: 1
   - priority: high
   - requirements: RAD-01, XCH-05, WEB-09

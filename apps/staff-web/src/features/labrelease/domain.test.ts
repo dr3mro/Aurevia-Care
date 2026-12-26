@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  audienceReleaseVisibility,
+  canCorrectRelease,
+  canWithdrawRelease,
   differenceGlyph,
   diffRevisions,
   hasDifferences,
   hasReason,
+  isPatientVisible,
+  isValidReplacementRevisionId,
   isWithdrawn,
+  normalizeReleaseState,
   releaseVisibility,
   type ObservationDifference,
 } from './domain';
@@ -113,6 +119,70 @@ describe('LAB-02 release status by audience', () => {
     expect(releaseVisibility('final', 'patient')).toBe('released');
     expect(releaseVisibility('corrected', 'clinician')).toBe('released');
     expect(releaseVisibility('corrected', 'patient')).toBe('released');
+  });
+});
+
+describe('backend release lifecycle rules', () => {
+  it('normalizes known backend ReleaseState values and fails closed on unknown values', () => {
+    expect(normalizeReleaseState('HELD')).toBe('HELD');
+    expect(normalizeReleaseState('AUTHORIZED')).toBe('AUTHORIZED');
+    expect(normalizeReleaseState('WITHDRAWN')).toBe('WITHDRAWN');
+    expect(normalizeReleaseState('CORRECTED')).toBe('CORRECTED');
+    expect(normalizeReleaseState('RELEASED')).toBe('UNKNOWN');
+    expect(normalizeReleaseState('')).toBe('UNKNOWN');
+  });
+
+  it('allows correction only for AUTHORIZED releases', () => {
+    expect(canCorrectRelease('AUTHORIZED')).toBe(true);
+    expect(canCorrectRelease('HELD')).toBe(false);
+    expect(canCorrectRelease('WITHDRAWN')).toBe(false);
+    expect(canCorrectRelease('CORRECTED')).toBe(false);
+    expect(canCorrectRelease('UNKNOWN')).toBe(false);
+  });
+
+  it('allows withdrawal only for HELD and AUTHORIZED releases', () => {
+    expect(canWithdrawRelease('HELD')).toBe(true);
+    expect(canWithdrawRelease('AUTHORIZED')).toBe(true);
+    expect(canWithdrawRelease('WITHDRAWN')).toBe(false);
+    expect(canWithdrawRelease('CORRECTED')).toBe(false);
+    expect(canWithdrawRelease('UNKNOWN')).toBe(false);
+  });
+
+  it('gates patient visibility on AUTHORIZED state and authoritative patientVisibleNow', () => {
+    expect(isPatientVisible({ releaseState: 'AUTHORIZED', patientVisibleNow: true })).toBe(true);
+    expect(isPatientVisible({ releaseState: 'AUTHORIZED', patientVisibleNow: false })).toBe(false);
+    expect(isPatientVisible({ releaseState: 'HELD', patientVisibleNow: true })).toBe(false);
+    expect(isPatientVisible({ releaseState: 'WITHDRAWN', patientVisibleNow: true })).toBe(false);
+    expect(isPatientVisible({ releaseState: 'CORRECTED', patientVisibleNow: true })).toBe(false);
+    expect(isPatientVisible({ releaseState: 'UNKNOWN', patientVisibleNow: true })).toBe(false);
+  });
+
+  it('resolves clinician and patient visibility for every backend release state', () => {
+    expect(audienceReleaseVisibility({ releaseState: 'AUTHORIZED', patientVisibleNow: true }, 'clinician')).toBe('released');
+    expect(audienceReleaseVisibility({ releaseState: 'AUTHORIZED', patientVisibleNow: true }, 'patient')).toBe('released');
+    expect(audienceReleaseVisibility({ releaseState: 'AUTHORIZED', patientVisibleNow: false }, 'clinician')).toBe('released');
+    expect(audienceReleaseVisibility({ releaseState: 'AUTHORIZED', patientVisibleNow: false }, 'patient')).toBe('withheld');
+    expect(audienceReleaseVisibility({ releaseState: 'HELD', patientVisibleNow: false }, 'clinician')).toBe('released');
+    expect(audienceReleaseVisibility({ releaseState: 'HELD', patientVisibleNow: false }, 'patient')).toBe('withheld');
+    expect(audienceReleaseVisibility({ releaseState: 'WITHDRAWN', patientVisibleNow: false }, 'clinician')).toBe('withheld');
+    expect(audienceReleaseVisibility({ releaseState: 'WITHDRAWN', patientVisibleNow: false }, 'patient')).toBe('withheld');
+    expect(audienceReleaseVisibility({ releaseState: 'CORRECTED', patientVisibleNow: true }, 'clinician')).toBe('withheld');
+    expect(audienceReleaseVisibility({ releaseState: 'CORRECTED', patientVisibleNow: true }, 'patient')).toBe('withheld');
+    expect(audienceReleaseVisibility({ releaseState: 'UNKNOWN', patientVisibleNow: true }, 'clinician')).toBe('withheld');
+    expect(audienceReleaseVisibility({ releaseState: 'UNKNOWN', patientVisibleNow: true }, 'patient')).toBe('withheld');
+  });
+
+  it('validates replacement revision ids against pattern and current revision id', () => {
+    expect(isValidReplacementRevisionId('', 'rev-1')).toBe(false);
+    expect(isValidReplacementRevisionId('   ', 'rev-1')).toBe(false);
+    expect(isValidReplacementRevisionId('ab', 'rev-1')).toBe(false);
+    expect(isValidReplacementRevisionId('a'.repeat(129), 'rev-1')).toBe(false);
+    expect(isValidReplacementRevisionId('rev 2', 'rev-1')).toBe(false);
+    expect(isValidReplacementRevisionId('rev/2', 'rev-1')).toBe(false);
+    expect(isValidReplacementRevisionId('rev-1', 'rev-1')).toBe(false);
+    expect(isValidReplacementRevisionId(' rev-1 ', 'rev-1')).toBe(false);
+    expect(isValidReplacementRevisionId('rev-2._:A', 'rev-1')).toBe(true);
+    expect(isValidReplacementRevisionId('a'.repeat(128), 'rev-1')).toBe(true);
   });
 });
 

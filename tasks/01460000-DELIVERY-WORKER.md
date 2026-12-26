@@ -1,5 +1,6 @@
-- [ ] DELIVERY-WORKER · Background worker that sends the delivery outbox with retry and dead letters
-  - attempts: 1
+- [-] DELIVERY-WORKER · Background worker that sends the delivery outbox with retry and dead letters
+  - agent: swarm-8
+  - attempts: 2
   - priority: high
   - requirements: ARC-05, XCH-02, OPS-05
   - scope: apps/api/src/main/java/com/aurevia/events/worker, apps/api/src/test/java/com/aurevia/events/worker, db/migrations/V111__delivery_worker_lease.sql

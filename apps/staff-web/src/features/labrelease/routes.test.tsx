@@ -1,15 +1,40 @@
 import { render, screen } from '@testing-library/react';
 import { Suspense } from 'react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { RouterProvider } from '../../app/router';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import { ThemeProvider } from '../../theme/ThemeProvider';
+import { readRelease } from './api';
 import { routes } from './routes';
 
+vi.mock('./api', () => ({
+  readRelease: vi.fn().mockResolvedValue({
+    releaseId: 'rel-1',
+    revisionId: 'rev-1',
+    revisionVersion: 1,
+    releaseState: 'AUTHORIZED',
+    issuingOrganizationId: 'org-1',
+    effectiveFrom: '2026-11-21T10:00:00Z',
+    patientVisibleNow: true,
+    correctionContext: null,
+    withdrawalNotice: null,
+  }),
+  readReleaseHistory: vi.fn().mockResolvedValue([]),
+  correctRelease: vi.fn(),
+  withdrawRelease: vi.fn(),
+}));
+
 describe('LAB-02 release feature route', () => {
-  it('registers one laboratory release route', () => {
-    expect(routes).toHaveLength(1);
-    expect(required(routes[0]).pattern).toBe('/lab/release');
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('registers both parameterized and bare laboratory release routes', () => {
+    expect(routes.map((route) => route.pattern)).toEqual([
+      '/lab/release/:id',
+      '/lab/release',
+    ]);
   });
 
   it('lazily loads a page that renders the comparison and release status', async () => {
@@ -17,15 +42,33 @@ describe('LAB-02 release feature route', () => {
     render(
       <ThemeProvider>
         <I18nProvider initialLocale="en">
-          <Suspense fallback={<div>loading release</div>}>
-            <Page />
-          </Suspense>
+          <RouterProvider initialPath="/lab/release/rel-1" patterns={['/lab/release/:id', '/lab/release']}>
+            <Suspense fallback={<div>loading release</div>}>
+              <Page />
+            </Suspense>
+          </RouterProvider>
         </I18nProvider>
       </ThemeProvider>,
     );
     expect(await screen.findByText('Laboratory report release and corrections')).toBeTruthy();
-    expect(screen.getByRole('table', { name: /LAB-1042/ })).toBeTruthy();
     expect(screen.getByTestId('release-status-clinician')).toBeTruthy();
+  });
+
+  it('renders EmptyState with zero API calls on the bare route', async () => {
+    const Page = required(routes[1]).component;
+    render(
+      <ThemeProvider>
+        <I18nProvider initialLocale="en">
+          <RouterProvider initialPath="/lab/release" patterns={['/lab/release/:id', '/lab/release']}>
+            <Suspense fallback={<div>loading release</div>}>
+              <Page />
+            </Suspense>
+          </RouterProvider>
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText('Nothing to show')).toBeTruthy();
+    expect(readRelease).not.toHaveBeenCalled();
   });
 });
 
