@@ -1,6 +1,7 @@
-- [ ] LAB-RESULTS-WEB-LIVE · Staff web: connect laboratory result entry, verification and release to the API (HIGH PRIORITY patient safety)
+- [-] LAB-RESULTS-WEB-LIVE · Staff web: connect laboratory result entry, verification and release to the API (HIGH PRIORITY patient safety)
+  - agent: swarm-8
+  - attempts: 1
   - priority: high
-  - attempts: 0
   - requirements: LAB-02, XCH-06, WEB-09
   - scope: apps/staff-web/src/features/labresults, apps/staff-web/src/features/labrelease
   - details:

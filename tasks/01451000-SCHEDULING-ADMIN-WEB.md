@@ -1,6 +1,7 @@
-- [ ] SCHEDULING-ADMIN-WEB · Staff web: manage resources, availability and visit types
+- [-] SCHEDULING-ADMIN-WEB · Staff web: manage resources, availability and visit types
+  - agent: swarm-7
+  - attempts: 1
   - priority: high
-  - attempts: 0
   - requirements: CLN-01, ADM-01, WEB-09
   - scope: apps/staff-web/src/features/availability
   - details:
