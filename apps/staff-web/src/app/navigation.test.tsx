@@ -142,6 +142,18 @@ describe('staff web navigation model (screen map section 2)', () => {
 });
 
 describe('staff web navigation rail', () => {
+  it.each(['reception', 'clinician'] as const)(
+    'offers %s no menu link to a page that needs a chosen record',
+    (role) => {
+      renderShell(role);
+      const hrefs = within(screen.getByRole('group', { name: 'Sections' }))
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href'));
+      expect(hrefs).toContain('/patients');
+      expect(hrefs.filter((href) => href?.includes(':') === true)).toEqual([]);
+    },
+  );
+
   it('renders the reception rail from navigationFor(role) and hides Administration', () => {
     renderShell('reception');
     const rail = screen.getByRole('group', { name: 'Sections' });

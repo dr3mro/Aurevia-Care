@@ -135,7 +135,9 @@ export const navigation: NavigationItem[] = [
     route: '/patients/:id',
     group: 'Patients',
     labelKey: 'patientChart',
-    roles: ['clinician'],
+    // Identity and duplicate warnings only. The API lets reception read these; the
+    // clinical chart and notes below stay with the clinician.
+    roles: ['reception', 'clinician'],
   },
   {
     id: 'chart',
@@ -438,10 +440,14 @@ export interface NavigationGrouping {
   items: NavigationItem[];
 }
 
-/** Group a role's items into consecutive groups in table order. */
+/**
+ * Group a role's menu items into consecutive groups in table order. A route with a
+ * parameter, such as `/patients/:id`, needs a chosen record: it is reached from a
+ * list, and a menu link to it would open a page for the literal text ":id".
+ */
 export function navigationGroupsFor(role: Role): NavigationGrouping[] {
   const groups: NavigationGrouping[] = [];
-  for (const item of navigationFor(role)) {
+  for (const item of navigationFor(role).filter(({ route }) => !route.includes(':'))) {
     const current = groups.find((group) => group.group === item.group);
     if (current) {
       current.items.push(item);

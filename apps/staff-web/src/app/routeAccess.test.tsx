@@ -129,6 +129,13 @@ const SCOPED_ROUTES: readonly ScopedRoute[] = [
     allowed: 'tenant_admin',
     denied: 'reception',
   },
+  // Reception checks identity and duplicates here; the chart below stays clinical.
+  {
+    pattern: '/patients/:id',
+    path: '/patients/patient-1',
+    allowed: 'reception',
+    denied: 'finance',
+  },
   {
     pattern: '/patients/:id/chart',
     path: '/patients/patient-1/chart',

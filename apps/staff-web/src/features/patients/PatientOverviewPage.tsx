@@ -5,7 +5,9 @@
  */
 import { useActiveOrganization } from '../../api/activeOrganization';
 import { ApiPage } from '../../components/ApiPage';
+import { canAccessRoute } from '../../app/navigation';
 import { useRoute } from '../../app/router';
+import { useRole } from '../../app/useRole';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useBreakpoint } from '../../theme/useBreakpoint';
 import { getPatient } from './api';
@@ -24,6 +26,7 @@ interface PatientOverviewContentProps {
 function PatientOverviewContent({ organizationId, patientId }: PatientOverviewContentProps) {
   const { locale } = useI18n();
   const breakpoint = useBreakpoint();
+  const canOpenChart = canAccessRoute(useRole(), '/patients/:id/chart');
   return (
     // A transparent `.stack` wrapper keeps the single content column and lets
     // long values wrap; `ApiPage` remains the only `.page` layout owner, so the
@@ -45,6 +48,7 @@ function PatientOverviewContent({ organizationId, patientId }: PatientOverviewCo
           <PatientOverviewScreen
             overview={toPatientOverview(view, organizationId)}
             locale={locale}
+            canOpenChart={canOpenChart}
           />
         )}
       </ApiPage>
