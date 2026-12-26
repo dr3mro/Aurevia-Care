@@ -1,5 +1,4 @@
-- [-] SESSION-CONTEXT-API · API: current session with display name, organizations, facilities and roles
-  - agent: swarm-3
+- [ ] SESSION-CONTEXT-API · API: current session with display name, organizations, facilities and roles
   - attempts: 1
   - priority: high
   - requirements: IAM-01, IAM-02, WEB-03
