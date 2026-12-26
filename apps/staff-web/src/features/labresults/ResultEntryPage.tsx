@@ -191,7 +191,10 @@ function ResultEntryContent({
     const body = {
       patientId: r.patientId, accessionNo: accessionInfo(r).accessionNo, accessionIssuer: accessionInfo(r).accessionIssuer,
       expectedVersion: r.version, owner: r.enteredBy, queue: 'critical-queue', dueAfter: null, escalation: null,
-      observations: r.rows.map((row) => toObservationInput(row, drafts[row.id] ?? draftValueForRow(row))),
+      observations: r.rows.map((row) => {
+        const edited = editsKey === reportKey ? edits[row.id] : undefined;
+        return toObservationInput(row, edited ?? draftValueForRow(row));
+      }),
     };
     await runAction(() => enterResults(r.specimenId, body, organizationId), labText(locale, 'saveStatus'));
   }

@@ -214,6 +214,14 @@ describe('LAB-02 result-entry page (API-connected)', () => {
     renderPage({ locale: 'ar' });
     expect(await screen.findByText('إدخال نتائج المختبر والتحقق منها')).toBeTruthy();
   });
+});
+
+describe('LAB-02 result-entry page (API-connected) edge cases', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    readReport.mockResolvedValue(makeReport());
+    readAccession.mockResolvedValue(makeAccession());
+  });
 
   it('uses reportId prop and handles accession load failure fallback', async () => {
     readAccession.mockRejectedValueOnce(new Error('boom'));
@@ -244,6 +252,21 @@ describe('LAB-02 result-entry page (API-connected)', () => {
     expect((await screen.findByTestId('result-status')).textContent).toContain('Verified');
   });
 
+  it('falls back to empty report id when route has no id param', async () => {
+    readReport.mockRejectedValueOnce(new TransportError('not-found', { correlationId: 'c6', code: 'NOT_FOUND', retryAfterSeconds: undefined }));
+    render(
+      <ThemeProvider>
+        <I18nProvider initialLocale="en">
+          <RouterProvider initialPath="/lab/results/entry" patterns={['/lab/results/entry']}>
+            <ResultEntryPage />
+          </RouterProvider>
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(readReport).toHaveBeenCalledWith('', expect.any(String));
+  });
+
   it('handles non-TransportError failures as server errors', async () => {
     enterResults.mockRejectedValue(new Error('network down'));
     renderPage();
@@ -270,16 +293,26 @@ describe('LAB-02 result-entry page (API-connected)', () => {
     }));
     renderPage();
     await screen.findByText('Laboratory result entry and verification');
-    // clear one draft to cover empty-draft path, leave others as initialized
+    // clear drafts to cover empty-draft fallback to original row values
     fireEvent.change(screen.getByLabelText('Result value for NOTE'), { target: { value: '' } });
     fireEvent.change(screen.getByLabelText('Result value for CODED'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save results' }));
-    await waitFor(() => expect(enterResults).toHaveBeenCalled());
-    const body = enterResults.mock.calls[0]?.[1] as { observations: Array<{ code: string; presence: string; textValue: string | null; codedValue: string | null }> };
-    const note = body.observations.find((o) => o.code === 'NOTE');
-    const coded = body.observations.find((o) => o.code === 'CODED');
-    expect(note?.presence).toBe('present');
-    expect(note?.textValue).toBe('hello');
-    expect(coded?.codedValue).toBe('POS');
+    await waitFor(() => expect(enterResults).toHaveBeenCalledTimes(1));
+    const firstBody = enterResults.mock.calls[0]?.[1] as {
+      observations: { code: string; presence: string; textValue: string | null; codedValue: string | null }[];
+    };
+    expect(firstBody.observations.find((o) => o.code === 'NOTE')?.textValue).toBe('hello');
+    expect(firstBody.observations.find((o) => o.code === 'CODED')?.codedValue).toBe('POS');
+
+    // set non-empty drafts to cover typed-value path
+    fireEvent.change(screen.getByLabelText('Result value for NOTE'), { target: { value: 'updated note' } });
+    fireEvent.change(screen.getByLabelText('Result value for CODED'), { target: { value: 'NEG' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save results' }));
+    await waitFor(() => expect(enterResults).toHaveBeenCalledTimes(2));
+    const secondBody = enterResults.mock.calls[1]?.[1] as {
+      observations: { code: string; presence: string; textValue: string | null; codedValue: string | null }[];
+    };
+    expect(secondBody.observations.find((o) => o.code === 'NOTE')?.textValue).toBe('updated note');
+    expect(secondBody.observations.find((o) => o.code === 'CODED')?.codedValue).toBe('NEG');
   });
 });
