@@ -26,7 +26,7 @@ export const RELEASE_STATES: readonly ReleaseState[] = [
 
 /**
  * Immutable projection of one patient release authorization as returned by the
- * releases API. Fields mirror {@code com.aurevia.exchange.release.PatientRelease}.
+ * releases API. Fields mirror `com.aurevia.exchange.release.PatientRelease`.
  */
 export interface PatientRelease {
   /** Opaque tenant-local release identifier. */
@@ -69,7 +69,7 @@ export interface PatientRelease {
 
 /**
  * Append-only decision record for one release as returned by the releases API.
- * Fields mirror {@code com.aurevia.exchange.release.ReleaseEvent}.
+ * Fields mirror `com.aurevia.exchange.release.ReleaseEvent`.
  */
 export interface ReleaseEvent {
   /** Opaque tenant-local event identifier. */

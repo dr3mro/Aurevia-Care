@@ -106,8 +106,7 @@ export async function authorizeRelease(
  * @param id - release identifier
  * @param version - optimistic-concurrency version (If-Match)
  * @param body - review note
- * @param organizationId - active tenant
- * @param idempotencyKey - caller-supplied key so a retry does not apply twice
+ * @param meta - active tenant and caller-supplied idempotency key so a retry does not apply twice
  * @returns the updated release projection
  * @throws TransportError on network/server failure or invalid response shape
  */
@@ -138,8 +137,7 @@ export async function liftReleaseHold(
  * @param id - release identifier
  * @param version - optimistic-concurrency version (If-Match)
  * @param body - withdrawal reason
- * @param organizationId - active tenant
- * @param idempotencyKey - caller-supplied key so a retry does not apply twice
+ * @param meta - active tenant and caller-supplied idempotency key so a retry does not apply twice
  * @returns the withdrawn release projection
  * @throws TransportError on network/server failure or invalid response shape
  */
@@ -170,8 +168,7 @@ export async function withdrawRelease(
  * @param id - release identifier being corrected
  * @param version - optimistic-concurrency version (If-Match)
  * @param body - replacement revision and reason
- * @param organizationId - active tenant
- * @param idempotencyKey - caller-supplied key so a retry does not apply twice
+ * @param meta - active tenant and caller-supplied idempotency key so a retry does not apply twice
  * @returns the new release projection
  * @throws TransportError on network/server failure or invalid response shape
  */
