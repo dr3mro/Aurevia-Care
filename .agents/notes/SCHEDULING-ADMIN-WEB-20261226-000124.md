@@ -1,6 +1,6 @@
 # SCHEDULING-ADMIN-WEB — Staff web: manage resources, availability and visit types
 
-Tested revision: 207f8b183f90660034af4aefe78e4489dc1522ca
+Tested revision: 3990315c3c2e7d52e3b7acd504c086f587a49726
 
 ## Story
 
@@ -16,6 +16,7 @@ Tested revision: 207f8b183f90660034af4aefe78e4489dc1522ca
 - Hardened `AvailabilityAdminPage.tsx` (`a288e3d29`): validate facility code format before load, add per-command/load in-flight ref guards preventing duplicate concurrent requests, add `beforeunload` unsaved-changes guard (`WEB-09`), wire `StateView.forTransportError` `onRetry`/`onReload` recovery actions, refine command error copy, and use `tokens.spacing.sm` in `ResourceListSection`.
 - Registered `/admin/scheduling` in `apps/staff-web/src/app/navigation.ts` (`Administration`, `roles: ['tenant_admin']`, `en`/`ar` labels) with `navigation.test.tsx` and `routeAccess.test.tsx` coverage (`e2a2fbee8`).
 - Added `features/availability/AvailabilityAdminPage.tsx` to the `WEB-09` `beforeunload` tripwire list in `apps/staff-web/tests/spec/platform/leaving-unsaved-changes-asks-first.test.ts` (`207f8b183`).
+- Fix round 1 (`3990315c3`): guarded `handleLoad` on `loadingRef.current` before mutating `facilityError`, `appliedFacility`, or `resourceDraft` (keeping the guard in `loadResourcesFor` for `handleRefresh`), and cleared `availabilityDraft.resourceCode` in `loadResourcesFor` when non-empty and absent from the loaded `items`, with 4 deterministic tests in `AvailabilityAdminPage.test.tsx`.
 - Uses existing generated scheduling-admin contract types and shared request/transport/session patterns (`buildRequestDescriptor`, `send`, `TransportError`, `useActiveOrganization`, `StateView`).
 - No OpenAPI, generated client, migration, or route-registry (`routes.tsx`) edits; route self-registers via `features/*/routes.ts` glob.
 
@@ -39,28 +40,28 @@ Tested revision: 207f8b183f90660034af4aefe78e4489dc1522ca
 
 ## Test evidence
 
-All checks below ran on commit `207f8b183f90660034af4aefe78e4489dc1522ca` (after Tasks 1–5 and the `leaving-unsaved-changes-asks-first.test.ts` tripwire update):
+All checks below ran on commit `3990315c3c2e7d52e3b7acd504c086f587a49726` (after fix round 1 for the 2 Required review findings on `AvailabilityAdminPage.tsx`):
 
 - `bash apps/staff-web/check.sh` (PASS, exit 0)
   - `gen:api:check`: `gen:api: generated client matches the contract`
   - `typecheck`: `tsc --noEmit -p tsconfig.json` (clean)
   - `lint`: `eslint . --max-warnings 0` (clean)
-  - `build`: `✓ built in 300ms`; bundle budget check: `AvailabilityAdminPage-CPkoNtag.js                    6884  ok`
-  - Final lines: `Test Files  339 passed (339)` / `Tests  3725 passed (3725)` / `Duration  142.21s`
-  - Coverage summary: `All files          |     100 |      100 |     100 |     100 |` (including `navigation.ts | 100 | 100 | 100 | 100 |`)
+  - `build`: `✓ built in 246ms`; bundle budget check: `AvailabilityAdminPage-BvPE1x4o.js                    6913  ok`
+  - Final lines: `Test Files  339 passed (339)` / `Tests  3729 passed (3729)` / `Duration  97.74s`
+  - Coverage summary: `All files          |     100 |      100 |     100 |     100 |`
 - `cd apps/staff-web && npx vitest run --coverage --coverage.reporter=text --coverage.include='src/features/availability/**' src/features/availability` (PASS, exit 0)
-  - Final lines: `Test Files  5 passed (5)` / `Tests  56 passed (56)` / `Duration  16.39s`
+  - Final lines: `Test Files  5 passed (5)` / `Tests  60 passed (60)` / `Duration  4.86s`
   - Feature table: `All files | 100 | 100 | 100 | 100 |` (`AvailabilityAdminPage.tsx`, `api.ts`, `domain.ts`, `messages.ts`, `routes.ts` all 100/100/100/100)
 - `cd apps/staff-web && npm run docs` (PASS, exit 0)
   - `[info] html generated at ./docs` (zero warnings; untracked `apps/staff-web/docs` removed afterward)
 - `bash scripts/frontend-typecheck-check.sh origin/main` (PASS, exit 0)
-  - `frontend typecheck: passed (or no frontend files changed)`
+  - `frontend typecheck: apps/staff-web` (`tsc --noEmit -p tsconfig.json`, `eslint . --max-warnings 0`) / `frontend typecheck: passed (or no frontend files changed)`
 - Skipped locally: root workspace `npm run typecheck && npm run lint && npm run format:check` and `apps/patient-mobile` checks (missing `node_modules` in root and `apps/patient-mobile`); relying on CI.
 
 ## Coverage
 
-- `apps/staff-web/check.sh` on `207f8b183f90660034af4aefe78e4489dc1522ca`: `All files | 100% Stmts | 100% Branch | 100% Funcs | 100% Lines` (`Test Files  339 passed (339)`, `Tests  3725 passed (3725)`).
-- Targeted coverage command (`src/features/availability/**`): `Statements 100%`, `Branches 100%`, `Functions 100%`, `Lines 100%` across `AvailabilityAdminPage.tsx`, `api.ts`, `domain.ts`, `messages.ts`, and `routes.ts` (`Test Files  5 passed (5)`, `Tests  56 passed (56)`).
+- `apps/staff-web/check.sh` on `3990315c3c2e7d52e3b7acd504c086f587a49726`: `All files          |     100 |      100 |     100 |     100 |` (`Test Files  339 passed (339)`, `Tests  3729 passed (3729)`).
+- Targeted coverage command (`src/features/availability/**`): `Statements 100%`, `Branches 100%`, `Functions 100%`, `Lines 100%` across `AvailabilityAdminPage.tsx`, `api.ts`, `domain.ts`, `messages.ts`, and `routes.ts` (`Test Files  5 passed (5)`, `Tests  60 passed (60)`).
 - `messageParity.test.ts` (included in `check.sh` 339/339 pass): registers both `chartentries` and `availability` bundles after merging `origin/main`.
 - `leaving-unsaved-changes-asks-first.test.ts` (included in `check.sh` 339/339 pass): records `features/availability/AvailabilityAdminPage.tsx` in the `WEB-09` `beforeunload` guard tripwire.
 - New/changed branches and covering tests:
@@ -93,6 +94,9 @@ All checks below ran on commit `207f8b183f90660034af4aefe78e4489dc1522ca` (after
   - `AvailabilityAdminPage.tsx` invalid duration/weekday/time/code/inverted window/201-char display name field errors (Task 4): "shows field errors...", "rejects inverted availability window before submitting", "rejects display name longer than 200 characters before submitting".
   - `AvailabilityAdminPage.tsx` `BookingRulesSection` keys (Task 4): "documents real BookingRules configuration keys managed in /admin/config".
   - `AvailabilityAdminPage.tsx` in-flight guards on load/create/add/visit-type (Task 4): "ignores duplicate load clicks...", "ignores duplicate create resource submits...", "ignores duplicate add availability submits...", "ignores duplicate create visit type submits...".
+  - `AvailabilityAdminPage.tsx` `handleLoad` early `loadingRef.current` guard before state mutation (fix round 1, `3990315c3`): "ignores load for a different facility while a load request is pending without mutating applied or draft facility" (verifies single request, `#resource-facilityCode` remains `MAIN`, and subsequent Refresh queries `facilityCode=MAIN`).
+  - `AvailabilityAdminPage.tsx` `loadResourcesFor` `loadingRef.current` guard on refresh (fix round 1, `3990315c3`): "ignores refresh clicks while a load request is pending".
+  - `AvailabilityAdminPage.tsx` `loadResourcesFor` stale `availabilityDraft.resourceCode` reset vs retention (fix round 1, `3990315c3`): "clears stale availability resourceCode when switching to a facility without that resource" (covers non-empty absent code reset + required validation on submit instead of posting stale code), "retains availability resourceCode when reloading a facility that still contains that resource" (covers matching code retention; empty initial `resourceCode` covered by initial load tests).
   - `AvailabilityAdminPage.tsx` `WEB-09` `beforeunload` unsaved-changes guard (Task 4): "warns on beforeunload only when a draft has unsaved changes", "warns on beforeunload when an unapplied facility, kind, or weekday draft changes".
   - `AvailabilityAdminPage.tsx` `StateView` `timeout`/`offline` + `onRetry`/`onReload` recovery + accurate error copy (Task 4): "renders timeout and offline transport errors with correlation id and retries", "reloads facility resources when Reload is clicked on a command conflict".
   - `AvailabilityAdminPage.tsx` refresh no-op before load and reload after: "refresh does nothing before load and reloads after load".
@@ -110,7 +114,7 @@ All checks below ran on commit `207f8b183f90660034af4aefe78e4489dc1522ca` (after
 - devsecops: GO (prior PR #2141 run ses_d504075fcffdTIG9oXaxjwDvvD before Tasks 3–5; no PHI/secrets/logging, tenant header on all requests, idempotency on POSTs, CSRF via shared transport, no raw response rendering, no new deps)
 - qa-reviewer: GO (prior PR #2141 run ses_d502d298bffe10Db4BRZ25yseb before Tasks 3–5; no blocking product defect; overlap-enforcement is an API limitation out of scope and already documented)
 
-Note: The verdicts above apply to the prior PR #2141 implementation run (pre-`207f8b183f90660034af4aefe78e4489dc1522ca`). Post-build review of Tasks 3–5 and the `leaving-unsaved-changes-asks-first.test.ts` update is pending.
+Note: The verdicts above apply to the prior PR #2141 implementation run (pre-`207f8b183f90660034af4aefe78e4489dc1522ca`). Re-review of fix round 1 (`3990315c3c2e7d52e3b7acd504c086f587a49726`) and prior Tasks 3–5 / `leaving-unsaved-changes-asks-first.test.ts` is pending.
 
 Historical (not required): plan-reviewer initial NO-GO (ses_d50548f56ffe2oJ9abxTAYaBQF) addressed in code.
 
@@ -118,6 +122,7 @@ Historical (not required): plan-reviewer initial NO-GO (ses_d50548f56ffe2oJ9abxT
 
 - plan-reviewer (ses_d50548f56ffe2oJ9abxTAYaBQF, NO-GO): duration must be 5-480; code format 2-32 uppercase; no fabricated 409 for overlapping availability because V8 has no overlap constraint; 404 availability path needed; encode path param; tests first. Addressed.
 - Overlapping availability windows: V8 `resource_availability` has no overlap/unique constraint and `SchedulingAdminService.addAvailability` inserts without overlap check, so overlapping windows are currently accepted by API (real behavior). UI submits values unchanged and handles responses; conflict-path draft preservation covered. Server-side overlap guard is a backend gap (out of scope; tracked separately per Decision 3).
+- Fix round 1 (`3990315c3`): resolved the two review findings on `AvailabilityAdminPage.tsx` (early `loadingRef.current` return in `handleLoad` before state mutations; clearing `availabilityDraft.resourceCode` in `loadResourcesFor` when non-empty and absent from `items`).
 - `apps/staff-web/tests/messageParity.test.ts` conflict with `origin/main` (`chartentries` bundle from PR #2140): resolved in merge commit `b56b8f07c` keeping both `chartentries` and `availability`.
 
 ## Lessons for workers
