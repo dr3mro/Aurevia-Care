@@ -485,6 +485,7 @@ export function RadReportPage() {
           revisions={result.data.revisions}
           addenda={scopedAddenda}
           draft={draft}
+          submitting={submitting}
           onDraftChange={setDraft}
           onPublish={onPublish}
           onAddAddendum={onAddAddendum}
