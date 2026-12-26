@@ -126,6 +126,7 @@ describe('AvailabilityAdminPage commands', () => {
     // refresh list call
     expect(descriptorAt(2).url).toContain('/api/v1/scheduling/resources?facilityCode=MAIN');
     expect(await screen.findByText('Dr One')).toBeTruthy();
+    expect(screen.getByRole('cell', { name: 'Clinician' })).toBeTruthy();
     expect(screen.getByText('Resource created.')).toBeTruthy();
   });
 
@@ -262,6 +263,16 @@ describe('AvailabilityAdminPage visit types and validation', () => {
     expect(screen.getByLabelText('Visit type code')).toHaveProperty('value', '');
   });
 
+  it('rejects visit type with invalid code but valid duration (no submit)', async () => {
+    wrap(<AvailabilityAdminPage />);
+    fireEvent.change(screen.getByLabelText('Visit type code'), { target: { value: 'bad code' } });
+    fireEvent.change(screen.getByLabelText('Duration (minutes)'), { target: { value: '30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create visit type' }));
+
+    expect(await screen.findByText('Use 2-32 uppercase letters, numbers, hyphens, or underscores.')).toBeTruthy();
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
   it('shows field errors for invalid duration, weekday, time and missing fields', async () => {
     sendMock.mockResolvedValueOnce([]);
     wrap(<AvailabilityAdminPage />);
@@ -315,6 +326,7 @@ describe('AvailabilityAdminPage visit types and validation', () => {
     sendMock.mockResolvedValueOnce([{ facilityCode: 'MAIN', kind: 'room', code: 'ROOM_1', displayName: 'Room 1' }]);
     fireEvent.click(refresh);
     expect(await screen.findByText('Room 1')).toBeTruthy();
+    expect(screen.getByRole('cell', { name: 'Room' })).toBeTruthy();
   });
 
   it('handles unexpected non-TransportError rejection as server error', async () => {
@@ -329,6 +341,7 @@ describe('AvailabilityAdminPage visit types and validation', () => {
     wrap(<AvailabilityAdminPage />);
     loadFacility('MAIN');
     expect(await screen.findByRole('table', { name: 'Scheduling resources' })).toBeTruthy();
+    expect(screen.getAllByRole('cell', { name: 'Clinician' }).length).toBeGreaterThan(0);
   });
 
   it('keeps invalid 422 response for create resource and preserves draft', async () => {
@@ -344,6 +357,9 @@ describe('AvailabilityAdminPage visit types and validation', () => {
 
     expect(await screen.findByText(stateViewText('en', 'error'))).toBeTruthy();
     expect(screen.getByLabelText('Display name')).toHaveProperty('value', 'Room 1');
+    const create = descriptorAt(0);
+    expect(create.method).toBe('POST');
+    expect(create.body).toEqual({ facilityCode: 'MAIN', kind: 'room', code: 'ROOM_1', displayName: 'Room 1' });
   });
 });
 
