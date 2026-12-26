@@ -20,17 +20,24 @@ Scope: apps/staff-web/src/features/clinicvisit
 
 ## Test evidence
 
-Tested revision: 2599a975b4d874a1e4d18e2e9c399bd9f6b60ba2
+Tested revision: 575f7ad8b13addd1ef4e02dbb79d6a24fdd5ea38 (working tree on this HEAD; messageParity repair only)
 
 - `cd apps/staff-web && npx vitest run src/features/clinicvisit` (after fixes) -> `Test Files  4 passed (4)`, `Tests  32 passed (32)`.
 - `cd apps/staff-web && npx tsc --noEmit` (after fixes) -> exit 0 (no output).
 - `cd apps/staff-web && npx eslint src/features/clinicvisit/ClinicVisitPage.tsx src/features/clinicvisit/api.ts src/features/clinicvisit/domain.ts src/features/clinicvisit/routes.test.tsx src/features/clinicvisit/api.test.ts src/features/clinicvisit/domain.test.ts` (final lint pass before check.sh attempt) -> `✖ 2 problems (2 errors, 0 warnings)` (`max-lines-per-function` 444/150 and `complexity` 34/12 for `ClinicVisitPage`).
 - `bash apps/staff-web/check.sh` (from repo root) -> FAILED at lint with 102 errors initially; after fixes reduced to 2 structural lint errors (`max-lines-per-function`, `complexity`) in `ClinicVisitPage.tsx`. Full check.sh not green.
+- Repair (2026-12-26): `cd apps/staff-web && npx vitest run tests/messageParity.test.ts` -> `Test Files  1 passed (1)`, `Tests  12 passed (12)`. Fix: registered `features/clinicvisit/messages.ts` in `tests/messageParity.test.ts` (BUNDLE_SOURCES + import + bundle entry) and exported `clinicVisitKeys` from `src/features/clinicvisit/messages.ts` to match the key/text bundle pattern.
 
 ## Coverage
 
 - Targeted: `cd apps/staff-web && npx vitest run src/features/clinicvisit --coverage --coverage.reporter=json --coverage.reporter=text --coverage.include='src/features/clinicvisit/**'` -> improved from ~83% to ~95.45% statements / 88.62% branches for ClinicVisitPage (remaining uncovered: reloadAll selected-appointment branch paths, some `appointment ?? loadAppointment` fallback branches, and guard branches tied to disabled-button-only flows). Not 100%.
 - Not run: full `apps/staff-web/check.sh` green (blocked by lint/coverage gaps above).
+
+Branch-to-test list (clinicvisit, current known gaps from previous targeted run):
+- `ClinicVisitPage.tsx` reloadAll selected-appointment refresh path -> needs test: reload with selected appointment triggers appointment reload and preserves/updates selection.
+- `ClinicVisitPage.tsx` `appointment ?? loadAppointment(...)` fallback branches in command handlers -> needs tests exercising handlers when appointment detail is not preloaded (on-demand load path).
+- `ClinicVisitPage.tsx` disabled-button/guard branches (canHandoff false, missing selected/assignee) -> needs tests asserting disabled state prevents action / handler guard no-ops where reachable.
+- `messages.ts` clinicVisitKeys/clinicVisitText mapping -> covered by `tests/messageParity.test.ts` ("discovers every bilingual bundle file under src" + parity checks) after registry fix.
 
 ## Review verdicts
 
@@ -55,12 +62,13 @@ Tested revision: 2599a975b4d874a1e4d18e2e9c399bd9f6b60ba2
 
 ## Why this is not finished
 
-- `bash apps/staff-web/check.sh` is not green. Last blocker: ESLint structural errors in `apps/staff-web/src/features/clinicvisit/ClinicVisitPage.tsx` (`max-lines-per-function` 444/150, `complexity` 34/12). Earlier in the same run there were 102 lint errors (strict-boolean-expressions, deprecated FormEvent, max-params, non-null assertion, unused imports) which were mostly fixed; the structural errors remain.
+- The reported coverage-check failure (`tests/messageParity.test.ts` expecting the bilingual bundle list without `features/clinicvisit/messages.ts`) was fixed in this repair: clinicvisit bundle is registered in the parity test and `clinicVisitKeys` is exported. `npx vitest run tests/messageParity.test.ts` passes (1 file, 12 tests).
+- `bash apps/staff-web/check.sh` is still not green. Last blocker from prior run: ESLint structural errors in `apps/staff-web/src/features/clinicvisit/ClinicVisitPage.tsx` (`max-lines-per-function` 444/150, `complexity` 34/12). Earlier in the same run there were 102 lint errors (strict-boolean-expressions, deprecated FormEvent, max-params, non-null assertion, unused imports) which were mostly fixed; the structural errors remain.
 - Coverage is not 100% for touched clinicvisit files (targeted report ~95.45% statements / 88.62% branches / 95.81% lines for `ClinicVisitPage.tsx`; 100% for other clinicvisit files in that targeted run). Missing branches include reloadAll selection path and several disabled-button/on-demand fallback branches.
 - Required review verdicts not completed (plan/code/coverage/devsecops/qa as required by brief).
 
 Most likely cause: the page was implemented as one large component, conflicting with lint complexity/line limits; coverage gaps remain from defensive guards and untested reload/fallback paths.
 
-What I already tried: fixed mock race in tests; added route/api/domain/page tests; fixed TS errors; fixed most lint errors; confirmed `vitest run src/features/clinicvisit` (32 tests) and `tsc --noEmit` pass.
+What I already tried: fixed mock race in tests; added route/api/domain/page tests; fixed TS errors; fixed most lint errors; confirmed `vitest run src/features/clinicvisit` (32 tests) and `tsc --noEmit` pass; fixed messageParity registry for clinicvisit bundle.
 
 Exact next step: refactor `ClinicVisitPage.tsx` into smaller components (e.g. `ClinicVisitPage` + `WorklistSection` + `VerifyCheckInSection` + `IntakeAssignHandoffSection` + `VitalsActionsSection`) to satisfy `max-lines-per-function`/`complexity` without changing behavior; then add tests for remaining uncovered branches (reloadAll with selected appointment, on-demand fallbacks, disabled-guard paths if kept) until clinicvisit coverage is 100%; run `bash apps/staff-web/check.sh` and paste final typecheck + coverage lines here; then obtain reviewer verdicts.
