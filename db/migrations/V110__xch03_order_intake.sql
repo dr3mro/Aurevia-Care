@@ -69,3 +69,35 @@ BEGIN
     NEW.actor_id := v_actor;
     RETURN NEW;
 END $$;
+
+-- Idempotent intake insert for a released order. Plain INSERTs (no ON CONFLICT)
+-- are used so the sender_intake RLS WITH CHECK applies cleanly; ON CONFLICT would
+-- also require SELECT visibility on the recipient-owned row. A duplicate natural
+-- key is swallowed in a subtransaction so a retried release is a no-op.
+CREATE OR REPLACE FUNCTION public.intake_exchange_response_order(
+    p_recipient_org uuid,
+    p_order_id uuid,
+    p_order_code text,
+    p_checksum text,
+    p_actor_subject text
+) RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog
+AS $$
+BEGIN
+    INSERT INTO public.exchange_response_order
+        (organization_id, id, order_code, state, revision, content_checksum, created_by)
+    VALUES (p_recipient_org, p_order_id, p_order_code, 'requested', 1, p_checksum,
+            (SELECT id FROM public.user_identity WHERE organization_id = public.app_org()
+              AND subject = p_actor_subject));
+    INSERT INTO public.exchange_response_revision
+        (organization_id, order_id, revision, previous_revision, content_checksum, change_summary)
+    VALUES (p_recipient_org, p_order_id, 1, NULL, p_checksum, 'released');
+    INSERT INTO public.exchange_response_event
+        (organization_id, order_id, order_version, action, from_state, to_state)
+    VALUES (p_recipient_org, p_order_id, 1, 'received', NULL, 'requested');
+    RETURN true;
+EXCEPTION WHEN unique_violation THEN
+    RETURN false;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.intake_exchange_response_order(uuid, uuid, text, text, text) TO aurevia_app;

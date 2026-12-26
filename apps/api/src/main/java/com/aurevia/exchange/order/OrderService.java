@@ -426,8 +426,23 @@ public class OrderService {
      * @throws ApiException when SHA-256 is unavailable
      */
     static String sha256Hex(String content) {
+        return digestHex("SHA-256", content);
+    }
+
+    /**
+     * Compute a hex digest with an explicit algorithm name.
+     *
+     * <p>Package-private so a deterministic unit test can cover the unavailable-algorithm
+     * branch without relying on JVM configuration.</p>
+     *
+     * @param algorithm JCA algorithm name
+     * @param content   content to hash
+     * @return lower-case hex digest
+     * @throws ApiException when the algorithm is unavailable
+     */
+    static String digestHex(String algorithm, String content) {
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            MessageDigest digest = MessageDigest.getInstance(algorithm);
             byte[] bytes = digest.digest(content.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(bytes);
         } catch (NoSuchAlgorithmException e) {

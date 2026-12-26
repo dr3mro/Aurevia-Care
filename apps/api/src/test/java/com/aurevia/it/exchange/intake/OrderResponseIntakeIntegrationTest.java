@@ -277,15 +277,16 @@ class OrderResponseIntakeIntegrationTest {
             connection.setAutoCommit(false);
             bind(connection, ORG_A, "clinician");
             try (PreparedStatement ps = connection.prepareStatement(
-                    "INSERT INTO public.exchange_response_order (organization_id, id, order_code, state, revision, content_checksum, created_by) "
-                            + "VALUES (CAST(? AS uuid), CAST(? AS uuid), 'LAB-INTAKE-3', 'requested', 1, ?, "
-                            + "(SELECT id FROM public.user_identity WHERE organization_id = CAST(? AS uuid) AND subject = 'clinician-1111')) "
-                            + "ON CONFLICT (organization_id, id) DO NOTHING")) {
+                    "SELECT public.intake_exchange_response_order(CAST(? AS uuid), CAST(? AS uuid), ?, ?, ?)")) {
                 ps.setString(1, ORG_B);
                 ps.setString(2, id1);
-                ps.setString(3, "b".repeat(64));
-                ps.setString(4, ORG_A);
-                ps.executeUpdate();
+                ps.setString(3, "LAB-INTAKE-3");
+                ps.setString(4, "b".repeat(64));
+                ps.setString(5, "clinician-1111");
+                try (ResultSet rs = ps.executeQuery()) {
+                    assertTrue(rs.next());
+                    assertEquals(false, rs.getBoolean(1));
+                }
             }
             connection.commit();
         }
@@ -342,7 +343,7 @@ class OrderResponseIntakeIntegrationTest {
         ResponseEntity<String> revoked = rest.post().uri("/api/v1/xch03/orders/{id}/revoke", orderId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("X-Active-Organization", ORG_B)
-                .header("X-Synthetic-Subject", "lab-verifier-2222")
+                .header("X-Synthetic-Subject", "clinician-2222")
                 .header("If-Match", "\"" + version + "\"")
                 .body(revokeBody)
                 .retrieve().toEntity(String.class);

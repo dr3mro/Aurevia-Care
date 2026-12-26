@@ -711,4 +711,12 @@ class OrderServiceEdgeCasesTest {
         verify(repository).insertAuthorization(any(AuthorizationView.class));
         audited("AUTHORIZATION_CREATE", "SUCCESS");
     }
+
+    @Test
+    void digestHexThrowsApiExceptionWhenAlgorithmUnavailable() {
+        com.aurevia.api.ApiException error = assertThrows(com.aurevia.api.ApiException.class,
+                () -> OrderService.digestHex("NO-SUCH-ALG", "content"));
+        assertEquals(500, error.status());
+        assertEquals("DIGEST_UNAVAILABLE", error.code());
+    }
 }
