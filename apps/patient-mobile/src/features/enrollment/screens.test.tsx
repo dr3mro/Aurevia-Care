@@ -211,6 +211,8 @@ describe('StepUpPrompt', () => {
     changeContact: 'Confirm contact change',
     confirm: 'Confirm',
     cancel: 'Cancel',
+    success: 'Change confirmed.',
+    error: 'We could not complete that change. Please try again.',
   };
 
   it.each([

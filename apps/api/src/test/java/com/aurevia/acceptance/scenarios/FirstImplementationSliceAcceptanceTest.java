@@ -186,7 +186,7 @@ class FirstImplementationSliceAcceptanceTest {
         // authorization (LAB-01, XCH-06).
         bind(CLINIC_ALPHA, CLINICIAN);
         OrderRepository orderRepository = mock(OrderRepository.class);
-        OrderService orders = new OrderService(orderRepository, audit, transactions, CLOCK);
+        OrderService orders = new OrderService(orderRepository, mock(com.aurevia.exchange.response.ExchangeResponseRepository.class), audit, transactions, CLOCK);
         String grantId = "11111111-1111-4111-8111-111111111111";
         when(orderRepository.hasActiveMembership(anyString())).thenReturn(true);
         when(orderRepository.activeRoles(CLINICIAN)).thenReturn(List.of("clinician"));

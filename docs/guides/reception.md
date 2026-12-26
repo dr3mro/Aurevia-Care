@@ -57,7 +57,7 @@ product are synthetic.
 8. **Check for a duplicate before using the chart.** Screen: **Patient
    overview**. If the system finds a possible match you see the alert "Likely
    duplicate records" with the candidate names and MRNs; nothing is merged.
-   Press "Open chart" to continue to the clinician's chart. The dedicated
+   The clinical chart is for clinicians, so you do not see a link to it. The dedicated
    duplicate review worklist is `PLANNED: BUILD-48`, and the separate "Check-in"
    navigation page is `PLANNED: BUILD-67`; today check-in is done from the
    Scheduling worklist in step 2.

@@ -318,6 +318,37 @@ public class ExchangeResponseRepository {
                 REVISION_MAPPER).stream().findFirst();
     }
 
+    /**
+     * Insert the recipient-owned response record for a released exchange order.
+     *
+     * <p>Called by the sender in the same transaction as the release. The row is
+     * owned by the recipient organization; the RLS intake policy admits the insert
+     * only when a matching work item exists for this order. The response record id
+     * is the same as the released exchange order id ({@code orderId}) so one
+     * released order maps to one recipient response record. The database function
+     * swallows a duplicate natural key so a retried release is a no-op without
+     * relying on {@code ON CONFLICT}, which would require SELECT visibility on the
+     * recipient-owned row under RLS.</p>
+     *
+     * @param recipientOrg recipient organization identifier (owner)
+     * @param orderId      released exchange order identifier, used as the response record id
+     * @param orderCode    released order code from the snapshot
+     * @param checksum     SHA-256 hex checksum of the released snapshot content
+     * @param actorSubject authenticated sender subject
+     */
+    public void insertIntake(String recipientOrg, String orderId, String orderCode,
+                             String checksum, String actorSubject) {
+        jdbc.queryForObject("""
+                SELECT public.intake_exchange_response_order(
+                    CAST(:org AS uuid), CAST(:id AS uuid), :orderCode, :checksum, :actor)
+                """, new MapSqlParameterSource()
+                .addValue("org", recipientOrg)
+                .addValue("id", orderId)
+                .addValue("orderCode", orderCode)
+                .addValue("checksum", checksum)
+                .addValue("actor", actorSubject), Boolean.class);
+    }
+
     private static Instant instant(ResultSet resultSet, String column) throws SQLException {
         return resultSet.getObject(column, OffsetDateTime.class).toInstant();
     }

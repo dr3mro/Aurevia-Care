@@ -82,7 +82,7 @@ class SharingOrderGrantsGeneralChartAccessTest {
             TransactionCallback<?> callback = invocation.getArgument(0);
             return callback.doInTransaction(mock(TransactionStatus.class));
         }).when(transactions).execute(any());
-        OrderService service = new OrderService(repository, audit, transactions,
+        OrderService service = new OrderService(repository, mock(com.aurevia.exchange.response.ExchangeResponseRepository.class), audit, transactions,
                 Clock.fixed(TIME, ZoneOffset.UTC));
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("synthetic-auth");
