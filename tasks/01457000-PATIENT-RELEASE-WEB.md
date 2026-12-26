@@ -1,6 +1,7 @@
-- [ ] PATIENT-RELEASE-WEB · Staff web: release, hold, correct and withdraw reports for patients
+- [-] PATIENT-RELEASE-WEB · Staff web: release, hold, correct and withdraw reports for patients
+  - agent: swarm-9
+  - attempts: 1
   - priority: high
-  - attempts: 0
   - requirements: XCH-06, PAT-02, WEB-09
   - scope: apps/staff-web/src/features/patientrelease
   - details:
