@@ -31,7 +31,7 @@ Routes are stable and never contain patient names, identifiers that reveal ident
 | Scheduling | `/schedule/book` | Booking form with conflict feedback | reception | confirm booking | CLN-01 |
 | Clinic | `/checkin` | Check-in worklist with identity verification | reception | verify identity, check in | CLN-02 |
 | Patients | `/patients` | Search and register, likely-duplicate warnings | reception, clinician | register, open chart | PRD-01, IAM-03, IAM-04 |
-| Patients | `/patients/:id` | Chart overview | clinician | start note, view documents | CLN-03 |
+| Patients | `/patients/:id` | Identity and likely-duplicate warnings; only the clinician sees the link to the chart | reception, clinician | check for duplicates, open chart | IAM-03, IAM-04, CLN-03 |
 | Patients | `/patients/:id/chart` | Longitudinal chart with revision history | clinician | open note, add addendum | CLN-03, CLN-04 |
 | Patients | `/patients/:id/notes/:noteId` | Note editor with sign and amend | clinician | save draft, sign, amend, enter in error | CLN-04, CLN-05 |
 | Orders | `/orders` | Order list and inbox | clinician, lab, radiology | create, accept, reject | XCH-01 |

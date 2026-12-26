@@ -5,6 +5,7 @@ import { ActiveOrganizationProvider } from '../../../src/api/activeOrganization'
 import { send } from '../../../src/api/transport';
 import type * as TransportModule from '../../../src/api/transport';
 import { RouterProvider } from '../../../src/app/router';
+import { E2E_ROLE_GLOBAL } from '../../../src/app/useRole';
 import {
   alphaOrganizationId,
   syntheticAlphaPatients,
@@ -135,6 +136,8 @@ function pageWrapper(locale: Locale = 'en'): HTMLElement {
 
 beforeEach(() => {
   sendMock.mockReset();
+  // Only a clinician sees the chart link that this file checks.
+  vi.stubGlobal(E2E_ROLE_GLOBAL, 'clinician');
 });
 
 afterEach(() => {
