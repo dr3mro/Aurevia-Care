@@ -1,6 +1,7 @@
-- [ ] ATTACHMENT-SCANNER · Scan uploads with a real malware scanner instead of a caller-supplied verdict
+- [-] ATTACHMENT-SCANNER · Scan uploads with a real malware scanner instead of a caller-supplied verdict
+  - agent: swarm-10
+  - attempts: 1
   - priority: high
-  - attempts: 0
   - requirements: MSG-03, ARC-06, OPS-02
   - scope: apps/api/src/main/java/com/aurevia/documents/scanning, apps/api/src/test/java/com/aurevia/documents/scanning
   - details:
