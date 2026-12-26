@@ -79,16 +79,18 @@ export function EnrollmentFlow({
   const [code, setCode] = useState('');
   const [status, setStatus] = useState<EnrollmentStatus>('idle');
   const pendingRef = useRef(false);
+  const succeededRef = useRef(false);
 
   const onSubmit = useCallback(
     async (normalizedCode: string): Promise<void> => {
-      if (pendingRef.current) {
+      if (pendingRef.current || succeededRef.current) {
         return;
       }
       pendingRef.current = true;
       setStatus('submitting');
       try {
         await client.redeemInvitation(normalizedCode, factDigest);
+        succeededRef.current = true;
         setStatus('success');
       } catch (error) {
         const transportError = toTransportError(error);
@@ -149,16 +151,18 @@ export function RecoveryFlow({
   const [verification, setVerification] = useState('');
   const [status, setStatus] = useState<EnrollmentStatus>('idle');
   const pendingRef = useRef(false);
+  const succeededRef = useRef(false);
 
   const onSubmit = useCallback(
     async (normalizedCode: string, verificationValue: string): Promise<void> => {
-      if (pendingRef.current) {
+      if (pendingRef.current || succeededRef.current) {
         return;
       }
       pendingRef.current = true;
       setStatus('submitting');
       try {
         await client.redeemRecovery(accountId, normalizedCode, verificationValue);
+        succeededRef.current = true;
         setStatus('success');
       } catch (error) {
         const transportError = toTransportError(error);
@@ -220,9 +224,10 @@ export function SupportFlow({
   const [message, setMessage] = useState('');
   const [noticeVisible, setNoticeVisible] = useState(false);
   const pendingRef = useRef(false);
+  const succeededRef = useRef(false);
 
   const onSubmit = useCallback(async (): Promise<void> => {
-    if (category === null || pendingRef.current) {
+    if (category === null || pendingRef.current || succeededRef.current) {
       return;
     }
     pendingRef.current = true;
@@ -232,6 +237,7 @@ export function SupportFlow({
         kind: category as SupportKind,
         summary: message,
       });
+      succeededRef.current = true;
       setNoticeVisible(true);
     } catch (error) {
       const transportError = toTransportError(error);
@@ -302,9 +308,10 @@ export function SensitiveChangeFlow({
   const client = useMemo(() => createPatientAccessClient(transport), [transport]);
   const [status, setStatus] = useState<SensitiveChangeStatus>('idle');
   const pendingRef = useRef(false);
+  const succeededRef = useRef(false);
 
   const onConfirm = useCallback(async (): Promise<void> => {
-    if (pendingRef.current) {
+    if (pendingRef.current || succeededRef.current) {
       return;
     }
     pendingRef.current = true;
@@ -312,6 +319,7 @@ export function SensitiveChangeFlow({
     try {
       const token = await client.issueReauth(action);
       await client.submitSensitiveChange({ accountId, action, token, value });
+      succeededRef.current = true;
       setStatus('success');
     } catch (error) {
       const transportError = toTransportError(error);
@@ -341,8 +349,8 @@ export function SensitiveChangeFlow({
         strings={strings}
         isRTL={isRTL}
       />
-      {status === 'success' ? <Text testID="sensitive-change-success">done</Text> : null}
-      {status === 'error' ? <Text testID="sensitive-change-error">error</Text> : null}
+      {status === 'success' ? <Text testID="sensitive-change-success">{strings.success}</Text> : null}
+      {status === 'error' ? <Text testID="sensitive-change-error">{strings.error}</Text> : null}
     </View>
   );
 }

@@ -479,6 +479,8 @@ const STRINGS: Record<Locale, PlaceholderStrings> = {
       changeContact: 'Re-authenticate to change your contact details.',
       confirm: 'Confirm',
       cancel: 'Cancel',
+      success: 'Change confirmed.',
+      error: 'We could not complete that change. Please try again.',
     },
   },
   ar: {
@@ -521,6 +523,8 @@ const STRINGS: Record<Locale, PlaceholderStrings> = {
       changeContact: 'أعد المصادقة لتغيير بيانات الاتصال.',
       confirm: 'تأكيد',
       cancel: 'إلغاء',
+      success: 'تم تأكيد التغيير.',
+      error: 'تعذّر إتمام هذا التغيير. يُرجى المحاولة مرة أخرى.',
     },
   },
 };

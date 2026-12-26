@@ -80,6 +80,20 @@ describe('createPatientAccessClient', () => {
     });
   });
 
+  it('rejects a null response as a server error', async () => {
+    const post = jest.fn(async () => null);
+    const client = createPatientAccessClient(mockTransport(post));
+
+    await expect(client.redeemInvitation('ABCD1234', 'facts')).rejects.toMatchObject({ kind: 'server' });
+  });
+
+  it('rejects an array response as a server error', async () => {
+    const post = jest.fn(async () => []);
+    const client = createPatientAccessClient(mockTransport(post));
+
+    await expect(client.redeemInvitation('ABCD1234', 'facts')).rejects.toMatchObject({ kind: 'server' });
+  });
+
   it('opens a support case', async () => {
     const post = jest.fn(async () => ({ id: 'case-1' }));
     const client = createPatientAccessClient(mockTransport(post));

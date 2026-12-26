@@ -55,6 +55,8 @@ const stepUpStrings = {
   changeContact: 'Re-authenticate to change your contact details.',
   confirm: 'Confirm',
   cancel: 'Cancel',
+  success: 'Change confirmed.',
+  error: 'We could not complete that change. Please try again.',
 };
 
 describe('EnrollmentFlow', () => {
@@ -66,6 +68,7 @@ describe('EnrollmentFlow', () => {
     await fireEvent.changeText(view.getByLabelText('Invitation code'), 'ABCD1234');
     await fireEvent.press(view.getByRole('button', { name: 'Verify code' }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(view.queryByText('That code could not be verified.')).toBeNull();
   });
 
   it('ignores a double submit while pending', async () => {
@@ -80,6 +83,18 @@ describe('EnrollmentFlow', () => {
     expect(post).toHaveBeenCalledTimes(1);
     resolvePost({ id: 'acct-1' });
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not resend after a successful enrollment', async () => {
+    const post = jest.fn(async () => ({ id: 'acct-1' }));
+    const view = await render(
+      <EnrollmentFlow transport={transportFor(post)} onSessionExpired={jest.fn()} strings={enrollmentStrings} isRTL={false} />,
+    );
+    await fireEvent.changeText(view.getByLabelText('Invitation code'), 'ABCD1234');
+    await fireEvent.press(view.getByRole('button', { name: 'Verify code' }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    await fireEvent.press(view.getByRole('button', { name: 'Verify code' }));
+    expect(post).toHaveBeenCalledTimes(1);
   });
 
   it('reports unauthenticated to session expiry', async () => {
@@ -112,6 +127,7 @@ describe('RecoveryFlow', () => {
         factDigest: 'facts',
       }),
     );
+    expect(view.queryByText('That code could not be verified.')).toBeNull();
   });
 
   it('shows generic error on server failure', async () => {
@@ -140,6 +156,19 @@ describe('RecoveryFlow', () => {
     expect(post).toHaveBeenCalledTimes(1);
     resolvePost({ id: 'acct-1' });
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not resend after a successful recovery', async () => {
+    const post = jest.fn(async () => ({ id: 'acct-1' }));
+    const view = await render(
+      <RecoveryFlow transport={transportFor(post)} onSessionExpired={jest.fn()} accountId="synthetic-account" strings={recoveryStrings} isRTL={false} />,
+    );
+    await fireEvent.changeText(view.getByLabelText('Recovery code'), 'ABCD1234');
+    await fireEvent.changeText(view.getByLabelText('Verification detail'), 'facts');
+    await fireEvent.press(view.getByRole('button', { name: 'Recover access' }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    await fireEvent.press(view.getByRole('button', { name: 'Recover access' }));
+    expect(post).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -197,6 +226,19 @@ describe('SupportFlow', () => {
     resolvePost({ id: 'case-1' });
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
   });
+
+  it('does not resend after a successful support request', async () => {
+    const post = jest.fn(async () => ({ id: 'case-1' }));
+    const view = await render(
+      <SupportFlow transport={transportFor(post)} onSessionExpired={jest.fn()} patientId="pat-1" strings={supportStrings} isRTL={false} />,
+    );
+    await fireEvent.press(view.getByRole('radio', { name: 'accessibility' }));
+    await fireEvent.changeText(view.getByLabelText('How can we help?'), 'Need help');
+    await fireEvent.press(view.getByRole('button', { name: 'Send request' }));
+    await waitFor(() => expect(view.getByText('Your request was received. The care unit will reply in this app.')).toBeTruthy());
+    await fireEvent.press(view.getByRole('button', { name: 'Send request' }));
+    expect(post).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('SensitiveChangeFlow', () => {
@@ -253,5 +295,34 @@ describe('SensitiveChangeFlow', () => {
     expect(post).toHaveBeenCalledTimes(1);
     resolveReauth({ token: 'tok-1' });
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  });
+
+  it('does not resend after a successful sensitive change', async () => {
+    const post = jest.fn(async (_path: string) => ({ token: 'tok-1', id: 'acct-1' }));
+    const view = await render(
+      <SensitiveChangeFlow transport={transportFor(post)} onSessionExpired={jest.fn()} accountId="synthetic-account" action="change_contact" value="synthetic-contact-digest" strings={stepUpStrings} isRTL={false} />,
+    );
+    await fireEvent.press(view.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(view.getByTestId('sensitive-change-success')).toBeTruthy());
+    expect(post).toHaveBeenCalledTimes(2);
+    await fireEvent.press(view.getByRole('button', { name: 'Confirm' }));
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders localized sensitive-change outcomes (Arabic)', async () => {
+    const arabicStrings = {
+      ...stepUpStrings,
+      confirm: 'تأكيد',
+      cancel: 'إلغاء',
+      success: 'تم تأكيد التغيير.',
+      error: 'تعذّر إتمام هذا التغيير. يُرجى المحاولة مرة أخرى.',
+    };
+    const post = jest.fn(async (_path: string) => ({ token: 'tok-1', id: 'acct-1' }));
+    const view = await render(
+      <SensitiveChangeFlow transport={transportFor(post)} onSessionExpired={jest.fn()} accountId="synthetic-account" action="change_contact" value="synthetic-contact-digest" strings={arabicStrings} isRTL={true} />,
+    );
+    await fireEvent.press(view.getByRole('button', { name: 'تأكيد' }));
+    await waitFor(() => expect(view.getByText('تم تأكيد التغيير.')).toBeTruthy());
+    expect(view.queryByText('done')).toBeNull();
   });
 });
