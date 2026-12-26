@@ -1860,8 +1860,8 @@ def stamp_now():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def reset_attempts(text, task_id):
-    """Set one entry's attempts field to 0. Its details and every other entry are untouched."""
+def set_attempts(text, task_id, value):
+    """Set one entry's attempts field to `value`. Its details and every other entry are untouched."""
     task = task_lookup(text).get(task_id)
     if task is None:
         return text
@@ -1882,8 +1882,13 @@ def reset_attempts(text, task_id):
         field = FIELD.match(lines[i])
         in_details = details_state(lines[i], in_details)
         if field and not in_details and field.group(1) == "attempts":
-            lines[i] = "  - attempts: 0"
+            lines[i] = f"  - attempts: {value}"
     return "\n".join(lines) + "\n"
+
+
+def reset_attempts(text, task_id):
+    """Set one entry's attempts field to 0. Its details and every other entry are untouched."""
+    return set_attempts(text, task_id, 0)
 
 
 def monitor_assign(
@@ -3206,6 +3211,53 @@ def stale_retry(task_id):
         canonical = task["id"]
         return set_task_status(reset_attempts(text, canonical), canonical, "todo")
     return update_todo(edit, f"Retry {task_id}: stale candidate")
+
+
+def return_unstarted(matrix):
+    """Give back the claim and the attempt of each story in this wave that got no worker.
+
+    ``matrix`` is the wave this run planned. A worker job that ran any step is a real
+    attempt and is left alone. A task that another run has taken since then, or that is
+    done or incomplete, is not changed. When the job records cannot be read nothing is
+    returned, because a started worker could not be ruled out.
+    """
+    claims = {t["id"]: f"swarm-{t['slot']}" for t in matrix["include"]
+              if t["kind"] == "story"}
+    try:
+        names = gh("api",
+                   f"repos/{repo_slug()}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+                   "/jobs?per_page=100",
+                   "--paginate", "--jq",
+                   '.jobs[] | select((.steps | length) > 0) | .name')
+        live = set(live_workers())
+    except (subprocess.CalledProcessError, OSError, RuntimeError) as error:
+        print(f"Job records unavailable; nothing returned: {error}")
+        return []
+    started = {worker_task_id(n) for n in names.splitlines() if is_worker_job(n)}
+    waiting = {k: v for k, v in claims.items() if k not in started | live}
+    returned = []
+
+    def edit(text):
+        returned.clear()
+        for task_id, agent in waiting.items():
+            task = task_lookup(text).get(task_id)
+            if task is None:
+                continue
+            ours = task["status"] == "taken" and task["agent"] == agent
+            # Another plan may already have released the claim; the attempt is still lost.
+            if not ours and task["status"] != "todo":
+                continue
+            text = set_attempts(text, task_id, max(attempts_of(task) - 1, 0))
+            if ours:
+                text = set_task_status(text, task["id"], "todo")
+            returned.append(task_id)
+        return text
+
+    if not (waiting and update_todo(
+            edit, f"Return {len(waiting)} task(s) that got no worker")):
+        returned.clear()
+    print("Returned: " + (", ".join(returned) or "none"))
+    return returned
 
 
 def current_doc_errors(root=None):
@@ -7532,6 +7584,8 @@ def main(argv=None):
     )
     p = sub.add_parser("stale-retry")
     p.add_argument("--task", required=True, help="task id whose stale claim is released")
+    p = sub.add_parser("return-unstarted")
+    p.add_argument("--matrix", required=True, help="planned wave as JSON")
     p = sub.add_parser("slot-config")
     p.add_argument("--slot", type=int, required=True)
     p.add_argument("--slots", default=".opencode/config/slots.json")
@@ -8093,6 +8147,8 @@ def main(argv=None):
         resolve_publish(a.dir, dispatch=not a.no_dispatch)
     elif a.cmd == "stale-retry":
         stale_retry(a.task)
+    elif a.cmd == "return-unstarted":
+        return_unstarted(json.loads(a.matrix))
     elif a.cmd == "guard":
         emit("blocked", "true" if guard(a.pr, a.repair) else "false")
     elif a.cmd == "merge-local":

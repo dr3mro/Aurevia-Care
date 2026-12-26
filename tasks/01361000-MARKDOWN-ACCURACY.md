@@ -1,9 +1,9 @@
-- [-] MARKDOWN-ACCURACY · Audit all Markdown files for verifiable inaccuracies and fix them
-  - agent: orca
+- [x] MARKDOWN-ACCURACY · Audit all Markdown files for verifiable inaccuracies and fix them
   - scope: evidence-led; authoritative docs, current trackers and active task files only. Historical `.agents/` notes are read-only records and are not rewritten.
   - details:
     Owner requested a pass over all 3,064 tracked Markdown files (about 270k lines) and fixing every inaccuracy that can be verified. Method: mechanically extract backticked repository paths, stale root tracker paths (`TODO.md`, root `MEMORY.md`) and named scripts/commands from every Markdown file, check them against the current tree and gates, then repair authoritative docs and active tracker/task entries where evidence is unambiguous. Preserve historical notes and dated reports as records. Record findings, fixes and every left-unverified item in this file.
   - evidence:
+    On main in 948e8197f (git history, checked 2026-12-25); the mark was never updated.
     Scope measured (tool): `git ls-files '*.md' | wc -l` -> 3,065; about 270,421 lines; top areas tasks 1,327, .agents 1,108, docs 517, .opencode 94.
     Mechanical pass (tool, scratch under /tmp): a path-extraction script over all Markdown found 26,347 backticked path-like tokens, but most were bare filenames, historical notes or planned work. A second pass over 710 current guide/setup docs and active task entries found 1,093 tokens; inspection showed the dominant groups are deliberately planned acceptance artefacts (for example `apps/api/src/main/java/com/aurevia/gates/...` in open SPEC-G* tasks) and historical evidence-pack links, not current inaccuracies. The stale root paths found in the scrum-master prompt were handled separately in story 01331000.
     Owner-selected scope: all files, fix everything verifiable. Historical `.agents/notes`, `docs/archive`, `docs/swarm` and `[x]` task entries are treated as immutable records; corrections target governing docs and active `[ ]`/`[-]` entries only.

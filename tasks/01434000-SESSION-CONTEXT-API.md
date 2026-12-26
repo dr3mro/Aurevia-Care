@@ -1,5 +1,5 @@
 - [ ] SESSION-CONTEXT-API · API: current session with display name, organizations, facilities and roles
-  - attempts: 5
+  - attempts: 0
   - priority: high
   - requirements: IAM-01, IAM-02, WEB-03
   - scope: apps/api/src/main/java/com/aurevia/tenancy/session, apps/api/src/test/java/com/aurevia/tenancy/session, contracts

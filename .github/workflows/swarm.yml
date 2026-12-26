@@ -62,7 +62,8 @@ jobs:
     needs: flags
     if: needs.flags.outputs.enabled == 'true' && needs.flags.outputs.llm_selection == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Two bounded attempts of 6 minutes each, plus the image pull and the log output.
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: read
@@ -94,15 +95,28 @@ jobs:
               keys=("$OPENCODE_API_KEY")
               if [[ -n "${OPENCODE_API_KEY_ALT:-}" && "$OPENCODE_API_KEY_ALT" != "$OPENCODE_API_KEY" ]]; then
                 keys+=("$OPENCODE_API_KEY_ALT")
+              else
+                keys+=("$OPENCODE_API_KEY")
               fi
+              # A model call can hang without an error. Stop it well before the job
+              # limit, so its log is still printed, then ask the same model once more
+              # with the second key. A usual answer takes three to four minutes.
+              answer_seconds=360
               for key in "${keys[@]}"; do
                 OPENCODE_API_KEY="$key"
                 export OPENCODE_API_KEY
-                opencode run --auto --agent product-owner --model "$SWARM_MODEL" "$prompt" \
+                timeout --kill-after=15 "$answer_seconds" \
+                  opencode run --auto --agent product-owner --model "$SWARM_MODEL" "$prompt" \
                   > .agent/selected-feature.txt 2>.agent/select.log
                 rc=$?
                 echo "opencode rc=$rc" >&2
                 if (( rc == 0 )); then break; fi
+                if (( rc == 124 || rc == 137 )); then
+                  rc=124
+                  echo "OpenCode gave no answer within $answer_seconds seconds" >&2
+                  mv .agent/select.log .agent/select-stalled.log
+                  continue
+                fi
                 if ! /usr/bin/grep -qiE "rate.?limit|too many requests|quota|429|unauthor|401|403|invalid api key|authentication" .agent/select.log; then break; fi
               done
               exit "$rc"
@@ -111,6 +125,10 @@ jobs:
           echo "docker rc=$rc" >&2
           # Agent text is outside the container here, where the quoting of the
           # sed expressions is plain shell rather than the inner bash -lc string.
+          if [[ -f .agent/select-stalled.log ]]; then
+            echo "--- OpenCode select log of the stalled attempt ---" >&2
+            sed -E -e 's/^([[:space:]]*)(##\[|::)/\1> \2/' -e 's/gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}/***/g' .agent/select-stalled.log >&2
+          fi
           if [[ -f .agent/select.log ]]; then
             echo "--- OpenCode select log ---" >&2
             sed -E -e 's/^([[:space:]]*)(##\[|::)/\1> \2/' -e 's/gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}/***/g' .agent/select.log >&2
@@ -119,6 +137,15 @@ jobs:
             echo "--- selected feature output ---" >&2
             sed -E -e 's/^([[:space:]]*)(##\[|::)/\1> \2/' -e 's/gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}/***/g' .agent/selected-feature.txt >&2
           fi
+          # SELECT-STALL-GUARD-BEGIN
+          # A model that never answers is an outage, not a wrong answer. Publish no
+          # outputs and end cleanly, so the planner chooses the tasks for this wave
+          # and no repair task is opened for the run.
+          if (( rc == 124 )); then
+            echo "::warning::OpenCode feature selection gave no answer in two attempts; the planner chooses the tasks for this wave." >&2
+            exit 0
+          fi
+          # SELECT-STALL-GUARD-END
           if (( rc != 0 )); then
             echo "::error::OpenCode feature selection failed with rc=$rc; see the select log above" >&2
             exit "$rc"
@@ -165,7 +192,8 @@ jobs:
     needs: [flags, select]
     if: needs.flags.outputs.enabled == 'true' && needs.flags.outputs.llm_selection == 'true' && needs.select.outputs.feature != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Two bounded attempts of 6 minutes each, plus the image pull and the log output.
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: read
@@ -207,21 +235,38 @@ jobs:
               keys=("$OPENCODE_API_KEY")
               if [[ -n "${OPENCODE_API_KEY_ALT:-}" && "$OPENCODE_API_KEY_ALT" != "$OPENCODE_API_KEY" ]]; then
                 keys+=("$OPENCODE_API_KEY_ALT")
+              else
+                keys+=("$OPENCODE_API_KEY")
               fi
+              # A model call can hang without an error. Stop it well before the job
+              # limit, so its log is still printed, then ask the same model once more
+              # with the second key. A usual answer takes three to four minutes.
+              answer_seconds=360
               for key in "${keys[@]}"; do
                 OPENCODE_API_KEY="$key"
                 export OPENCODE_API_KEY
-                opencode run --auto --agent scrum-master --model "$SWARM_MODEL" "$prompt" \
+                timeout --kill-after=15 "$answer_seconds" \
+                  opencode run --auto --agent scrum-master --model "$SWARM_MODEL" "$prompt" \
                   > .agent/allocated-tasks.txt 2>.agent/allocate.log
                 rc=$?
                 echo "opencode rc=$rc" >&2
                 if (( rc == 0 )); then break; fi
+                if (( rc == 124 || rc == 137 )); then
+                  rc=124
+                  echo "OpenCode gave no answer within $answer_seconds seconds" >&2
+                  mv .agent/allocate.log .agent/allocate-stalled.log
+                  continue
+                fi
                 if ! /usr/bin/grep -qiE "rate.?limit|too many requests|quota|429|unauthor|401|403|invalid api key|authentication" .agent/allocate.log; then break; fi
               done
               exit "$rc"
             '
           rc=$?
           echo "docker rc=$rc" >&2
+          if [[ -f .agent/allocate-stalled.log ]]; then
+            echo "--- OpenCode allocate log of the stalled attempt ---" >&2
+            sed -E -e 's/^([[:space:]]*)(##\[|::)/\1> \2/' -e 's/gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}/***/g' .agent/allocate-stalled.log >&2
+          fi
           if [[ -f .agent/allocate.log ]]; then
             echo "--- OpenCode allocate log ---" >&2
             sed -E -e 's/^([[:space:]]*)(##\[|::)/\1> \2/' -e 's/gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}/***/g' .agent/allocate.log >&2
@@ -230,6 +275,15 @@ jobs:
             echo "--- allocated tasks output ---" >&2
             sed -E -e 's/^([[:space:]]*)(##\[|::)/\1> \2/' -e 's/gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}/***/g' .agent/allocated-tasks.txt >&2
           fi
+          # ALLOCATE-STALL-GUARD-BEGIN
+          # A model that never answers is an outage, not a wrong answer. Publish no
+          # outputs and end cleanly, so the planner uses the Product Owner shortlist
+          # and no repair task is opened for the run.
+          if (( rc == 124 )); then
+            echo "::warning::OpenCode task allocation gave no answer in two attempts; the planner uses the Product Owner shortlist." >&2
+            exit 0
+          fi
+          # ALLOCATE-STALL-GUARD-END
           if (( rc != 0 )); then
             echo "::error::OpenCode task allocation failed with rc=$rc; see the allocate log above" >&2
             exit "$rc"
@@ -515,6 +569,35 @@ jobs:
       max_workers_per_wave: ${{ needs.plan.outputs.max_workers_per_wave }}
       max_wave_count: ${{ needs.plan.outputs.max_wave_count }}
       feature: ${{ needs.plan.outputs.feature }}
+  # A task is claimed, and one attempt counted, before its worker starts. When GitHub
+  # never starts that worker, give the claim and the attempt back. Without this, five
+  # such waves put a task over the attempt limit and the planner stops offering it.
+  # A rerun would give the same attempt back twice, so only the first run attempt counts.
+  return-unstarted:
+    name: Return unstarted tasks
+    needs: [plan, worker]
+    if: >-
+      always() && github.run_attempt == 1 && needs.plan.result == 'success'
+      && needs.worker.result != 'success' && fromJSON(needs.plan.outputs.count || '0') > 0
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            .opencode/config
+            tasks/
+            tasks
+      - env:
+          GH_TOKEN: ${{ secrets.SWARM_TOKEN || github.token }}
+          WAVE_MATRIX: ${{ needs.plan.outputs.matrix }}
+        run: python3 -I scripts/swarm.py return-unstarted --matrix "$WAVE_MATRIX"
   # Integration runs inside the wave, after its workers: no workflow_run chain.
   # The integrator serializes itself (group swarm-integrator), so overlapping
   # waves queue their batches instead of racing to push main. It also runs when
