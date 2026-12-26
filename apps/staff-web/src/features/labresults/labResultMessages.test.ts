@@ -65,8 +65,13 @@ describe('LAB-02 bilingual result-entry bundle', () => {
     expect(flagKey('low')).toBe('flagLow');
     expect(flagKey('high')).toBe('flagHigh');
     expect(flagKey('critical')).toBe('flagCritical');
+    expect(flagKey('none')).toBe('flagNormal');
+    expect(flagKey('unexpected')).toBe('flagNormal');
     expect(statusKey('preliminary')).toBe('statusPreliminary');
     expect(statusKey('final')).toBe('statusFinal');
+    expect(statusKey('corrected')).toBe('statusCorrected');
+    expect(statusKey('entered_in_error')).toBe('statusEnteredInError');
+    expect(statusKey('unknown')).toBe('statusPreliminary');
   });
 });
 
@@ -80,6 +85,8 @@ describe('LAB-02 clinical value formatting', () => {
   it('keeps value and unit in one non-breaking-space run', () => {
     expect(formatValue(7.4, 'g/dL', 'en')).toBe('7.4\u00a0g/dL');
     expect(formatValue(7.4, 'g/dL', 'ar')).toBe('7.4\u00a0g/dL');
+    expect(formatValue('7.4', 'g/dL', 'en')).toBe('7.4\u00a0g/dL');
+    expect(formatValue('<5', 'mg/L', 'en')).toBe('<5\u00a0mg/L');
   });
 
   it('formats the delta percentage with one fractional digit in both locales', () => {

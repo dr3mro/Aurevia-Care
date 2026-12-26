@@ -6,16 +6,6 @@
 import { formatCivilDate } from '../../i18n/format';
 import type { Locale } from '../../i18n/messages';
 import { fillMessagePlaceholders } from '../duplicates/messagePlaceholders';
-import type { ReportStatus, ResultFlag } from './domain';
-
-/**
- * English and Arabic labels for laboratory result entry and verification.
- *
- * The file is deliberately not named `messages.ts`: the repository-wide message
- * parity registry discovers that name and is owned outside this feature's scope.
- * This bundle enforces its own key, placeholder and script parity in
- * `labResultMessages.test.ts`.
- */
 
 /** Every label key used by the result entry screen, in both locales. */
 export const labResultKeys = [
@@ -24,6 +14,8 @@ export const labResultKeys = [
   'reportRegion',
   'statusPreliminary',
   'statusFinal',
+  'statusCorrected',
+  'statusEnteredInError',
   'gridCaption',
   'colTest',
   'colValue',
@@ -53,6 +45,21 @@ export const labResultKeys = [
   'sameUserBlocked',
   'verifiedStatus',
   'noResults',
+  'saveButton',
+  'saveStatus',
+  'saveFailed',
+  'correctButton',
+  'correctReasonLabel',
+  'correctReasonError',
+  'correctStatus',
+  'enterErrorButton',
+  'enterErrorReasonLabel',
+  'enterErrorReasonError',
+  'enteredInErrorStatus',
+  'correctionRegion',
+  'conflictDetail',
+  'staleVersion',
+  'notFound',
 ] as const;
 
 /** One result-entry label key. */
@@ -66,6 +73,8 @@ export const labResultMessages: Record<Locale, Record<LabResultMessageKey, strin
     reportRegion: 'Result entry for accession {accession}',
     statusPreliminary: 'Preliminary report',
     statusFinal: 'Final report',
+    statusCorrected: 'Corrected report',
+    statusEnteredInError: 'Report entered in error',
     gridCaption: 'Observations with units, reference ranges and abnormal flags',
     colTest: 'Test',
     colValue: 'Value',
@@ -95,6 +104,21 @@ export const labResultMessages: Record<Locale, Record<LabResultMessageKey, strin
     sameUserBlocked: 'The enterer cannot verify this report. A second user must verify.',
     verifiedStatus: 'Verified by {subject}. The summary is ready for release.',
     noResults: 'This report has no observations to enter or verify.',
+    saveButton: 'Save results',
+    saveStatus: 'Results saved.',
+    saveFailed: 'The result could not be saved. Your typed values are still here.',
+    correctButton: 'Record correction',
+    correctReasonLabel: 'Reason for correction (required)',
+    correctReasonError: 'State why this correction is needed before recording it.',
+    correctStatus: 'Correction recorded. The report is open for review again.',
+    enterErrorButton: 'Enter in error',
+    enterErrorReasonLabel: 'Reason for entering in error (required)',
+    enterErrorReasonError: 'State why this report is being entered in error.',
+    enteredInErrorStatus: 'Report entered in error. Reason: {reason}',
+    correctionRegion: 'Correction and entered-in-error',
+    conflictDetail: 'This report was changed by someone else. Your typed values are kept so you can review and try again.',
+    staleVersion: 'Stale version: reload the latest report before saving again.',
+    notFound: 'The requested report could not be found.',
   },
   ar: {
     title: 'إدخال نتائج المختبر والتحقق منها',
@@ -102,6 +126,8 @@ export const labResultMessages: Record<Locale, Record<LabResultMessageKey, strin
     reportRegion: 'إدخال النتائج للوصول {accession}',
     statusPreliminary: 'تقرير أولي',
     statusFinal: 'تقرير نهائي',
+    statusCorrected: 'تقرير مُصحَّح',
+    statusEnteredInError: 'تقرير مُدخل بالخطأ',
     gridCaption: 'الملاحظات مع الوحدات والنطاقات المرجعية وعلامات الشذوذ',
     colTest: 'الاختبار',
     colValue: 'القيمة',
@@ -131,6 +157,21 @@ export const labResultMessages: Record<Locale, Record<LabResultMessageKey, strin
     sameUserBlocked: 'لا يمكن لمن أدخل النتيجة أن يتحقق منها؛ يجب أن يتحقق مستخدم ثانٍ.',
     verifiedStatus: 'تم التحقق بواسطة {subject}. الملخص جاهز للإصدار.',
     noResults: 'لا توجد ملاحظات لإدخالها أو التحقق منها في هذا التقرير.',
+    saveButton: 'حفظ النتائج',
+    saveStatus: 'تم حفظ النتائج.',
+    saveFailed: 'تعذّر حفظ النتيجة. القيم التي كتبتها ما زالت موجودة.',
+    correctButton: 'تسجيل التصحيح',
+    correctReasonLabel: 'سبب التصحيح (مطلوب)',
+    correctReasonError: 'اذكر سبب التصحيح قبل تسجيله.',
+    correctStatus: 'تم تسجيل التصحيح. التقرير مفتوح للمراجعة مرة أخرى.',
+    enterErrorButton: 'إدخال بالخطأ',
+    enterErrorReasonLabel: 'سبب الإدخال بالخطأ (مطلوب)',
+    enterErrorReasonError: 'اذكر سبب إدخال هذا التقرير بالخطأ.',
+    enteredInErrorStatus: 'تم إدخال التقرير بالخطأ. السبب: {reason}',
+    correctionRegion: 'التصحيح والإدخال بالخطأ',
+    conflictDetail: 'تم تغيير هذا التقرير بواسطة شخص آخر. القيم التي كتبتها محفوظة حتى تتمكن من المراجعة والمحاولة مرة أخرى.',
+    staleVersion: 'إصدار قديم: أعد تحميل أحدث تقرير قبل الحفظ مرة أخرى.',
+    notFound: 'تعذّر العثور على التقرير المطلوب.',
   },
 };
 
@@ -149,27 +190,30 @@ export function labMessage(
 }
 
 /** Abnormal flag label keys, indexed by flag. */
-const FLAG_KEYS: Readonly<Record<ResultFlag, LabResultMessageKey>> = {
+const FLAG_KEYS: Readonly<Record<string, LabResultMessageKey>> = {
   normal: 'flagNormal',
+  none: 'flagNormal',
   low: 'flagLow',
   high: 'flagHigh',
   critical: 'flagCritical',
 };
 
 /** Resolve the word for an abnormal flag. */
-export function flagKey(flag: ResultFlag): LabResultMessageKey {
-  return FLAG_KEYS[flag];
+export function flagKey(flag: string): LabResultMessageKey {
+  return FLAG_KEYS[flag] ?? 'flagNormal';
 }
 
 /** Report status label keys, indexed by status. */
-const STATUS_KEYS: Readonly<Record<ReportStatus, LabResultMessageKey>> = {
+const STATUS_KEYS: Readonly<Record<string, LabResultMessageKey>> = {
   preliminary: 'statusPreliminary',
   final: 'statusFinal',
+  corrected: 'statusCorrected',
+  entered_in_error: 'statusEnteredInError',
 };
 
 /** Resolve the word for a report status. */
-export function statusKey(status: ReportStatus): LabResultMessageKey {
-  return STATUS_KEYS[status];
+export function statusKey(status: string): LabResultMessageKey {
+  return STATUS_KEYS[status] ?? 'statusPreliminary';
 }
 
 /** Format a number with Latin digits in both locales (design decision D4). */
@@ -181,8 +225,10 @@ export function formatNumber(value: number, locale: Locale): string {
 }
 
 /** Keep the value and its invariant unit in one non-breaking-space run. */
-export function formatValue(value: number, unit: string, locale: Locale): string {
-  return `${formatNumber(value, locale)}\u00a0${unit}`;
+export function formatValue(value: number | string, unit: string, locale: Locale): string {
+  const numeric = typeof value === 'number' ? value : Number(value);
+  const rendered = Number.isFinite(numeric) ? formatNumber(numeric, locale) : String(value);
+  return `${rendered}\u00a0${unit}`;
 }
 
 /** Format the absolute delta percentage with one fractional digit in both locales. */
