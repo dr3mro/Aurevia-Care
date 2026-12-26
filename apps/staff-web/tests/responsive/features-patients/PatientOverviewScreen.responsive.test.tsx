@@ -129,7 +129,7 @@ describe('responsive PatientOverviewScreen (WEB-07, UX-01)', () => {
     (breakpoint) => {
       installMatchMedia(LAYOUTS[breakpoint]);
       wrap(
-        <PatientOverviewScreen overview={overview(LONG_ENGLISH_NAME, 'en', true)} locale="en" />,
+        <PatientOverviewScreen overview={overview(LONG_ENGLISH_NAME, 'en', true)} locale="en" canOpenChart />,
       );
 
       const identity = screen.getByRole('region', { name: 'Identity' });
@@ -168,7 +168,7 @@ describe('responsive PatientOverviewScreen (WEB-07, UX-01)', () => {
     for (const breakpoint of BREAKPOINTS) {
       installMatchMedia(LAYOUTS[breakpoint]);
       const view = wrap(
-        <PatientOverviewScreen overview={overview(LONG_ENGLISH_NAME, 'en', true)} locale="en" />,
+        <PatientOverviewScreen overview={overview(LONG_ENGLISH_NAME, 'en', true)} locale="en" canOpenChart />,
       );
 
       expect(screen.getByRole('heading', { level: 2, name: 'Patient overview' })).toBeTruthy();
@@ -202,7 +202,7 @@ describe('responsive PatientOverviewScreen (WEB-07, UX-01)', () => {
     for (const breakpoint of BREAKPOINTS) {
       installMatchMedia(LAYOUTS[breakpoint]);
       const view = wrap(
-        <PatientOverviewScreen overview={overview(LONG_ENGLISH_NAME, 'en', false)} locale="en" />,
+        <PatientOverviewScreen overview={overview(LONG_ENGLISH_NAME, 'en', false)} locale="en" canOpenChart />,
       );
 
       expect(screen.getByText('No likely duplicate records.')).toBeTruthy();
@@ -217,7 +217,7 @@ describe('responsive PatientOverviewScreen (WEB-07, UX-01)', () => {
 
   it('follows a viewport change without remounting or hiding clinical values', () => {
     const media = installMatchMedia(LAYOUTS.compact);
-    wrap(<PatientOverviewScreen overview={overview(LONG_ENGLISH_NAME, 'en', true)} locale="en" />);
+    wrap(<PatientOverviewScreen overview={overview(LONG_ENGLISH_NAME, 'en', true)} locale="en" canOpenChart />);
 
     const page = required(
       screen.getByRole('region', { name: 'Identity' }).closest<HTMLElement>('.page'),
@@ -240,7 +240,7 @@ describe('responsive PatientOverviewScreen (WEB-07, UX-01)', () => {
     document.documentElement.setAttribute('dir', 'rtl');
     document.documentElement.setAttribute('lang', 'ar');
     installMatchMedia(LAYOUTS.compact);
-    wrap(<PatientOverviewScreen overview={overview(LONG_ARABIC_NAME, 'ar', true)} locale="ar" />);
+    wrap(<PatientOverviewScreen overview={overview(LONG_ARABIC_NAME, 'ar', true)} locale="ar" canOpenChart />);
 
     expect(document.documentElement.dir).toBe('rtl');
     expect(screen.getByRole('heading', { level: 2, name: 'نظرة عامة على المريض' })).toBeTruthy();

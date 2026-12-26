@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import type { ReactElement } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ActiveOrganizationProvider } from '../../api/activeOrganization';
 import type { RequestDescriptor } from '../../api/client';
@@ -8,6 +8,7 @@ import { TransportError, send } from '../../api/transport';
 import type * as TransportModule from '../../api/transport';
 import { createRoutes } from '../../app/routes';
 import { RouterProvider } from '../../app/router';
+import { E2E_ROLE_GLOBAL } from '../../app/useRole';
 import { stateViewText } from '../../components/stateViewMessages';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import type { Locale } from '../../i18n/messages';
@@ -79,6 +80,10 @@ beforeEach(() => {
   sendMock.mockReset();
 });
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe('PatientOverviewPage states', () => {
   it('shows the loading state until the patient view resolves', async () => {
     const pending = deferred<typeof syntheticPatientView>();
@@ -114,7 +119,16 @@ describe('PatientOverviewPage states', () => {
 });
 
 describe('PatientOverviewPage content', () => {
-  it('shows the identity and a link to the chart', async () => {
+  it('shows reception the identity without a link to the clinical chart', async () => {
+    sendMock.mockResolvedValueOnce(syntheticPatientViewNoDuplicates);
+    wrap(<PatientOverviewPage />);
+
+    expect(await screen.findByText('Layla Haddad')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Open chart' })).toBeNull();
+  });
+
+  it('shows a clinician the identity and a link to the chart', async () => {
+    vi.stubGlobal(E2E_ROLE_GLOBAL, 'clinician');
     sendMock.mockResolvedValueOnce(syntheticPatientViewNoDuplicates);
     wrap(<PatientOverviewPage />);
 
@@ -149,6 +163,7 @@ describe('PatientOverviewPage content', () => {
   });
 
   it('renders the Arabic identity under RTL', async () => {
+    vi.stubGlobal(E2E_ROLE_GLOBAL, 'clinician');
     const arabicView = {
       patient: required(syntheticAlphaPatients[1]),
       duplicates: [],
