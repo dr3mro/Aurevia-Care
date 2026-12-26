@@ -1,9 +1,9 @@
-- [-] PO-MULTI-FEATURE · Let the Product Owner select up to two features and give the Scrum Master more options
-  - agent: orca
+- [x] PO-MULTI-FEATURE · Let the Product Owner select up to two features and give the Scrum Master more options
   - scope: .github/workflows/swarm.yml, scripts/tests/test_swarm.py, tasks/01335000-PO-MULTI-FEATURE.md
   - details:
     The PO step currently selects exactly one feature and one task list; the SM then has only that feature's candidates. Owner wants PO to select two features when two real gaps exist (prefer different feature prefixes), or one feature with up to two tasks when only one gap exists, so SM can choose up to two non-overlapping tasks from different features. Keep the existing `feature=`/`tasks=` two-line contract but allow comma-separated feature prefixes; update the PO prompt and parser regex, and the SM prompt to prefer different prefixes and fall back to one task when a second eligible one cannot be found. Do not change worker caps, gates or trust boundaries.
   - evidence:
+    On main in 8ee1f223d (git history, checked 2026-12-25); the mark was never updated.
     Skills loaded by matched clause: aurevia-delivery (delivery loop), aurevia-product-owner (feature selection), aurevia-scrum-master (allocation), aurevia-github-workflow (workflow prompt change).
 
     Red first (tool): two structural tests added to `scripts/tests/test_swarm.py::PlanTests`; targeted run -> `FAILED (failures=2)` because the PO prompt and parser still described one feature.
