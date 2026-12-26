@@ -734,7 +734,7 @@ describe('PatientReleasePanel lifecycle and defaults', () => {
       getRelease: vi.fn().mockReturnValue(new Promise<PatientRelease>((r) => { resolveRelease = r; })),
       getReleaseHistory: vi.fn().mockResolvedValue([]),
     });
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { unmount } = wrap(<PatientReleasePanel {...baseProps} releaseId="rel-1" releaseApi={api} />);
     unmount();
     resolveRelease(makeRelease());
@@ -750,7 +750,7 @@ describe('PatientReleasePanel lifecycle and defaults', () => {
       getRelease: vi.fn().mockReturnValue(new Promise<PatientRelease>((_r, rej) => { rejectRelease = rej; })),
       getReleaseHistory: vi.fn().mockResolvedValue([]),
     });
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { unmount } = wrap(<PatientReleasePanel {...baseProps} releaseId="rel-1" releaseApi={api} />);
     unmount();
     rejectRelease(new TransportError('offline', { correlationId: undefined, code: undefined, retryAfterSeconds: undefined }));

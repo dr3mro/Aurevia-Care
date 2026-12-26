@@ -201,8 +201,7 @@ describe('parseReleaseEvent', () => {
     };
     const required = ['id', 'releaseId', 'action', 'toState', 'actorId', 'occurredAt'] as const;
     for (const field of required) {
-      const missing = { ...base };
-      delete missing[field];
+      const missing = Object.fromEntries(Object.entries(base).filter(([k]) => k !== field));
       expect(parseReleaseEvent(missing)).toBeNull();
       expect(parseReleaseEvent({ ...base, [field]: '' })).toBeNull();
       expect(parseReleaseEvent({ ...base, [field]: 1 })).toBeNull();
