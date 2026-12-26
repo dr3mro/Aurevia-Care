@@ -11,6 +11,9 @@ import { useTheme } from '../../theme/ThemeProvider';
 import {
   canCorrectState,
   canEnterInErrorState,
+  canReleaseState,
+  canSaveState,
+  canVerify,
   canVerifyState,
   displayObservation,
   glyphForFlag,
@@ -54,11 +57,12 @@ export interface ResultGridProps {
   report: ResultReport;
   drafts: Readonly<Record<string, string>>;
   locale: Locale;
+  disabled: boolean;
   onValueChange: (rowId: string, value: string) => void;
 }
 
 /** Render observations with units, flags and editable draft values. */
-export function ResultGrid({ report, drafts, locale, onValueChange }: ResultGridProps) {
+export function ResultGrid({ report, drafts, locale, disabled, onValueChange }: ResultGridProps) {
   const { tokens } = useTheme();
   return (
     <table style={{ borderCollapse: 'collapse', width: '100%' }}>
@@ -87,6 +91,7 @@ export function ResultGrid({ report, drafts, locale, onValueChange }: ResultGrid
                   id={`result-value-${row.id}`}
                   aria-label={labMessage(locale, 'valueInputLabel', { test: row.testName })}
                   value={draft}
+                  disabled={disabled}
                   onChange={(event) => onValueChange(row.id, event.target.value)}
                   style={{ width: '8rem', minHeight: '32px' }}
                 />
@@ -108,24 +113,33 @@ export function ResultGrid({ report, drafts, locale, onValueChange }: ResultGrid
   );
 }
 
-/** Props for the verification panel. */
+/** Props for the verification and release panel. */
 export interface VerificationPanelProps {
   report: ResultReport;
   drafts: Readonly<Record<string, string>>;
   verifier: string;
   locale: Locale;
+  blockedByContext: boolean;
   onVerify: () => void;
+  onRelease: () => void;
 }
 
 /** Summarise what will be released and allow only a distinct second user to verify. */
-export function VerificationPanel({ report, drafts, verifier, locale, onVerify }: VerificationPanelProps) {
+export function VerificationPanel({
+  report,
+  drafts,
+  verifier,
+  locale,
+  blockedByContext,
+  onVerify,
+  onRelease,
+}: VerificationPanelProps) {
   const { tokens } = useTheme();
-  const verifierName = verifier.trim();
-  const knownVerifier = verifierName !== '';
-  const sameUser = knownVerifier && verifierName === report.enteredBy.trim();
+  const knownVerifier = verifier.trim() !== '';
+  const sameUser = knownVerifier && !canVerify(report.enteredBy, verifier);
   // If verifier is unknown (session gap), allow the action and let backend enforce.
-  const allowed = canVerifyState(report.status) && !sameUser;
-  const blocked = sameUser;
+  const verifyAllowed = !blockedByContext && canVerifyState(report.status) && !sameUser;
+  const releaseVisible = canReleaseState(report.status);
   const critical = hasCriticalResult(report.rows);
   return (
     <section
@@ -158,14 +172,21 @@ export function VerificationPanel({ report, drafts, verifier, locale, onVerify }
           <p>{labText(locale, 'notifyStepDetail')}</p>
         </div>
       ) : null}
-      {blocked ? (
+      {sameUser ? (
         <p role="alert" data-testid="verify-blocked">
           {labText(locale, 'sameUserBlocked')}
         </p>
       ) : null}
-      <button type="button" onClick={onVerify} disabled={!allowed} style={{ minHeight: '32px', paddingInline: tokens.spacing.md }}>
-        {labText(locale, 'verifyButton')}
-      </button>
+      <div style={{ display: 'flex', gap: tokens.spacing.sm, flexWrap: 'wrap' }}>
+        <button type="button" onClick={onVerify} disabled={!verifyAllowed} style={{ minHeight: '32px', paddingInline: tokens.spacing.md }}>
+          {labText(locale, 'verifyButton')}
+        </button>
+        {releaseVisible ? (
+          <button type="button" onClick={onRelease} disabled={blockedByContext} style={{ minHeight: '32px', paddingInline: tokens.spacing.md }}>
+            {labText(locale, 'releaseButton')}
+          </button>
+        ) : null}
+      </div>
     </section>
   );
 }
@@ -173,26 +194,32 @@ export function VerificationPanel({ report, drafts, verifier, locale, onVerify }
 /** Props for correction / entered-in-error actions. */
 export interface CorrectionPanelProps {
   report: ResultReport;
+  verifier: string;
   locale: Locale;
   reason: string;
+  blockedByContext: boolean;
   onReasonChange: (value: string) => void;
   onCorrect: () => void;
   onEnterInError: () => void;
 }
 
-/** Render correction and entered-in-error actions with mandatory reason. */
+/** Render correction and entered-in-error actions with mandatory reason and four-eyes guard. */
 export function CorrectionPanel({
   report,
+  verifier,
   locale,
   reason,
+  blockedByContext,
   onReasonChange,
   onCorrect,
   onEnterInError,
 }: CorrectionPanelProps) {
   const { tokens } = useTheme();
   const missing = reason.trim() === '';
-  const canCorrect = canCorrectState(report.status) && !missing;
-  const canError = canEnterInErrorState(report.status) && !missing;
+  const stateAllowsCorrect = canCorrectState(report.status);
+  const sameUser = verifier.trim() !== '' && !canVerify(report.enteredBy, verifier);
+  const canCorrect = !blockedByContext && stateAllowsCorrect && !missing && !sameUser;
+  const canError = !blockedByContext && canEnterInErrorState(report.status) && !missing;
   return (
     <section
       aria-label={labText(locale, 'correctionRegion')}
@@ -202,6 +229,7 @@ export function CorrectionPanel({
       <label htmlFor="result-decision-reason">{labText(locale, 'correctReasonLabel')}</label>
       <textarea
         id="result-decision-reason"
+        dir="auto"
         value={reason}
         aria-invalid={missing}
         aria-describedby="result-decision-reason-error"
@@ -213,12 +241,99 @@ export function CorrectionPanel({
           {labText(locale, 'correctReasonError')}
         </p>
       ) : null}
+      {sameUser && stateAllowsCorrect ? (
+        <p role="alert" data-testid="correct-blocked">
+          {labText(locale, 'selfVerificationError')}
+        </p>
+      ) : null}
       <div style={{ display: 'flex', gap: tokens.spacing.sm, flexWrap: 'wrap' }}>
         <button type="button" onClick={onCorrect} disabled={!canCorrect} style={{ minHeight: '32px', paddingInline: tokens.spacing.md }}>
           {labText(locale, 'correctButton')}
         </button>
         <button type="button" onClick={onEnterInError} disabled={!canError} style={{ minHeight: '32px', paddingInline: tokens.spacing.md }}>
           {labText(locale, 'enterErrorButton')}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Props for initial capture of a collected specimen with no report yet. */
+export interface InitialCaptureFormProps {
+  accessionNo: string;
+  locale: Locale;
+  code: string;
+  value: string;
+  unit: string;
+  busy: boolean;
+  errorMessage: string | null;
+  onCodeChange: (value: string) => void;
+  onValueChange: (value: string) => void;
+  onUnitChange: (value: string) => void;
+  onSubmit: () => void;
+}
+
+/** Render initial observation capture for a freshly collected specimen. */
+export function InitialCaptureForm({
+  accessionNo,
+  locale,
+  code,
+  value,
+  unit,
+  busy,
+  errorMessage,
+  onCodeChange,
+  onValueChange,
+  onUnitChange,
+  onSubmit,
+}: InitialCaptureFormProps) {
+  const { tokens } = useTheme();
+  return (
+    <section
+      aria-label={labText(locale, 'initialCaptureHeading')}
+      style={{ display: 'grid', gap: tokens.spacing.md }}
+    >
+      <header style={{ display: 'grid', gap: tokens.spacing.sm }}>
+        <h2>{labText(locale, 'initialCaptureHeading')}</h2>
+        <p>
+          <code dir="ltr">{accessionNo}</code>
+        </p>
+      </header>
+      {errorMessage !== null ? (
+        <p role="alert" data-testid="initial-capture-error">
+          {errorMessage}
+        </p>
+      ) : null}
+      <label htmlFor="initial-obs-code">{labText(locale, 'initialCaptureCodeLabel')}</label>
+      <input
+        id="initial-obs-code"
+        dir="ltr"
+        value={code}
+        disabled={busy}
+        onChange={(event) => onCodeChange(event.target.value)}
+        style={{ minHeight: '32px', maxWidth: '16rem' }}
+      />
+      <label htmlFor="initial-obs-value">{labText(locale, 'initialCaptureValueLabel')}</label>
+      <input
+        id="initial-obs-value"
+        dir="ltr"
+        value={value}
+        disabled={busy}
+        onChange={(event) => onValueChange(event.target.value)}
+        style={{ minHeight: '32px', maxWidth: '16rem' }}
+      />
+      <label htmlFor="initial-obs-unit">{labText(locale, 'initialCaptureUnitLabel')}</label>
+      <input
+        id="initial-obs-unit"
+        dir="ltr"
+        value={unit}
+        disabled={busy}
+        onChange={(event) => onUnitChange(event.target.value)}
+        style={{ minHeight: '32px', maxWidth: '16rem' }}
+      />
+      <div>
+        <button type="button" disabled={busy} onClick={onSubmit} style={{ minHeight: '32px', paddingInline: tokens.spacing.md }}>
+          {labText(locale, 'initialCaptureSubmit')}
         </button>
       </div>
     </section>
@@ -234,15 +349,18 @@ export interface ResultEntryScreenProps {
   statusMessage: string | null;
   errorMessage: string | null;
   reason: string;
+  busy: boolean;
+  mismatchBlocked: boolean;
   onValueChange: (rowId: string, value: string) => void;
   onSave: () => void;
   onVerify: () => void;
+  onRelease: () => void;
   onReasonChange: (value: string) => void;
   onCorrect: () => void;
   onEnterInError: () => void;
 }
 
-/** Render entry grid, actions and outcome states. */
+/** Render entry grid, actions and outcome states without synthetic notices. */
 export function ResultEntryScreen({
   report,
   drafts,
@@ -251,36 +369,61 @@ export function ResultEntryScreen({
   statusMessage,
   errorMessage,
   reason,
+  busy,
+  mismatchBlocked,
   onValueChange,
   onSave,
   onVerify,
+  onRelease,
   onReasonChange,
   onCorrect,
   onEnterInError,
 }: ResultEntryScreenProps) {
   const { tokens } = useTheme();
+  const blocked = busy || mismatchBlocked;
+  const saveAllowed = !blocked && canSaveState(report.status);
   return (
     <div style={{ display: 'grid', gap: tokens.spacing.lg }}>
       <header style={{ display: 'grid', gap: tokens.spacing.sm }}>
         <h2>{labText(locale, 'title')}</h2>
-        <p>{labText(locale, 'syntheticNotice')}</p>
       </header>
+      {mismatchBlocked ? (
+        <p role="alert" data-testid="patient-mismatch-alert">
+          {labText(locale, 'patientMismatchError')}
+        </p>
+      ) : null}
       {errorMessage !== null ? (
         <p role="alert" data-testid="result-error">
           {errorMessage}
         </p>
       ) : null}
-      <ResultGrid report={report} drafts={drafts} locale={locale} onValueChange={onValueChange} />
+      <ResultGrid
+        report={report}
+        drafts={drafts}
+        locale={locale}
+        disabled={!saveAllowed}
+        onValueChange={onValueChange}
+      />
       <div>
-        <button type="button" onClick={onSave} style={{ minHeight: '32px', paddingInline: tokens.spacing.md }}>
+        <button type="button" onClick={onSave} disabled={!saveAllowed} style={{ minHeight: '32px', paddingInline: tokens.spacing.md }}>
           {labText(locale, 'saveButton')}
         </button>
       </div>
-      <VerificationPanel report={report} drafts={drafts} verifier={verifier} locale={locale} onVerify={onVerify} />
+      <VerificationPanel
+        report={report}
+        drafts={drafts}
+        verifier={verifier}
+        locale={locale}
+        blockedByContext={blocked}
+        onVerify={onVerify}
+        onRelease={onRelease}
+      />
       <CorrectionPanel
         report={report}
+        verifier={verifier}
         locale={locale}
         reason={reason}
+        blockedByContext={blocked}
         onReasonChange={onReasonChange}
         onCorrect={onCorrect}
         onEnterInError={onEnterInError}
