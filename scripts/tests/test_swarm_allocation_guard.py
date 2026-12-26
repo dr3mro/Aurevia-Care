@@ -318,6 +318,111 @@ class SwarmEmptyWaveTest(unittest.TestCase):
                       if s.get("id") == "plan-reason")
         self.assertIn("allocation_empty", reason["run"])
 
+    def test_unstarted_tasks_are_returned_once_and_only_after_the_worker_stage(self):
+        job = yaml.safe_load(self.text)["jobs"]["return-unstarted"]
+        self.assertEqual(job["needs"], ["plan", "worker"])
+        for part in ("always()", "github.run_attempt == 1", "needs.plan.result == 'success'",
+                     "needs.worker.result != 'success'",
+                     "fromJSON(needs.plan.outputs.count || '0') > 0"):
+            self.assertIn(part, job["if"])
+        self.assertEqual(job["permissions"], {"contents": "write", "actions": "read"})
+        self.assertIn('return-unstarted --matrix "$WAVE_MATRIX"', job["steps"][-1]["run"])
+
+
+class StalledModelTest(unittest.TestCase):
+    """Run the whole PO and SM steps with a fake docker and a model that can hang."""
+
+    CASES = (("select", "selected-feature.txt", "feature=FU\ntasks=FU-1\n", "task_ids=FU-1"),
+             ("allocate", "allocated-tasks.txt", "tasks=FU-1\n", "allocated=true"))
+
+    def run_step(self, job, modes, alt="second"):
+        """`modes` holds one word per model call: hang, limit, fail or answer."""
+        config = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+        script = next(s for s in config["jobs"][job]["steps"] if s.get("id") == "run")["run"]
+        self.assertEqual(script.count("answer_seconds=360"), 1)
+        script = script.replace("answer_seconds=360", "answer_seconds=1")
+        answer = next(c[2] for c in self.CASES if c[0] == job)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            (root / "modes").write_text("\n".join(modes) + "\n", encoding="utf-8")
+            (root / "answer").write_text(answer, encoding="utf-8")
+            fakes = {
+                # `docker run ... image bash -lc SCRIPT`: run only the inner script.
+                "docker": 'exec bash -c "${@: -1}"',
+                "python3": "exit 0",
+                "opencode": 'echo "$OPENCODE_API_KEY $*" | tr "\\n" " " >> calls; echo >> calls\n'
+                            'mode=$(sed -n "$(wc -l < calls)p" modes)\n'
+                            'echo "model log $mode" >&2\n'
+                            'case "$mode" in\n'
+                            "  hang) exec sleep 30 ;;\n"
+                            '  limit) echo "429 too many requests" >&2; exit 1 ;;\n'
+                            "  fail) exit 3 ;;\n"
+                            "  *) exec /bin/cat answer ;;\n"
+                            "esac",
+            }
+            for name, body in fakes.items():
+                path = bin_dir / name
+                path.write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")
+                path.chmod(0o755)
+            output = root / "output.txt"
+            output.touch()
+            env = {"PATH": f"{bin_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+                   "LC_ALL": "C", "GITHUB_OUTPUT": str(output),
+                   "GITHUB_STEP_SUMMARY": str(root / "summary.txt"),
+                   "GITHUB_REPOSITORY": "O/R", "GITHUB_WORKSPACE": str(root),
+                   "SWARM_MODEL": "opencode/test", "OPENCODE_API_KEY": "first",
+                   "OPENCODE_API_KEY_ALT": alt, "FEATURE": "FU", "CANDIDATES": "FU-1",
+                   "WORKER_COUNT": "1"}
+            result = subprocess.run(["bash", "-c", script], cwd=root, env=env,
+                                    capture_output=True, text=True, check=False, timeout=60)
+            calls = (root / "calls").read_text(encoding="utf-8").splitlines()
+            return result, output.read_text(encoding="utf-8"), calls
+
+    def test_a_stalled_call_is_retried_with_the_same_model_and_the_second_key(self):
+        for job, _, _, wanted in self.CASES:
+            with self.subTest(job=job):
+                result, output, calls = self.run_step(job, ["hang", "answer"])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(wanted, output)
+                self.assertEqual([c.split()[0] for c in calls], ["first", "second"])
+                for call in calls:
+                    self.assertIn("--model opencode/test", call)
+                self.assertIn("model log hang", result.stderr)
+
+    def test_a_single_key_is_used_again_after_a_stall(self):
+        for job, _, _, wanted in self.CASES:
+            with self.subTest(job=job):
+                _, output, calls = self.run_step(job, ["hang", "answer"], alt="")
+                self.assertIn(wanted, output)
+                self.assertEqual([c.split()[0] for c in calls], ["first", "first"])
+
+    def test_two_stalls_end_with_a_warning_and_no_outputs(self):
+        for job, _, _, _ in self.CASES:
+            with self.subTest(job=job):
+                result, output, calls = self.run_step(job, ["hang", "hang"])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(output, "")
+                self.assertEqual(len(calls), 2)
+                self.assertIn("::warning::", result.stderr)
+                self.assertIn("model log hang", result.stderr)
+
+    def test_other_failures_still_fail_the_step(self):
+        for job, _, _, _ in self.CASES:
+            for modes, count in ((["fail"], 1), (["limit", "limit"], 2), (["hang", "fail"], 2)):
+                with self.subTest(job=job, modes=modes):
+                    result, output, calls = self.run_step(job, modes)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(output, "")
+                    self.assertEqual(len(calls), count)
+                    self.assertIn("::error::", result.stderr)
+
+    def test_the_job_limit_leaves_room_for_both_attempts(self):
+        jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+        for job, _, _, _ in self.CASES:
+            self.assertGreaterEqual(jobs[job]["timeout-minutes"] * 60, 2 * (360 + 15) + 120)
+
 
 if __name__ == "__main__":
     unittest.main()
