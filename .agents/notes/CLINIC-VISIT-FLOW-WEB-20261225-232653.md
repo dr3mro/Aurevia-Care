@@ -6,42 +6,61 @@ Scope: apps/staff-web/src/features/clinicvisit
 
 ## Plan
 
-- Add `apps/staff-web/src/features/clinicvisit/` with `routes.ts`, `domain.ts`, `api.ts`, `messages.ts`, `ClinicVisitPage.tsx`, and tests.
-- Route `/checkin` is auto-registered by feature route glob (nav entry already exists).
-- Worklist: load facility worklist via `GET /api/v1/clinic/worklist?facilityCode=...` (tenant-scoped, uses useApi). Show loading/empty/error/conflict/session-expired states.
-- Identity verification: two-identifier form (requires 2 identifiers) or documented alternate path; posts `POST /api/v1/clinic/verifications` with `Idempotency-Key`.
-- Check-in: `POST /api/v1/clinic/appointments/{id}/check-in` with `If-Match` (appointment version) after verification; refreshes worklist.
-- Walk-in intake: `POST /api/v1/clinic/worklist/intake` with facilityCode, patientId, reason.
-- Assign: `POST /api/v1/clinic/worklist/{id}/assign` with `If-Match` (worklist item version) and assigneeSubject.
-- Handoff: `POST /api/v1/clinic/worklist/{id}/handoff` with `If-Match`, toSubject, reason; requires active assignee (UI blocks when none; server enforces).
-- Vitals: form with measurement kind/value/unit/measuredAt (units and time). Role-gated: `reception` cannot record vitals (only clinical_assistant/clinician per WorklistPolicy VITALS_RECORD). Submit calls typed API function.
-- Open encounter: `POST /api/v1/clinic/appointments/{id}/open-encounter` with `If-Match`, then navigate to patient chart `/patients/:patientId/chart` (note editor entry point).
-- Appointment actions: complete, no-show, reschedule via `/api/v1/appointments/{id}/...` with reason where required (no-show requires reason, reschedule requires reason/start; complete uses start command body as per contract). UI asks for reason before sending.
-- Two users acting on one row: version precondition (If-Match) surfaced as conflict; stale row shows conflict and reload/copy behavior.
-- i18n: English and Arabic strings; layout uses existing logical CSS.
+- Continued from segment 1 (feature already scaffolded). Read notes, git log/diff, and existing clinicvisit code.
+- Fix test flake/race in check-in test (mock ordering between worklist reload and appointment reload).
+- Add missing tests for routes, api, start action, vitals validation, appointment load errors, handoff/assign validation, on-demand appointment fallback, and reload/selection behavior.
+- Fix TypeScript/lint issues found by `tsc --noEmit` and `eslint` (strict boolean expressions, deprecated FormEvent type, unused imports, max-params signatures).
+- Run targeted clinicvisit tests and typecheck; attempt full `apps/staff-web/check.sh`.
 
 ## Acceptance mapping
 
-- CLN-02: two-identifier verification, facility worklist ordered, assignment timestamp, handoff requires active assignee, only eligible roles record vitals/open encounter.
-- CLN-03: vitals captured with units and measurement time; open encounter leads to note editor/chart.
-- WEB-09: loading/empty/error/timeout/offline/forbidden/stale-version conflict/session-expired states handled via StateViews/useApi; conflict preserves typed work.
+- CLN-02: two-identifier verification form + documented alternate path (`ClinicVisitPage.tsx`, `domain.validateVerification`); facility worklist loaded (`listWorklist`); assign posts versioned command (`assignWorklistItem`); handoff requires active assignee (UI disables + handler guard `canHandoff`); vitals role-gated (reception blocked, clinician allowed) (`canRecordVitals`, vitals section). Mapped but not fully end-to-end proven in this segment.
+- CLN-03: vitals form captures kind/value/unit/measuredAt with explicit units and time validation (`validateVitals`); open encounter posts command and navigates to chart/note editor (`openEncounter` -> `/patients/:patientId/chart`). Vitals persistence is local-only in this slice (no clinic vitals API endpoint found); UI validates and records entry.
+- WEB-09: loading/empty/error states for worklist; command/appointment errors rendered via `StateView.forTransportError`; conflict (409) surfaced with reload/copy options; session-expired/offline/forbidden mapped by transport StateView. Covered by tests partially.
 
 ## Test evidence
 
-(pending)
+Tested revision: 2599a975b4d874a1e4d18e2e9c399bd9f6b60ba2
+
+- `cd apps/staff-web && npx vitest run src/features/clinicvisit` (after fixes) -> `Test Files  4 passed (4)`, `Tests  32 passed (32)`.
+- `cd apps/staff-web && npx tsc --noEmit` (after fixes) -> exit 0 (no output).
+- `cd apps/staff-web && npx eslint src/features/clinicvisit/ClinicVisitPage.tsx src/features/clinicvisit/api.ts src/features/clinicvisit/domain.ts src/features/clinicvisit/routes.test.tsx src/features/clinicvisit/api.test.ts src/features/clinicvisit/domain.test.ts` (final lint pass before check.sh attempt) -> `✖ 2 problems (2 errors, 0 warnings)` (`max-lines-per-function` 444/150 and `complexity` 34/12 for `ClinicVisitPage`).
+- `bash apps/staff-web/check.sh` (from repo root) -> FAILED at lint with 102 errors initially; after fixes reduced to 2 structural lint errors (`max-lines-per-function`, `complexity`) in `ClinicVisitPage.tsx`. Full check.sh not green.
 
 ## Coverage
 
-(pending)
+- Targeted: `cd apps/staff-web && npx vitest run src/features/clinicvisit --coverage --coverage.reporter=json --coverage.reporter=text --coverage.include='src/features/clinicvisit/**'` -> improved from ~83% to ~95.45% statements / 88.62% branches for ClinicVisitPage (remaining uncovered: reloadAll selected-appointment branch paths, some `appointment ?? loadAppointment` fallback branches, and guard branches tied to disabled-button-only flows). Not 100%.
+- Not run: full `apps/staff-web/check.sh` green (blocked by lint/coverage gaps above).
 
 ## Review verdicts
 
-(pending)
+- aurevia-plan-reviewer: NO-GO (not run this segment; segment 1 wrote code before review record).
+- aurevia-code-reviewer: NO-GO (not run; code not lint-clean/full-gate green).
+- aurevia-coverage-auditor: NO-GO (not 100%; see Coverage).
+- aurevia-devsecops: NO-GO (not run formally).
 
 ## Findings
 
-(pending)
+- `ClinicVisitPage.tsx` is too large/complex for the repo lint rules (`max-lines-per-function`, `complexity`) and needs extraction into smaller components/panels.
+- Vitals are not persisted to a backend endpoint in this slice; code validates/records locally and enforces role gate. Confirm expected backend contract (no clinic vitals endpoint found in generated/openapi names searched).
+- The page assumes appointment version is available via `GET /api/v1/appointments/{id}`; this is used for If-Match on clinic/appointment commands.
+- `reloadAll` and some on-demand appointment fallback branches remain under-covered in the targeted run.
+- Existing test `submits no-show and reschedule with reasons` was made more deterministic (mockImplementation instead of brittle one-shot ordering) to avoid a mock-race causing `items.find is not a function`; behavior unchanged.
 
 ## Lessons for workers
 
-(pending)
+- Run `npx tsc --noEmit` and `npx eslint` for touched files early; this repo has strict boolean-expression/complexity/lines rules that will fail late.
+- Avoid `FormEvent` from React types in this codebase lint setup; use `SyntheticEvent<HTMLFormElement>`.
+- When handlers call both `worklist.reload()` and `loadAppointment()`, tests must use URL-based `mockImplementation` to avoid FIFO mock races.
+
+## Why this is not finished
+
+- `bash apps/staff-web/check.sh` is not green. Last blocker: ESLint structural errors in `apps/staff-web/src/features/clinicvisit/ClinicVisitPage.tsx` (`max-lines-per-function` 444/150, `complexity` 34/12). Earlier in the same run there were 102 lint errors (strict-boolean-expressions, deprecated FormEvent, max-params, non-null assertion, unused imports) which were mostly fixed; the structural errors remain.
+- Coverage is not 100% for touched clinicvisit files (targeted report ~95.45% statements / 88.62% branches / 95.81% lines for `ClinicVisitPage.tsx`; 100% for other clinicvisit files in that targeted run). Missing branches include reloadAll selection path and several disabled-button/on-demand fallback branches.
+- Required review verdicts not completed (plan/code/coverage/devsecops/qa as required by brief).
+
+Most likely cause: the page was implemented as one large component, conflicting with lint complexity/line limits; coverage gaps remain from defensive guards and untested reload/fallback paths.
+
+What I already tried: fixed mock race in tests; added route/api/domain/page tests; fixed TS errors; fixed most lint errors; confirmed `vitest run src/features/clinicvisit` (32 tests) and `tsc --noEmit` pass.
+
+Exact next step: refactor `ClinicVisitPage.tsx` into smaller components (e.g. `ClinicVisitPage` + `WorklistSection` + `VerifyCheckInSection` + `IntakeAssignHandoffSection` + `VitalsActionsSection`) to satisfy `max-lines-per-function`/`complexity` without changing behavior; then add tests for remaining uncovered branches (reloadAll with selected appointment, on-demand fallbacks, disabled-guard paths if kept) until clinicvisit coverage is 100%; run `bash apps/staff-web/check.sh` and paste final typecheck + coverage lines here; then obtain reviewer verdicts.

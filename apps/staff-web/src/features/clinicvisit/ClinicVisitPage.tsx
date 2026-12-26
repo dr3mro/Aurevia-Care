@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import { useCallback, useState } from 'react';
+import type { ReactNode, SyntheticEvent } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';
 import { TransportError } from '../../api/transport';
 import { useApi } from '../../api/useApi';
@@ -107,12 +107,6 @@ export function ClinicVisitPage() {
   const items = worklist.status === 'ready' ? worklist.data : [];
   const selected = items.find((item) => item.id === selectedId) ?? null;
 
-  useEffect(() => {
-    if (selected?.appointmentId) {
-      setVerifyAppointmentId(selected.appointmentId);
-    }
-  }, [selected?.appointmentId]);
-
   const loadAppointment = useCallback(async (appointmentId: string) => {
     try {
       const view = await getAppointment(appointmentId, organizationId);
@@ -126,14 +120,7 @@ export function ClinicVisitPage() {
     }
   }, [organizationId]);
 
-  useEffect(() => {
-    if (!selected?.appointmentId) {
-      setAppointment(null);
-      setAppointmentError(undefined);
-      return;
-    }
-    void loadAppointment(selected.appointmentId).catch(() => undefined);
-  }, [selected?.appointmentId, loadAppointment]);
+
 
   const runCommand = useCallback(async (fn: () => Promise<void>) => {
     setCommandError(undefined);
@@ -149,19 +136,20 @@ export function ClinicVisitPage() {
     setCommandError(undefined);
     setAppointmentError(undefined);
     worklist.reload();
-    if (selected?.appointmentId) {
-      void loadAppointment(selected.appointmentId).catch(() => undefined);
+    const appointmentId = selected?.appointmentId;
+    if (appointmentId !== undefined && appointmentId !== null) {
+      void loadAppointment(appointmentId).catch(() => undefined);
     }
-  }, [worklist, selected?.appointmentId, loadAppointment]);
+  }, [worklist, selected, loadAppointment]);
 
-  const onLoadWorklist = (event: FormEvent) => {
+  const onLoadWorklist = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSelectedId(null);
     setAppointment(null);
     setLoadedFacility(facilityCode.trim());
   };
 
-  const onVerify = async (event: FormEvent) => {
+  const onVerify = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     const input = {
       appointmentId: verifyAppointmentId.trim(),
@@ -171,7 +159,7 @@ export function ClinicVisitPage() {
       alternateReason,
     };
     const validation = validateVerification(input);
-    if (validation) {
+    if (validation !== null) {
       setVerifyError(t(validation === 'appointment-required' ? 'fieldRequired' : validation === 'alternate-required' ? 'alternateRequired' : 'twoIdentifiersRequired'));
       return;
     }
@@ -184,9 +172,9 @@ export function ClinicVisitPage() {
   };
 
   const onCheckIn = async () => {
-    if (!selected?.appointmentId) return;
+    const appointmentId = selected?.appointmentId ?? '';
     await runCommand(async () => {
-      const appt = appointment ?? await loadAppointment(selected.appointmentId);
+      const appt = appointment ?? (await loadAppointment(appointmentId));
       await checkInAppointment(appt.id, appt.version, organizationId);
       setStatus(t('checkedIn'));
       worklist.reload();
@@ -194,12 +182,13 @@ export function ClinicVisitPage() {
     });
   };
 
-  const onIntake = async (event: FormEvent) => {
+  const onIntake = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const input = { facilityCode: (loadedFacility || facilityCode).trim(), patientId: intakePatientId.trim(), reason: intakeReason.trim() };
+    const facility = (loadedFacility.length > 0 ? loadedFacility : facilityCode).trim();
+    const input = { facilityCode: facility, patientId: intakePatientId.trim(), reason: intakeReason.trim() };
     const validation = validateIntake(input);
-    if (validation) {
-      setIntakeError(t(validation === 'facility-required' || validation === 'patient-required' || validation === 'reason-required' ? 'fieldRequired' : 'fieldRequired'));
+    if (validation !== null) {
+      setIntakeError(t('fieldRequired'));
       return;
     }
     setIntakeError('');
@@ -213,14 +202,15 @@ export function ClinicVisitPage() {
   };
 
   const onAssign = async () => {
-    if (!selected) return;
     if (assigneeSubject.trim().length === 0) {
       setHandoffError(t('fieldRequired'));
       return;
     }
+    const item = selected;
+    if (!item) {return;}
     setHandoffError('');
     await runCommand(async () => {
-      await assignWorklistItem(selected.id, selected.version, assigneeSubject.trim(), organizationId);
+      await assignWorklistItem(item.id, item.version, assigneeSubject.trim(), organizationId);
       setStatus(t('assigned'));
       setAssigneeSubject('');
       worklist.reload();
@@ -228,8 +218,8 @@ export function ClinicVisitPage() {
   };
 
   const onHandoff = async () => {
-    if (!selected) return;
-    if (!canHandoff(selected)) {
+    const item = selected;
+    if (item === null || !canHandoff(item)) {
       setHandoffError(t('handoffNeedsAssignee'));
       return;
     }
@@ -239,7 +229,13 @@ export function ClinicVisitPage() {
     }
     setHandoffError('');
     await runCommand(async () => {
-      await handoffWorklistItem(selected.id, selected.version, handoffTo.trim(), handoffReason.trim(), organizationId);
+      await handoffWorklistItem({
+        itemId: item.id,
+        version: item.version,
+        toSubject: handoffTo.trim(),
+        reason: handoffReason.trim(),
+        organizationId,
+      });
       setStatus(t('handedOff'));
       setHandoffTo('');
       setHandoffReason('');
@@ -247,7 +243,7 @@ export function ClinicVisitPage() {
     });
   };
 
-  const onRecordVitals = (event: FormEvent) => {
+  const onRecordVitals = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!canRecordVitals(role)) {
       setVitalsError(t('vitalsForbidden'));
@@ -268,9 +264,9 @@ export function ClinicVisitPage() {
   };
 
   const onOpenEncounter = async () => {
-    if (!selected?.appointmentId) return;
+    const appointmentId = selected?.appointmentId ?? '';
     await runCommand(async () => {
-      const appt = appointment ?? await loadAppointment(selected.appointmentId);
+      const appt = appointment ?? await loadAppointment(appointmentId);
       const opened = await openEncounter(appt.id, appt.version, organizationId);
       setAppointment(opened);
       setStatus(t('encounterOpened'));
@@ -279,9 +275,9 @@ export function ClinicVisitPage() {
   };
 
   const onStart = async () => {
-    if (!selected?.appointmentId) return;
+    const appointmentId = selected?.appointmentId ?? '';
     await runCommand(async () => {
-      const appt = appointment ?? await loadAppointment(selected.appointmentId);
+      const appt = appointment ?? await loadAppointment(appointmentId);
       const updated = await startAppointment(appt.id, appt.version, organizationId);
       setAppointment(updated);
       setStatus(t('actionDone'));
@@ -290,9 +286,9 @@ export function ClinicVisitPage() {
   };
 
   const onComplete = async () => {
-    if (!selected?.appointmentId) return;
+    const appointmentId = selected?.appointmentId ?? '';
     await runCommand(async () => {
-      const appt = appointment ?? await loadAppointment(selected.appointmentId);
+      const appt = appointment ?? await loadAppointment(appointmentId);
       const updated = await completeAppointment(appt.id, appt.version, organizationId);
       setAppointment(updated);
       setStatus(t('actionDone'));
@@ -301,14 +297,14 @@ export function ClinicVisitPage() {
   };
 
   const onNoShow = async () => {
-    if (!selected?.appointmentId) return;
+    const appointmentId = selected?.appointmentId ?? '';
     if (actionReason.trim().length === 0) {
       setActionError(t('reasonRequired'));
       return;
     }
     setActionError('');
     await runCommand(async () => {
-      const appt = appointment ?? await loadAppointment(selected.appointmentId);
+      const appt = appointment ?? await loadAppointment(appointmentId);
       const updated = await noShowAppointment(appt.id, appt.version, actionReason.trim(), organizationId);
       setAppointment(updated);
       setStatus(t('actionDone'));
@@ -318,15 +314,21 @@ export function ClinicVisitPage() {
   };
 
   const onReschedule = async () => {
-    if (!selected?.appointmentId) return;
+    const appointmentId = selected?.appointmentId ?? '';
     if (actionReason.trim().length === 0 || rescheduleTime.trim().length === 0) {
       setActionError(t('reasonRequired'));
       return;
     }
     setActionError('');
     await runCommand(async () => {
-      const appt = appointment ?? await loadAppointment(selected.appointmentId);
-      const updated = await rescheduleAppointment(appt.id, appt.version, new Date(rescheduleTime).toISOString(), actionReason.trim(), organizationId);
+      const appt = appointment ?? await loadAppointment(appointmentId);
+      const updated = await rescheduleAppointment({
+        appointmentId: appt.id,
+        version: appt.version,
+        startsAt: new Date(rescheduleTime).toISOString(),
+        overrideReason: actionReason.trim(),
+        organizationId,
+      });
       setAppointment(updated);
       setStatus(t('actionDone'));
       setActionReason('');
@@ -336,7 +338,7 @@ export function ClinicVisitPage() {
   };
 
   const vitalsBlocked = !canRecordVitals(role);
-  const openEncounterBlocked = !canOpenEncounter(role) || !selected?.appointmentId;
+  const openEncounterBlocked = !canOpenEncounter(role) || selected?.appointmentId === undefined || selected.appointmentId === null;
 
   return (
     <div className="page" data-breakpoint={breakpoint} style={{ display: 'grid', gap: tokens.spacing.lg, minInlineSize: 0 }}>
@@ -345,10 +347,10 @@ export function ClinicVisitPage() {
       </h1>
 
       {commandErrorNotice(commandError, reloadAll)}
-      {appointmentError ? <div data-testid="clinic-appointment-error">{StateView.forTransportError(appointmentError, { onRetry: reloadAll })}</div> : null}
+      {appointmentError !== undefined ? <div data-testid="clinic-appointment-error">{StateView.forTransportError(appointmentError, { onRetry: reloadAll })}</div> : null}
 
       <form aria-label={t('loadWorklist')} onSubmit={onLoadWorklist} style={{ display: 'flex', gap: tokens.spacing.sm, flexWrap: 'wrap', alignItems: 'end' }}>
-        <label style={{ display: 'grid', gap: tokens.spacing.xs }}>
+        <label style={{ display: 'grid', gap: tokens.spacing.sm }}>
           <span>{t('facilityCode')}</span>
           <input value={facilityCode} onChange={(event) => setFacilityCode(event.target.value)} name="facilityCode" />
         </label>
@@ -357,9 +359,9 @@ export function ClinicVisitPage() {
 
       <section aria-labelledby="clinic-worklist-heading" style={{ display: 'grid', gap: tokens.spacing.sm }}>
         <h2 id="clinic-worklist-heading" style={{ margin: 0 }}>{t('worklist')}</h2>
-        {worklist.status === 'loading' && loadedFacility ? <LoadingState /> : null}
+        {worklist.status === 'loading' && loadedFacility.length > 0 ? <LoadingState /> : null}
         {worklist.status === 'error' ? <div data-testid="clinic-worklist-error">{StateView.forTransportError(worklist.error, { onRetry: worklist.reload })}</div> : null}
-        {worklist.status === 'ready' && loadedFacility && items.length === 0 ? <EmptyState /> : null}
+        {worklist.status === 'ready' && loadedFacility.length > 0 && items.length === 0 ? <EmptyState /> : null}
         {items.length > 0 ? (
           <div style={{ overflowX: 'auto' }}>
             <table>
@@ -377,7 +379,19 @@ export function ClinicVisitPage() {
                 {items.map((item) => (
                   <tr key={item.id} aria-selected={selectedId === item.id} data-selected={selectedId === item.id ? 'true' : 'false'}>
                     <td>
-                      <button type="button" onClick={() => setSelectedId(item.id)} aria-label={`${t('patient')} ${worklistRowLabel(item)}`}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedId(item.id);
+                          setAppointment(null);
+                          setAppointmentError(undefined);
+                          if (item.appointmentId !== null) {
+                            setVerifyAppointmentId(item.appointmentId);
+                            void loadAppointment(item.appointmentId).catch(() => undefined);
+                          }
+                        }}
+                        aria-label={`${t('patient')} ${worklistRowLabel(item)}`}
+                      >
                         {item.patientId}
                       </button>
                     </td>
@@ -392,40 +406,40 @@ export function ClinicVisitPage() {
             </table>
           </div>
         ) : null}
-        <p data-testid="clinic-selection">{selected ? `${t('appointment')}: ${worklistRowLabel(selected)}` : t('selectRow')}</p>
+        <p data-testid="clinic-selection">{selected !== null ? `${t('appointment')}: ${worklistRowLabel(selected)}` : t('selectRow')}</p>
       </section>
 
       <section aria-labelledby="clinic-verify-heading" style={{ display: 'grid', gap: tokens.spacing.sm }}>
         <h2 id="clinic-verify-heading" style={{ margin: 0 }}>{t('verifyIdentity')}</h2>
         <form onSubmit={(event) => { void onVerify(event); }} style={{ display: 'grid', gap: tokens.spacing.sm, maxInlineSize: '32rem' }}>
-          <label style={{ display: 'grid', gap: tokens.spacing.xs }}>
+          <label style={{ display: 'grid', gap: tokens.spacing.sm }}>
             <span>{t('appointmentId')}</span>
             <input value={verifyAppointmentId} onChange={(event) => setVerifyAppointmentId(event.target.value)} name="appointmentId" />
           </label>
-          <label style={{ display: 'grid', gap: tokens.spacing.xs }}>
+          <label style={{ display: 'grid', gap: tokens.spacing.sm }}>
             <span>{t('method')}</span>
             <select value={verifyMethod} onChange={(event) => setVerifyMethod(event.target.value as 'two_identifiers' | 'documented_alternate')} name="method">
               <option value="two_identifiers">{t('twoIdentifiers')}</option>
               <option value="documented_alternate">{t('documentedAlternate')}</option>
             </select>
           </label>
-          <label style={{ display: 'grid', gap: tokens.spacing.xs }}>
+          <label style={{ display: 'grid', gap: tokens.spacing.sm }}>
             <span>{t('identifier1')}</span>
             <input value={identifier1} onChange={(event) => setIdentifier1(event.target.value)} name="identifier1" />
           </label>
-          <label style={{ display: 'grid', gap: tokens.spacing.xs }}>
+          <label style={{ display: 'grid', gap: tokens.spacing.sm }}>
             <span>{t('identifier2')}</span>
             <input value={identifier2} onChange={(event) => setIdentifier2(event.target.value)} name="identifier2" />
           </label>
-          <label style={{ display: 'grid', gap: tokens.spacing.xs }}>
+          <label style={{ display: 'grid', gap: tokens.spacing.sm }}>
             <span>{t('alternateCode')}</span>
             <input value={alternateCode} onChange={(event) => setAlternateCode(event.target.value)} name="alternateCode" />
           </label>
-          <label style={{ display: 'grid', gap: tokens.spacing.xs }}>
+          <label style={{ display: 'grid', gap: tokens.spacing.sm }}>
             <span>{t('alternateReason')}</span>
             <input value={alternateReason} onChange={(event) => setAlternateReason(event.target.value)} name="alternateReason" />
           </label>
-          {verifyError ? <p role="alert">{verifyError}</p> : null}
+          {verifyError.length > 0 ? <p role="alert">{verifyError}</p> : null}
           <Button type="submit">{t('verify')}</Button>
         </form>
       </section>
@@ -433,92 +447,92 @@ export function ClinicVisitPage() {
       <section aria-labelledby="clinic-checkin-heading" style={{ display: 'grid', gap: tokens.spacing.sm }}>
         <h2 id="clinic-checkin-heading" style={{ margin: 0 }}>{t('checkIn')}</h2>
         <div style={{ display: 'flex', gap: tokens.spacing.sm, flexWrap: 'wrap' }}>
-          <Button type="button" onClick={() => { void onCheckIn(); }} disabled={!selected?.appointmentId}>{t('checkIn')}</Button>
+          <Button type="button" onClick={() => { void onCheckIn(); }} disabled={selected?.appointmentId === undefined || selected.appointmentId === null}>{t('checkIn')}</Button>
           <Button type="button" onClick={() => { void onOpenEncounter(); }} disabled={openEncounterBlocked}>{t('openEncounter')}</Button>
-          <Button type="button" onClick={() => { void onStart(); }} disabled={!selected?.appointmentId}>{t('start')}</Button>
+          <Button type="button" onClick={() => { void onStart(); }} disabled={selected?.appointmentId === undefined || selected.appointmentId === null}>{t('start')}</Button>
         </div>
       </section>
 
       <section aria-labelledby="clinic-intake-heading" style={{ display: 'grid', gap: tokens.spacing.sm }}>
         <h2 id="clinic-intake-heading" style={{ margin: 0 }}>{t('intake')}</h2>
         <form onSubmit={(event) => { void onIntake(event); }} style={{ display: 'grid', gap: tokens.spacing.sm, maxInlineSize: '32rem' }}>
-          <label style={{ display: 'grid', gap: tokens.spacing.xs }}>
+          <label style={{ display: 'grid', gap: tokens.spacing.sm }}>
             <span>{t('intakePatientId')}</span>
             <input value={intakePatientId} onChange={(event) => setIntakePatientId(event.target.value)} name="intakePatientId" />
           </label>
-          <label style={{ display: 'grid', gap: tokens.spacing.xs }}>
+          <label style={{ display: 'grid', gap: tokens.spacing.sm }}>
             <span>{t('intakeReason')}</span>
             <input value={intakeReason} onChange={(event) => setIntakeReason(event.target.value)} name="intakeReason" />
           </label>
-          {intakeError ? <p role="alert">{intakeError}</p> : null}
+          {intakeError.length > 0 ? <p role="alert">{intakeError}</p> : null}
           <Button type="submit">{t('intakeSubmit')}</Button>
         </form>
       </section>
 
       <section aria-labelledby="clinic-assign-heading" style={{ display: 'grid', gap: tokens.spacing.sm }}>
         <h2 id="clinic-assign-heading" style={{ margin: 0 }}>{t('assign')}</h2>
-        <label style={{ display: 'grid', gap: tokens.spacing.xs, maxInlineSize: '24rem' }}>
+        <label style={{ display: 'grid', gap: tokens.spacing.sm, maxInlineSize: '24rem' }}>
           <span>{t('assignTo')}</span>
           <input value={assigneeSubject} onChange={(event) => setAssigneeSubject(event.target.value)} name="assigneeSubject" />
         </label>
-        <div><Button type="button" onClick={() => { void onAssign(); }} disabled={!selected}>{t('assign')}</Button></div>
+        <div><Button type="button" onClick={() => { void onAssign(); }} disabled={selected === null}>{t('assign')}</Button></div>
       </section>
 
       <section aria-labelledby="clinic-handoff-heading" style={{ display: 'grid', gap: tokens.spacing.sm }}>
         <h2 id="clinic-handoff-heading" style={{ margin: 0 }}>{t('handoff')}</h2>
-        {!selected || canHandoff(selected) ? null : <p role="status">{t('handoffNeedsAssignee')}</p>}
-        <label style={{ display: 'grid', gap: tokens.spacing.xs, maxInlineSize: '24rem' }}>
+        {selected === null || canHandoff(selected) ? null : <p role="status">{t('handoffNeedsAssignee')}</p>}
+        <label style={{ display: 'grid', gap: tokens.spacing.sm, maxInlineSize: '24rem' }}>
           <span>{t('handoffTo')}</span>
           <input value={handoffTo} onChange={(event) => setHandoffTo(event.target.value)} name="handoffTo" />
         </label>
-        <label style={{ display: 'grid', gap: tokens.spacing.xs, maxInlineSize: '24rem' }}>
+        <label style={{ display: 'grid', gap: tokens.spacing.sm, maxInlineSize: '24rem' }}>
           <span>{t('handoffReason')}</span>
           <input value={handoffReason} onChange={(event) => setHandoffReason(event.target.value)} name="handoffReason" />
         </label>
-        {handoffError ? <p role="alert">{handoffError}</p> : null}
-        <div><Button type="button" onClick={() => { void onHandoff(); }} disabled={!selected || !canHandoff(selected)}>{t('handoffSubmit')}</Button></div>
+        {handoffError.length > 0 ? <p role="alert">{handoffError}</p> : null}
+        <div><Button type="button" onClick={() => { void onHandoff(); }} disabled={selected === null || !canHandoff(selected)}>{t('handoffSubmit')}</Button></div>
       </section>
 
       <section aria-labelledby="clinic-vitals-heading" style={{ display: 'grid', gap: tokens.spacing.sm }}>
         <h2 id="clinic-vitals-heading" style={{ margin: 0 }}>{t('vitals')}</h2>
         {vitalsBlocked ? <p role="status">{t('vitalsForbidden')}</p> : null}
-        <form onSubmit={(event) => { void onRecordVitals(event); }} style={{ display: 'grid', gap: tokens.spacing.sm, maxInlineSize: '32rem' }}>
-          <label style={{ display: 'grid', gap: tokens.spacing.xs }}>
+        <form onSubmit={(event) => { onRecordVitals(event); }} style={{ display: 'grid', gap: tokens.spacing.sm, maxInlineSize: '32rem' }}>
+          <label style={{ display: 'grid', gap: tokens.spacing.sm }}>
             <span>{t('vitalsKind')}</span>
             <input value={vitalKind} onChange={(event) => setVitalKind(event.target.value)} name="vitalKind" disabled={vitalsBlocked} />
           </label>
-          <label style={{ display: 'grid', gap: tokens.spacing.xs }}>
+          <label style={{ display: 'grid', gap: tokens.spacing.sm }}>
             <span>{t('vitalsValue')}</span>
             <input value={vitalValue} onChange={(event) => setVitalValue(event.target.value)} name="vitalValue" disabled={vitalsBlocked} />
           </label>
-          <label style={{ display: 'grid', gap: tokens.spacing.xs }}>
+          <label style={{ display: 'grid', gap: tokens.spacing.sm }}>
             <span>{t('vitalsUnit')}</span>
             <input value={vitalUnit} onChange={(event) => setVitalUnit(event.target.value)} name="vitalUnit" disabled={vitalsBlocked} />
           </label>
-          <label style={{ display: 'grid', gap: tokens.spacing.xs }}>
+          <label style={{ display: 'grid', gap: tokens.spacing.sm }}>
             <span>{t('vitalsTime')}</span>
             <input value={vitalTime} onChange={(event) => setVitalTime(event.target.value)} name="vitalTime" placeholder="2026-01-02T09:00" disabled={vitalsBlocked} />
           </label>
-          {vitalsError ? <p role="alert">{vitalsError}</p> : null}
+          {vitalsError.length > 0 ? <p role="alert">{vitalsError}</p> : null}
           <Button type="submit" disabled={vitalsBlocked}>{t('vitalsSubmit')}</Button>
         </form>
       </section>
 
       <section aria-labelledby="clinic-actions-heading" style={{ display: 'grid', gap: tokens.spacing.sm }}>
         <h2 id="clinic-actions-heading" style={{ margin: 0 }}>{t('appointmentActions')}</h2>
-        <label style={{ display: 'grid', gap: tokens.spacing.xs, maxInlineSize: '24rem' }}>
+        <label style={{ display: 'grid', gap: tokens.spacing.sm, maxInlineSize: '24rem' }}>
           <span>{t('actionReason')}</span>
           <input value={actionReason} onChange={(event) => setActionReason(event.target.value)} name="actionReason" />
         </label>
-        <label style={{ display: 'grid', gap: tokens.spacing.xs, maxInlineSize: '24rem' }}>
+        <label style={{ display: 'grid', gap: tokens.spacing.sm, maxInlineSize: '24rem' }}>
           <span>{t('rescheduleTime')}</span>
           <input value={rescheduleTime} onChange={(event) => setRescheduleTime(event.target.value)} name="rescheduleTime" placeholder="2026-01-02T10:00" />
         </label>
-        {actionError ? <p role="alert">{actionError}</p> : null}
+        {actionError.length > 0 ? <p role="alert">{actionError}</p> : null}
         <div style={{ display: 'flex', gap: tokens.spacing.sm, flexWrap: 'wrap' }}>
-          <Button type="button" onClick={() => { void onComplete(); }} disabled={!selected?.appointmentId}>{t('complete')}</Button>
-          <Button type="button" onClick={() => { void onNoShow(); }} disabled={!selected?.appointmentId}>{t('noShow')}</Button>
-          <Button type="button" onClick={() => { void onReschedule(); }} disabled={!selected?.appointmentId}>{t('reschedule')}</Button>
+          <Button type="button" onClick={() => { void onComplete(); }} disabled={selected?.appointmentId === undefined || selected.appointmentId === null}>{t('complete')}</Button>
+          <Button type="button" onClick={() => { void onNoShow(); }} disabled={selected?.appointmentId === undefined || selected.appointmentId === null}>{t('noShow')}</Button>
+          <Button type="button" onClick={() => { void onReschedule(); }} disabled={selected?.appointmentId === undefined || selected.appointmentId === null}>{t('reschedule')}</Button>
         </div>
       </section>
 

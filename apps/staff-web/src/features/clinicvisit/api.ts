@@ -12,7 +12,6 @@ import type {
   AppointmentSummary,
   IntakeInput,
   VerifyIdentityInput,
-  VitalsInput,
   WorklistItem,
   Verification,
 } from './domain';
@@ -59,8 +58,8 @@ export async function verifyIdentity(
         appointmentId: input.appointmentId,
         identifiers: [...input.identifiers],
         method: input.method,
-        alternateCode: input.alternateCode || null,
-        alternateReason: input.alternateReason || null,
+        alternateCode: input.alternateCode.length > 0 ? input.alternateCode : null,
+        alternateReason: input.alternateReason.length > 0 ? input.alternateReason : null,
       },
     ),
   );
@@ -132,17 +131,13 @@ export async function assignWorklistItem(
 
 /** Hand off a worklist item to another active member (CLN-02). */
 export async function handoffWorklistItem(
-  itemId: string,
-  version: number,
-  toSubject: string,
-  reason: string,
-  organizationId: string,
+  command: { itemId: string; version: number; toSubject: string; reason: string; organizationId: string },
 ): Promise<WorklistItem> {
   return send<WorklistItem>(
     commandDescriptor(
-      `/api/v1/clinic/worklist/${encodeURIComponent(itemId)}/handoff`,
-      { activeOrganization: organizationId, idempotencyKey: crypto.randomUUID(), ifMatch: version },
-      { toSubject, reason },
+      `/api/v1/clinic/worklist/${encodeURIComponent(command.itemId)}/handoff`,
+      { activeOrganization: command.organizationId, idempotencyKey: crypto.randomUUID(), ifMatch: command.version },
+      { toSubject: command.toSubject, reason: command.reason },
     ),
   );
 }
@@ -152,7 +147,7 @@ export async function getAppointment(
   appointmentId: string,
   organizationId: string,
 ): Promise<{ appointment: AppointmentSummary }> {
-  const base = buildRequestDescriptor('GET', '/api/v1/appointments/{id}' as never, {
+  const base = buildRequestDescriptor('GET', '/api/v1/appointments/{id}', {
     activeOrganization: organizationId,
   });
   return send<{ appointment: AppointmentSummary }>({
@@ -209,17 +204,13 @@ export async function noShowAppointment(
 
 /** Reschedule an appointment; overrideReason is required by the API. */
 export async function rescheduleAppointment(
-  appointmentId: string,
-  version: number,
-  startsAt: string,
-  overrideReason: string,
-  organizationId: string,
+  command: { appointmentId: string; version: number; startsAt: string; overrideReason: string; organizationId: string },
 ): Promise<AppointmentSummary> {
   return send<AppointmentSummary>(
     commandDescriptor(
-      `/api/v1/appointments/${encodeURIComponent(appointmentId)}/reschedule`,
-      { activeOrganization: organizationId, idempotencyKey: crypto.randomUUID(), ifMatch: version },
-      { startsAt, clinicianCode: null, roomCode: null, overrideReason },
+      `/api/v1/appointments/${encodeURIComponent(command.appointmentId)}/reschedule`,
+      { activeOrganization: command.organizationId, idempotencyKey: crypto.randomUUID(), ifMatch: command.version },
+      { startsAt: command.startsAt, clinicianCode: null, roomCode: null, overrideReason: command.overrideReason },
     ),
   );
 }

@@ -5,7 +5,6 @@
  * and submit tenant-scoped commands without relying on untyped maps. The
  * helpers keep role gating and form validation deterministic and easy to test.
  */
-import type { Role } from '../../app/navigation';
 
 /** One worklist row returned by GET /api/v1/clinic/worklist. */
 export interface WorklistItem {
@@ -92,24 +91,24 @@ export type VitalsValidation =
 /**
  * Returns true when the role may record vitals (CLN-02).
  *
- * Reception may run clerical workflow but must not record vitals; clinical
- * assistant and clinician may record vitals.
+ * Reception may run clerical workflow but must not record vitals; clinician
+ * and clinical assistant roles may record vitals per backend WorklistPolicy.
  */
-export function canRecordVitals(role: Role): boolean {
+export function canRecordVitals(role: string): boolean {
   return role === 'clinical_assistant' || role === 'clinician';
 }
 
 /**
  * Returns true when the role may open an encounter (CLN-02).
  */
-export function canOpenEncounter(role: Role): boolean {
+export function canOpenEncounter(role: string): boolean {
   return role === 'clinician';
 }
 
 /**
  * Returns true when the role may perform reception check-in workflow actions.
  */
-export function canManageReception(role: Role): boolean {
+export function canManageReception(role: string): boolean {
   return role === 'reception' || role === 'tenant_admin';
 }
 
@@ -144,9 +143,15 @@ export function validateVerification(input: VerifyIdentityInput): string | null 
  * Validates walk-in intake input.
  */
 export function validateIntake(input: IntakeInput): string | null {
-  if (input.facilityCode.trim().length === 0) return 'facility-required';
-  if (input.patientId.trim().length === 0) return 'patient-required';
-  if (input.reason.trim().length === 0) return 'reason-required';
+  if (input.facilityCode.trim().length === 0) {
+    return 'facility-required';
+  }
+  if (input.patientId.trim().length === 0) {
+    return 'patient-required';
+  }
+  if (input.reason.trim().length === 0) {
+    return 'reason-required';
+  }
   return null;
 }
 
@@ -158,7 +163,7 @@ export function validateVitals(input: VitalsInput): VitalsValidation {
   const unit = input.unit.trim();
   const measuredAt = input.measuredAt.trim();
   const patientId = input.patientId.trim();
-  if (!kind || !unit || !measuredAt || input.value.trim().length === 0 || !patientId) {
+  if (kind.length === 0 || unit.length === 0 || measuredAt.length === 0 || input.value.trim().length === 0 || patientId.length === 0) {
     return { ok: false, error: 'missing' };
   }
   const value = Number(input.value);
@@ -183,5 +188,5 @@ export function canHandoff(item: Pick<WorklistItem, 'assigneeSubject'>): boolean
  * Formats a worklist row label for announcements.
  */
 export function worklistRowLabel(item: Pick<WorklistItem, 'patientId' | 'appointmentId' | 'id'>): string {
-  return item.appointmentId ?? item.patientId ?? item.id;
+  return item.appointmentId ?? item.patientId;
 }
