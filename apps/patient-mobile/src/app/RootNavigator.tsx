@@ -18,12 +18,15 @@ import { clearToken } from '../api/tokenStore';
 import type { Transport } from '../api/transport';
 import { InstructionAcknowledgmentScreen } from '../features/acknowledgments/InstructionAcknowledgmentScreen';
 import { AttachmentReviewScreen } from '../features/attachments/AttachmentReviewScreen';
+import { LockoutScreen } from '../features/enrollment/screens';
 import {
-  EnrollmentScreen,
-  LockoutScreen,
-  RecoveryScreen,
-  SupportRequestScreen,
-} from '../features/enrollment/screens';
+  EnrollmentFlow,
+  RecoveryFlow,
+  SensitiveChangeFlow,
+  SupportFlow,
+  SYNTHETIC_ACCOUNT_ID,
+  SYNTHETIC_CONTACT_DIGEST,
+} from '../features/enrollment/PatientAccessFlows';
 import { applyRegistration, commandForSession } from '../features/notifications/registration';
 import type { StatusNoticeSeam } from '../features/notifications/statusChangeTrigger';
 import type {
@@ -52,6 +55,7 @@ import {
   placeholderNow,
   placeholderPublicationAuthorized,
   placeholderRecoveryStrings,
+  placeholderStepUpStrings,
   placeholderSupportStrings,
   placeholderUnit,
   placeholderUnitId,
@@ -253,8 +257,8 @@ function MessagesTab({ locale, ...pageProps }: PatientPageProps) {
   );
 }
 
-/** Account tab: a menu that pushes the four account flows (PAT-03). */
-function AccountTab({ locale }: PatientPageProps) {
+/** Account tab: a menu that pushes the account access flows (PAT-03). */
+function AccountTab({ locale, transport, patientId, onSessionExpired }: PatientPageProps) {
   const routes: readonly StackRoute[] = [
     {
       key: 'menu',
@@ -266,11 +270,9 @@ function AccountTab({ locale }: PatientPageProps) {
       label: appText(locale, 'accountEnrollment'),
       render: () => (
         <View testID="account-screen-enrollment">
-          <EnrollmentScreen
-            status="idle"
-            code=""
-            onCodeChange={placeholderAction}
-            onSubmit={placeholderAction}
+          <EnrollmentFlow
+            transport={transport}
+            onSessionExpired={onSessionExpired}
             strings={placeholderEnrollmentStrings(locale)}
             isRTL={locale === 'ar'}
           />
@@ -282,13 +284,10 @@ function AccountTab({ locale }: PatientPageProps) {
       label: appText(locale, 'accountRecovery'),
       render: () => (
         <View testID="account-screen-recovery">
-          <RecoveryScreen
-            status="idle"
-            code=""
-            verification=""
-            onCodeChange={placeholderAction}
-            onVerificationChange={placeholderAction}
-            onSubmit={placeholderAction}
+          <RecoveryFlow
+            transport={transport}
+            onSessionExpired={onSessionExpired}
+            accountId={SYNTHETIC_ACCOUNT_ID}
             strings={placeholderRecoveryStrings(locale)}
             isRTL={locale === 'ar'}
           />
@@ -300,14 +299,28 @@ function AccountTab({ locale }: PatientPageProps) {
       label: appText(locale, 'accountSupport'),
       render: () => (
         <View testID="account-screen-support">
-          <SupportRequestScreen
-            category={null}
-            message=""
-            noticeVisible={false}
-            onCategoryChange={placeholderAction}
-            onMessageChange={placeholderAction}
-            onSubmit={placeholderAction}
+          <SupportFlow
+            transport={transport}
+            onSessionExpired={onSessionExpired}
+            patientId={patientId}
             strings={placeholderSupportStrings(locale)}
+            isRTL={locale === 'ar'}
+          />
+        </View>
+      ),
+    },
+    {
+      key: 'sensitiveChange',
+      label: appText(locale, 'accountSensitiveChange'),
+      render: () => (
+        <View testID="account-screen-sensitive-change">
+          <SensitiveChangeFlow
+            transport={transport}
+            onSessionExpired={onSessionExpired}
+            accountId={SYNTHETIC_ACCOUNT_ID}
+            action="change_contact"
+            value={SYNTHETIC_CONTACT_DIGEST}
+            strings={placeholderStepUpStrings(locale)}
             isRTL={locale === 'ar'}
           />
         </View>
