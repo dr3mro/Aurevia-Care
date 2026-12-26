@@ -52,6 +52,7 @@ export const radreportKeys = [
   'addendumHeader',
   'noOpenAddenda',
   'notifiedAt',
+  'addendaLookupFailed',
 ] as const;
 
 /** One report label key. */
@@ -106,6 +107,7 @@ const radreportMessages: Record<Locale, Record<RadreportMessageKey, string>> = {
     addendumHeader: 'Add signed addendum',
     noOpenAddenda: 'No open addenda.',
     notifiedAt: 'Notified at',
+    addendaLookupFailed: 'Addendum acknowledgment status could not be loaded. Open or overdue addenda may be missing from this view.',
   },
   ar: {
     title: 'تقرير الأشعة',
@@ -154,6 +156,7 @@ const radreportMessages: Record<Locale, Record<RadreportMessageKey, string>> = {
     addendumHeader: 'إضافة ملحق موقّع',
     noOpenAddenda: 'لا توجد ملحقات مفتوحة.',
     notifiedAt: 'وقت الإشعار',
+    addendaLookupFailed: 'تعذر تحميل حالة إقرار الملحقات. قد تكون هناك ملحقات مفتوحة أو متأخرة غير معروضة.',
   },
 };
 

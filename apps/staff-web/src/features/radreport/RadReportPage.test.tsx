@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { Suspense } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ActiveOrganizationProvider } from '../../api/activeOrganization';
@@ -208,6 +209,9 @@ describe('RadReportPage publish flow', () => {
     mockLoad(reportWire());
     renderPage();
     expect(await screen.findByText('No report has been published for this order yet.')).toBeTruthy();
+    expect(screen.getByText('No revisions yet.')).toBeTruthy();
+    expect(screen.getByText('No addenda for this report.')).toBeTruthy();
+    expect(screen.queryByLabelText('Addendum reason')).toBeNull();
 
     fireEvent.change(screen.getByLabelText('Referring clinician'), { target: { value: 'ref-1' } });
     fireEvent.change(screen.getByLabelText('Patient identifier'), { target: { value: 'pat-1' } });
@@ -219,7 +223,7 @@ describe('RadReportPage publish flow', () => {
     fireEvent.change(screen.getByLabelText('Follow-up'), { target: { value: 'None' } });
     fireEvent.change(screen.getByLabelText('Signer attestation'), { target: { value: 'I attest' } });
     fireEvent.change(screen.getByLabelText('Signed at (UTC ISO)'), { target: { value: '2026-01-01T00:00:00Z' } });
-    fireEvent.change(screen.getByLabelText('Template version'), { target: { value: 'v1' } });
+    fireEvent.change(screen.getByLabelText('Template version'), { target: { value: 'v2' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish signed report' }));
 
@@ -241,7 +245,7 @@ describe('RadReportPage publish flow', () => {
       followUp: 'None',
       attestation: 'I attest',
       signedAt: '2026-01-01T00:00:00Z',
-      templateVersion: 'v1',
+      templateVersion: 'v2',
     });
     expect(screen.getByTestId('radreport-announcement').textContent).toBe('Command sent to the report API');
   });
@@ -274,39 +278,43 @@ describe('RadReportPage publish flow', () => {
   });
 });
 
+
+function signedReportWithAddendum() {
+  const base = reportWire().revisions[0];
+  if (base === undefined) {
+    throw new Error('missing');
+  }
+  return reportWire({
+    version: 2,
+    revisions: [
+      base,
+      { ...base, version: 2, supersedesVersion: 1, kind: 'ADDENDUM', impression: 'Updated impression', reason: 'Clarification' },
+    ],
+    addenda: [receiptWire({ version: 2, state: 'ACKNOWLEDGED', acknowledgedAt: '2026-01-03T00:00:00Z', acknowledgedBy: 'ref-1' })],
+  });
+}
 describe('RadReportPage signed report and addenda', () => {
   it('shows a signed report as read-only and keeps revision history', async () => {
-    const base = reportWire().revisions[0];
-    if (base === undefined) {
-      throw new Error('missing');
-    }
-    const report = reportWire({
-      version: 2,
-      revisions: [
-        base,
-        {
-          ...base,
-          version: 2,
-          supersedesVersion: 1,
-          kind: 'ADDENDUM',
-          impression: 'Updated impression',
-          reason: 'Clarification',
-        },
-      ],
-      addenda: [receiptWire({ version: 2, state: 'ACKNOWLEDGED', acknowledgedAt: '2026-01-03T00:00:00Z', acknowledgedBy: 'ref-1' })],
-    });
+    const report = signedReportWithAddendum();
     mockLoad(report, report.revisions, [], []);
     renderPage();
     expect(await screen.findByText('This signed report is read-only. Use an addendum for changes.')).toBeTruthy();
-    // current report shows latest revision values
     expect(screen.getAllByText('Updated impression').length).toBeGreaterThan(0);
-    // history keeps original
     expect(screen.getByText('Initial')).toBeTruthy();
     expect(screen.getAllByText('Addendum').length).toBeGreaterThan(0);
     expect(screen.getByText('Normal')).toBeTruthy();
-    // no publish button, addendum button exists
     expect(screen.queryByRole('button', { name: 'Publish signed report' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Add signed addendum' })).toBeTruthy();
+  });
+
+  it('shows acknowledged addendum without acknowledge action', async () => {
+    const report = signedReportWithAddendum();
+    mockLoad(report, report.revisions, [], []);
+    renderPage();
+    await screen.findByText('This signed report is read-only. Use an addendum for changes.');
+    expect(screen.getByText(/Acknowledged/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Acknowledge addendum v2' })).toBeNull();
+    expect(screen.queryByLabelText('Addendum reason')).toBeTruthy();
   });
 
   it('adds an addendum with expectedVersion and reason and reloads', async () => {
@@ -522,7 +530,7 @@ describe('RadReportPage extra branches', () => {
     expect(screen.getAllByText('Normal').length).toBeGreaterThan(0);
   });
 
-  it('keeps report visible when open/overdue addenda lookups fail', async () => {
+  it('keeps report visible when open/overdue addenda lookups fail and shows warning', async () => {
     const report = reportWire();
     sendMock.mockResolvedValueOnce(report);
     sendMock.mockResolvedValueOnce(report.revisions);
@@ -531,6 +539,19 @@ describe('RadReportPage extra branches', () => {
     renderPage();
     expect(await screen.findByText('This signed report is read-only. Use an addendum for changes.')).toBeTruthy();
     expect(screen.getAllByText('Normal').length).toBeGreaterThan(0);
+    expect(screen.getByTestId('addenda-lookup-warning').textContent).toContain('Addendum acknowledgment status could not be loaded');
+    expect(screen.queryByText('No open addenda.')).toBeNull();
+  });
+
+  it('shows warning when overdue lookup fails but open addenda lookup succeeds', async () => {
+    const report = reportWire();
+    sendMock.mockResolvedValueOnce(report);
+    sendMock.mockResolvedValueOnce(report.revisions);
+    sendMock.mockResolvedValueOnce([]); // open addenda ok
+    sendMock.mockRejectedValueOnce(transportFailure('server', 'corr-overdue')); // overdue fails
+    renderPage();
+    expect(await screen.findByText('This signed report is read-only. Use an addendum for changes.')).toBeTruthy();
+    expect(screen.getByTestId('addenda-lookup-warning').textContent).toContain('Addendum acknowledgment status could not be loaded');
   });
 
   it('shows server error on addendum and preserves draft (wrong-patient study refused by server)', async () => {
@@ -638,5 +659,110 @@ describe('RadReportPage extra branches', () => {
     window.dispatchEvent(new PopStateEvent('popstate'));
     await waitFor(() => expect(screen.getByTestId('report-order-id').textContent).toBe('ord-2'));
     expect(screen.getByLabelText<HTMLInputElement>('Referring clinician').value).toBe('');
+  });
+});
+
+describe('RadReportPage review fixes', () => {
+  it('clears stale addendum reason and blocks submit until a new reason is entered', async () => {
+    const base = reportWire().revisions[0];
+    if (base === undefined) {
+      throw new Error('missing');
+    }
+    const report = reportWire({
+      version: 2,
+      revisions: [
+        base,
+        {
+          ...base,
+          version: 2,
+          supersedesVersion: 1,
+          kind: 'ADDENDUM',
+          reason: 'Old reason',
+          impression: 'Updated impression',
+        },
+      ],
+      addenda: [],
+    });
+    mockLoad(report, report.revisions, [], []);
+    renderPage();
+    await screen.findByText('This signed report is read-only. Use an addendum for changes.');
+
+    const reason = screen.getByLabelText<HTMLInputElement>('Addendum reason');
+    expect(reason.value).toBe('');
+    const addButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Add signed addendum' });
+    expect(addButton.disabled).toBe(true);
+
+    fireEvent.change(reason, { target: { value: 'New reason' } });
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Add signed addendum' }).disabled).toBe(false);
+  });
+
+  it('clears command error after reload following a conflict', async () => {
+    const report = reportWire();
+    mockLoad(report, report.revisions, [], []);
+    // failing addendum command
+    sendMock.mockRejectedValueOnce(transportFailure('conflict', 'corr-conflict'));
+    renderPage();
+    await screen.findByText('This signed report is read-only. Use an addendum for changes.');
+
+    fireEvent.change(screen.getByLabelText('Addendum reason'), { target: { value: 'Reason' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add signed addendum' }));
+
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+    expect(screen.getByTestId('radreport-command-error')).toBeTruthy();
+
+    // reload after conflict clears command error and reloads data
+    mockLoad(report, report.revisions, [], []);
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    await waitFor(() => expect(sendMock.mock.calls.length).toBeGreaterThan(5));
+    expect(screen.queryByTestId('radreport-command-error')).toBeNull();
+  });
+
+  it('resets draft and state when organization changes', async () => {
+    mockLoad(reportWire(), reportWire().revisions, [], []);
+    // reload for new org
+    const other = reportWire({ organizationId: 'org-2', referrer: 'ref-2', patientId: 'pat-2' });
+    const otherRev = other.revisions[0];
+    if (otherRev === undefined) {
+      throw new Error('missing');
+    }
+    const otherReport = { ...other, revisions: [{ ...otherRev, organizationId: 'org-2', patientId: 'pat-2' }] };
+    mockLoad(otherReport, otherReport.revisions, [], []);
+
+    let org = 'org-1';
+    const view = render(
+      <ThemeProvider>
+        <I18nProvider initialLocale="en">
+          <ActiveOrganizationProvider value={{ organizationId: org }}>
+            <RouterProvider patterns={['/radiology/reports/:orderId']} initialPath="/radiology/reports/ord-1">
+              <Suspense fallback={<div>loading</div>}>
+                <RadReportPage />
+              </Suspense>
+            </RouterProvider>
+          </ActiveOrganizationProvider>
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+    await screen.findByText('This signed report is read-only. Use an addendum for changes.');
+    fireEvent.change(screen.getByLabelText('Addendum reason'), { target: { value: 'typed' } });
+    expect(screen.getByLabelText<HTMLInputElement>('Addendum reason').value).toBe('typed');
+
+    org = 'org-2';
+    view.rerender(
+      <ThemeProvider>
+        <I18nProvider initialLocale="en">
+          <ActiveOrganizationProvider value={{ organizationId: org }}>
+            <RouterProvider patterns={['/radiology/reports/:orderId']} initialPath="/radiology/reports/ord-1">
+              <Suspense fallback={<div>loading</div>}>
+                <RadReportPage />
+              </Suspense>
+            </RouterProvider>
+          </ActiveOrganizationProvider>
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLInputElement>('Addendum reason').value).toBe('');
+    });
   });
 });

@@ -253,8 +253,10 @@ export function openAddenda(addenda: readonly AddendumReceiptView[]): AddendumRe
 }
 
 /**
- * Project a draft from the current revision for display as a read-only signed
- * report. Missing values become empty strings for controlled inputs.
+ * Project a draft from the current revision for compose/display.
+ * Missing values become empty strings for controlled inputs. The addendum
+ * reason is intentionally left blank so a new addendum cannot reuse a stale
+ * reason from the previous revision (RAD-01).
  */
 export function draftFromRevision(
   revision: InterpretationRevision,
@@ -272,7 +274,7 @@ export function draftFromRevision(
     attestation: revision.attestation ?? '',
     signedAt: revision.signedAt ?? '',
     templateVersion: revision.templateVersion ?? 'v1',
-    reason: revision.reason ?? '',
+    reason: '',
   };
 }
 

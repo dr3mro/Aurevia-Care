@@ -140,7 +140,9 @@ describe('radreport domain', () => {
       checkStudyContext({ patientId: 'p', studyInstanceUid: 's' }, { patientId: null, studyInstanceUid: null }),
     ).toEqual({ ok: true, patientMatches: true, studyMatches: true });
   });
+});
 
+describe('radreport domain guards and projections', () => {
   it('allows publish only for a complete signed draft with no existing report', () => {
     expect(canPublish(undefined, draft())).toBe(true);
     expect(canPublish(report(), draft())).toBe(false);
@@ -219,15 +221,52 @@ describe('radreport domain', () => {
     ]);
   });
 
-  it('projects a draft from a revision', () => {
-    expect(draftFromRevision(revision({ reason: 'r' }), 'ref-1')).toMatchObject({
+  it('projects a draft from a revision and clears stale addendum reason', () => {
+    expect(draftFromRevision(revision({ reason: 'r' }), 'ref-1')).toEqual({
       referrer: 'ref-1',
       patientId: 'pat-1',
       studyInstanceUid: 'study-1',
-      reason: 'r',
+      technique: 'CT',
+      comparison: 'None',
+      findings: 'Finding',
+      impression: 'Impression',
+      followUp: 'Follow up',
+      attestation: 'I attest',
+      signedAt: '2026-01-01T00:00:00Z',
       templateVersion: 'v1',
+      reason: '',
     });
-    expect(draftFromRevision(revision({ patientId: null, studyInstanceUid: null, technique: null, comparison: null, findings: null, impression: null, followUp: null, attestation: null, signedAt: null, templateVersion: null, reason: null }), 'ref-1').patientId).toBe('');
+    expect(
+      draftFromRevision(
+        revision({
+          patientId: null,
+          studyInstanceUid: null,
+          technique: null,
+          comparison: null,
+          findings: null,
+          impression: null,
+          followUp: null,
+          attestation: null,
+          signedAt: null,
+          templateVersion: null,
+          reason: null,
+        }),
+        'ref-1',
+      ),
+    ).toEqual({
+      referrer: 'ref-1',
+      patientId: '',
+      studyInstanceUid: '',
+      technique: '',
+      comparison: '',
+      findings: '',
+      impression: '',
+      followUp: '',
+      attestation: '',
+      signedAt: '',
+      templateVersion: 'v1',
+      reason: '',
+    });
   });
 
   it('formats revision labels', () => {

@@ -42,6 +42,8 @@ interface LoadedReport {
   revisions: InterpretationRevision[];
   openAddenda: AddendumReceiptWire[];
   overdueAddenda: AddendumReceiptWire[];
+  /** True when open/overdue addenda lookup failed; report remains visible with warning. */
+  addendaLookupFailed: boolean;
 }
 
 /** Normalize unexpected rejection to a typed transport failure. */
@@ -99,17 +101,18 @@ async function loadReport(orderId: string, organizationId: string): Promise<Load
     ),
   ]);
 
-  const open = openResult.value;
-  const overdue = overdueResult.value;
+  const open = openResult.ok ? openResult.value : [];
+  const overdue = overdueResult.ok ? overdueResult.value : [];
+  const addendaLookupFailed = !openResult.ok || !overdueResult.ok;
   if (!reportResult.ok) {
     if (isMissingReport(reportResult.error)) {
-      return { report: undefined, revisions: [], openAddenda: open, overdueAddenda: overdue };
+      return { report: undefined, revisions: [], openAddenda: open, overdueAddenda: overdue, addendaLookupFailed };
     }
     throw reportResult.error;
   }
   const overdueSet = overdueVersionSet(overdue.map((r) => ({ orderId: r.orderId, version: r.version })), orderId);
   const revisions = revisionsResult.ok ? revisionsResult.value.map(toRevision) : reportResult.value.revisions.map(toRevision);
-  return { report: toReport(reportResult.value, overdueSet), revisions, openAddenda: open, overdueAddenda: overdue };
+  return { report: toReport(reportResult.value, overdueSet), revisions, openAddenda: open, overdueAddenda: overdue, addendaLookupFailed };
 }
 
 /** Draft snapshot kept for conflict compare/copy without losing typed work. */
@@ -162,7 +165,10 @@ function useRadReportPage() {
   const [cmd, setCmd] = useState<CommandState>(emptyCommandState);
 
   const result = useApi<LoadedReport>(
-    () => (orderId === '' ? Promise.resolve({ report: undefined, revisions: [], openAddenda: [], overdueAddenda: [] }) : loadReport(orderId, organizationId)),
+    () =>
+      orderId === ''
+        ? Promise.resolve({ report: undefined, revisions: [], openAddenda: [], overdueAddenda: [], addendaLookupFailed: false })
+        : loadReport(orderId, organizationId),
     [orderId, organizationId],
   );
 
@@ -182,10 +188,23 @@ function useRadReportPage() {
   }
 
   const { reload } = result;
-  const actions: FailureActions = { retry: reload, reload, compare: () => setCmd((s) => ({ ...s, draftView: 'compare' })), copy: () => setCmd((s) => ({ ...s, draftView: 'copy' })) };
+  function reloadAndClear(): void {
+    setCmd((s) => ({ ...s, error: undefined, draftView: 'none' }));
+    reload();
+  }
+  const actions: FailureActions = {
+    retry: reloadAndClear,
+    reload: reloadAndClear,
+    compare: () => {
+      setCmd((s) => ({ ...s, draftView: 'compare' }));
+    },
+    copy: () => {
+      setCmd((s) => ({ ...s, draftView: 'copy' }));
+    },
+  };
 
   async function runCommand(command: () => Promise<unknown>) {
-    setCmd((s) => ({ ...s, lastDraft: draftText(orderId, draft) }));
+    setCmd((s) => ({ ...s, error: undefined, draftView: 'none', lastDraft: draftText(orderId, draft) }));
     try {
       await command();
       setCmd({ error: undefined, announcement: radreportText(locale, 'commandSent'), lastDraft: draftText(orderId, draft), draftView: 'none' });
@@ -203,7 +222,8 @@ function useRadReportPage() {
   }
 
   const scopedAddenda = useMemo(() => scopeAddenda(loaded, orderId), [loaded, orderId]);
-  return { locale, orderId, draft, setDraft, cmd, result, actions, scopedAddenda, publishBody, addendumBody, runCommand, organizationId };
+  const addendaLookupFailed = loaded?.addendaLookupFailed ?? false;
+  return { locale, orderId, draft, setDraft, cmd, result, actions, scopedAddenda, addendaLookupFailed, publishBody, addendumBody, runCommand, organizationId };
 }
 
 function DraftDisclosure({ locale, draftView, value }: { locale: 'en' | 'ar'; draftView: DraftView; value: string }) {
@@ -221,12 +241,21 @@ function DraftDisclosure({ locale, draftView, value }: { locale: 'en' | 'ar'; dr
 export function RadReportPage() {
   const { tokens } = useTheme();
   const s = useRadReportPage();
-  const { locale, orderId, draft, setDraft, cmd, result, actions, scopedAddenda } = s;
+  const { locale, orderId, draft, setDraft, cmd, result, actions, scopedAddenda, addendaLookupFailed } = s;
   const ready = result.status === 'ready';
+
+  function onPublish(): void {
+    void s.runCommand(() => publishReport(s.publishBody(), s.organizationId));
+  }
+  function onAddAddendum(expectedVersion: number): void {
+    void s.runCommand(() => addAddendum(orderId, s.addendumBody(expectedVersion), s.organizationId));
+  }
+
   return (
     <div style={{ display: 'grid', gap: tokens.spacing.lg }}>
       <p role="status" data-testid="radreport-announcement">{cmd.announcement}</p>
       {cmd.error ? <div data-testid="radreport-command-error">{failureView(cmd.error, actions)}</div> : null}
+      {addendaLookupFailed ? <p role="alert" data-testid="addenda-lookup-warning">{radreportText(locale, 'addendaLookupFailed')}</p> : null}
       {cmd.draftView !== 'none' ? <DraftDisclosure locale={locale} draftView={cmd.draftView} value={cmd.lastDraft} /> : null}
       {result.status === 'loading' ? <LoadingState /> : null}
       {result.status === 'error' ? failureView(result.error, actions) : null}
@@ -239,8 +268,8 @@ export function RadReportPage() {
           addenda={scopedAddenda}
           draft={draft}
           onDraftChange={setDraft}
-          onPublish={() => { void s.runCommand(() => publishReport(s.publishBody(), s.organizationId)); }}
-          onAddAddendum={(expectedVersion) => { void s.runCommand(() => addAddendum(orderId, s.addendumBody(expectedVersion), s.organizationId)); }}
+          onPublish={onPublish}
+          onAddAddendum={onAddAddendum}
           onAcknowledge={(version) => { void s.runCommand(() => acknowledgeAddendum(orderId, version, s.organizationId)); }}
           onOpenCriticalWorkflow={() => { navigate('/results/critical'); }}
         />
