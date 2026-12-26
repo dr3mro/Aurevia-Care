@@ -311,9 +311,9 @@ export function PatientReleasePanel(props: PatientReleasePanelProps) {
       // Only send fields relevant to the selected kind so a hidden stale value cannot leak.
       const body: AuthorizeReleaseBody = {
         revisionId: props.revisionId, revisionVersion: props.revisionVersion, patientId: props.patientId, policyVersion: props.policyVersion, kind,
-        effectiveFrom: kind === 'TIMED' && hasReason(effectiveFrom) ? effectiveFrom : null,
-        holdReason: kind === 'HOLD' && hasReason(holdReason) ? holdReason : null,
-        holdExpiresAt: kind === 'HOLD' && hasReason(holdExpiresAt) ? holdExpiresAt : null,
+        effectiveFrom: kind === 'TIMED' ? effectiveFrom : null,
+        holdReason: kind === 'HOLD' ? holdReason : null,
+        holdExpiresAt: kind === 'HOLD' ? holdExpiresAt : null,
       };
       const created = await api.authorizeRelease(body, props.organizationId, submissionIdempotencyKey);
       s.setRelease(created); s.setConflict(false); s.setStatus(releaseText(locale, 'authorizedOk')); setKind('IMMEDIATE'); setEffectiveFrom(''); setHoldReason(''); setHoldExpiresAt('');

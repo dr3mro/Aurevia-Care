@@ -155,6 +155,24 @@ describe('parsePatientRelease', () => {
     expect(parsePatientRelease({ ...makeRelease(), holdReason: 5 })).toBeNull();
     expect(parsePatientRelease({ ...makeRelease(), reviewedAt: true })).toBeNull();
   });
+
+  it('rejects when any required release field is missing or invalid', () => {
+    const base = makeRelease() as unknown as Record<string, unknown>;
+    const requiredStrings = ['id', 'organizationId', 'patientId', 'revisionId', 'issuingOrganizationId', 'effectiveFrom', 'createdBy', 'createdAt'] as const;
+    for (const field of requiredStrings) {
+      const missing = Object.fromEntries(Object.entries(base).filter(([k]) => k !== field));
+      expect(parsePatientRelease(missing)).toBeNull();
+      expect(parsePatientRelease({ ...base, [field]: '' })).toBeNull();
+      expect(parsePatientRelease({ ...base, [field]: 1 })).toBeNull();
+    }
+    const requiredInts = ['revisionVersion', 'policyVersion', 'version'] as const;
+    for (const field of requiredInts) {
+      const missing = Object.fromEntries(Object.entries(base).filter(([k]) => k !== field));
+      expect(parsePatientRelease(missing)).toBeNull();
+      expect(parsePatientRelease({ ...base, [field]: '1' })).toBeNull();
+      expect(parsePatientRelease({ ...base, [field]: 1.5 })).toBeNull();
+    }
+  });
 });
 
 describe('parseReleaseEvent', () => {
@@ -206,6 +224,8 @@ describe('parseReleaseEvent', () => {
       expect(parseReleaseEvent({ ...base, [field]: '' })).toBeNull();
       expect(parseReleaseEvent({ ...base, [field]: 1 })).toBeNull();
     }
+    expect(parseReleaseEvent({ ...base, reason: 123 })).toBeNull();
+    expect(parseReleaseEvent({ ...base, reason: true })).toBeNull();
   });
 
   it('rejects invalid payloads', () => {
