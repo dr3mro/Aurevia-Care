@@ -60,7 +60,7 @@ class OrderServiceTest {
         repository = mock(OrderRepository.class);
         audit = mock(AuditAppender.class);
         TransactionTemplate transactions = mock(TransactionTemplate.class);
-        service = new OrderService(repository, audit, transactions,
+        service = new OrderService(repository, mock(com.aurevia.exchange.response.ExchangeResponseRepository.class), audit, transactions,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         doAnswer(invocation -> {
             TransactionCallback<?> callback = invocation.getArgument(0);

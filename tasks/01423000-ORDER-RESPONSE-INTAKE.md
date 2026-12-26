@@ -1,5 +1,6 @@
-- [-] ORDER-RESPONSE-INTAKE · API: create the recipient's response record when an order is released
-  - agent: swarm-3
+- [x] ORDER-RESPONSE-INTAKE · API: create the recipient's response record when an order is released
+  - pr: #2143
+  - evidence: PR #2143; integrator ran scripts/integrator-gate.sh on the merge result (tool evidence); Delivery re-verifies main after the push; notes in docs/swarm/ORDER-RESPONSE-INTAKE.md; simulated review only
   - attempts: 2
   - priority: high
   - requirements: XCH-01, XCH-02, XCH-03

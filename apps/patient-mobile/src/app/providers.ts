@@ -24,6 +24,7 @@ import type {
   EnrollmentStrings,
   LockoutStrings,
   RecoveryStrings,
+  StepUpStrings,
   SupportStrings,
 } from '../features/enrollment/screens';
 import type { DeliveryFacts, InstructionView } from '../features/acknowledgments/types';
@@ -432,6 +433,8 @@ interface PlaceholderStrings {
   readonly lockout: LockoutStrings;
   /** Support request screen labels. */
   readonly support: SupportStrings;
+  /** Step-up prompt labels. */
+  readonly stepUp: StepUpStrings;
 }
 
 /** Placeholder strings with identical keys in both supported languages. */
@@ -471,6 +474,14 @@ const STRINGS: Record<Locale, PlaceholderStrings> = {
       tooLong: 'Description is too long.',
       phi: 'Remove phone numbers or email addresses.',
     },
+    stepUp: {
+      unlink: 'Re-authenticate to remove this chart link.',
+      changeContact: 'Re-authenticate to change your contact details.',
+      confirm: 'Confirm',
+      cancel: 'Cancel',
+      success: 'Change confirmed.',
+      error: 'We could not complete that change. Please try again.',
+    },
   },
   ar: {
     enrollment: {
@@ -507,6 +518,14 @@ const STRINGS: Record<Locale, PlaceholderStrings> = {
       tooLong: 'الوصف طويل جداً.',
       phi: 'احذف أرقام الهواتف أو عناوين البريد الإلكتروني.',
     },
+    stepUp: {
+      unlink: 'أعد المصادقة لإزالة ربط هذا السجل.',
+      changeContact: 'أعد المصادقة لتغيير بيانات الاتصال.',
+      confirm: 'تأكيد',
+      cancel: 'إلغاء',
+      success: 'تم تأكيد التغيير.',
+      error: 'تعذّر إتمام هذا التغيير. يُرجى المحاولة مرة أخرى.',
+    },
   },
 };
 
@@ -528,4 +547,9 @@ export function placeholderLockoutStrings(locale: Locale): LockoutStrings {
 /** Placeholder labels for the support request screen. */
 export function placeholderSupportStrings(locale: Locale): SupportStrings {
   return STRINGS[locale].support;
+}
+
+/** Placeholder labels for the step-up prompt. */
+export function placeholderStepUpStrings(locale: Locale): StepUpStrings {
+  return STRINGS[locale].stepUp;
 }
