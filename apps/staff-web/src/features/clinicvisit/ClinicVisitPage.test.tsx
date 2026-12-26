@@ -384,15 +384,16 @@ describe('ClinicVisitPage role gating, assignment, and handoff', () => {
 });
 
 describe('ClinicVisitPage vitals, encounter, and appointment lifecycle', () => {
-  it('blocks reception vitals submit and persists clinician vitals to chart entries', async () => {
+  it('blocks reception vitals submit', () => {
     useRoleMock.mockReturnValue('reception');
-    const first = wrap(<ClinicVisitPage />);
+    wrap(<ClinicVisitPage />);
     const vitalsForm = screen.getByRole('button', { name: 'Record vitals' }).closest('form');
     if (vitalsForm === null) { throw new Error('missing vitals form'); }
     fireEvent.submit(vitalsForm);
     expect(screen.getAllByText('Reception cannot record vitals.').length).toBeGreaterThan(0);
-    first.unmount();
+  });
 
+  it('validates and persists clinician vitals to chart entries', async () => {
     useRoleMock.mockReturnValue('clinician');
     wrap(<ClinicVisitPage />);
     fireEvent.click(screen.getByRole('button', { name: 'Record vitals' }));
