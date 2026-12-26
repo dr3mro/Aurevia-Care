@@ -4,6 +4,7 @@ import {
   differenceKey,
   formatValue,
   formatWithdrawalTime,
+  lifecycleStateKey,
   releaseMessage,
   releaseKeys,
   releaseMessages,
@@ -45,6 +46,12 @@ describe('LAB-02 bilingual release bundle', () => {
     }
   });
 
+  it('omits syntheticNotice from live release messages', () => {
+    expect(releaseKeys as readonly string[]).not.toContain('syntheticNotice');
+    expect('syntheticNotice' in releaseMessages.en).toBe(false);
+    expect('syntheticNotice' in releaseMessages.ar).toBe(false);
+  });
+
   it('looks up a label in either locale', () => {
     expect(releaseText('en', 'title')).toBe('Laboratory report release and corrections');
     expect(releaseText('ar', 'stateWithdrawn')).toBe('مُسحوب');
@@ -72,11 +79,16 @@ describe('LAB-02 release label mappings', () => {
     expect(differenceKey('removed')).toBe('changeRemoved');
   });
 
-  it('maps every report state to a word key', () => {
+  it('maps every report state and lifecycle state to a word key', () => {
     expect(stateKey('preliminary')).toBe('statePreliminary');
     expect(stateKey('final')).toBe('stateFinal');
     expect(stateKey('corrected')).toBe('stateCorrected');
     expect(stateKey('withdrawn')).toBe('stateWithdrawn');
+    expect(lifecycleStateKey('HELD')).toBe('stateHeld');
+    expect(lifecycleStateKey('AUTHORIZED')).toBe('stateFinal');
+    expect(lifecycleStateKey('WITHDRAWN')).toBe('stateWithdrawn');
+    expect(lifecycleStateKey('CORRECTED')).toBe('stateCorrected');
+    expect(lifecycleStateKey('UNKNOWN')).toBe('stateUnknown');
   });
 
   it('maps both visibility outcomes to a word key', () => {

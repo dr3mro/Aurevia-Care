@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RouterProvider } from '../../app/router';
+import { SessionContext } from '../../components/SessionContext';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import type { Locale } from '../../i18n/messages';
 import { ThemeProvider } from '../../theme/ThemeProvider';
@@ -24,8 +25,8 @@ function makeRelease(overrides: Record<string, unknown> = {}) {
   return {
     releaseId: 'rel-1',
     revisionId: 'rev-1',
-    revisionVersion: 1,
-    releaseState: 'RELEASED',
+    revisionVersion: 3,
+    releaseState: 'AUTHORIZED',
     issuingOrganizationId: 'org-1',
     effectiveFrom: '2026-11-21T10:00:00Z',
     patientVisibleNow: true,
@@ -35,14 +36,29 @@ function makeRelease(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function renderPage(options: { locale?: Locale; id?: string; actor?: string } = {}) {
+function renderPage(
+  options: {
+    locale?: Locale;
+    id?: string;
+    actor?: string;
+    onSessionExpired?: () => void;
+    onSignIn?: () => void;
+  } = {},
+) {
+  const onSessionExpired = options.onSessionExpired ?? vi.fn();
+  const onSignIn = options.onSignIn ?? vi.fn();
   return render(
     <ThemeProvider>
-      <I18nProvider initialLocale={options.locale ?? 'en'}>
-        <RouterProvider initialPath={`/lab/release/${options.id ?? 'rel-1'}`} patterns={['/lab/release/:id']}>
-          <ReleasePage actor={options.actor} />
-        </RouterProvider>
-      </I18nProvider>
+      <SessionContext.Provider value={{ onSessionExpired, onSignIn }}>
+        <I18nProvider initialLocale={options.locale ?? 'en'}>
+          <RouterProvider
+            initialPath={`/lab/release/${options.id ?? 'rel-1'}`}
+            patterns={['/lab/release/:id', '/lab/release']}
+          >
+            <ReleasePage actor={options.actor} />
+          </RouterProvider>
+        </I18nProvider>
+      </SessionContext.Provider>
     </ThemeProvider>,
   );
 }
@@ -54,132 +70,277 @@ describe('LAB-02 release page (API-connected)', () => {
     readReleaseHistory.mockResolvedValue([]);
   });
 
-  it('loads a real release by route ID and renders ready state', async () => {
+  it('loads an AUTHORIZED release, forwards AbortSignal, and omits synthetic notice', async () => {
     renderPage();
     expect(await screen.findByText('Laboratory report release and corrections')).toBeTruthy();
     expect(screen.getByTestId('release-state').textContent).toContain('Final');
+    expect(screen.getByTestId('release-status-patient').textContent).toContain('Released');
+    expect(screen.queryByText(/Synthetic data only/i)).toBeNull();
+    expect(readRelease.mock.calls[0]?.[2]).toBeInstanceOf(AbortSignal);
   });
 
-  it('withdraws through API and shows withdrawn state from response', async () => {
-    withdrawRelease.mockResolvedValue(
-      makeRelease({ releaseState: 'WITHDRAWN', withdrawalNotice: 'Wrong accession', revisionVersion: 2 }),
+  it('shows HELD and timed AUTHORIZED releases as withheld from the patient', async () => {
+    readRelease.mockResolvedValueOnce(makeRelease({ releaseState: 'HELD', patientVisibleNow: false }));
+    const first = renderPage({ id: 'rel-held' });
+    expect((await screen.findByTestId('release-state')).textContent).toContain('Held for review');
+    expect(screen.getByTestId('release-status-patient').textContent).toContain('Not visible');
+    expect(screen.queryByRole('button', { name: 'Record correction' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Withdraw report' })).toBeTruthy();
+    first.unmount();
+
+    readRelease.mockResolvedValueOnce(makeRelease({ releaseState: 'AUTHORIZED', patientVisibleNow: false }));
+    renderPage({ id: 'rel-timed' });
+    expect((await screen.findByTestId('release-status-patient')).textContent).toContain('Not visible');
+    expect(screen.getByRole('button', { name: 'Record correction' })).toBeTruthy();
+  });
+
+  it('clears override view, drafts, status, and errors when switching releaseId', async () => {
+    readRelease.mockImplementation((id: string) =>
+      Promise.resolve(
+        id === 'rel-1'
+          ? makeRelease({ releaseId: 'rel-1', revisionId: 'rev-1', releaseState: 'AUTHORIZED' })
+          : makeRelease({ releaseId: 'rel-2', revisionId: 'rev-9', releaseState: 'AUTHORIZED' }),
+      ),
     );
-    renderPage({ actor: 'lab-user' });
-    await screen.findByText('Laboratory report release and corrections');
-    fireEvent.change(screen.getByLabelText('Reason for withdrawal (required)'), { target: { value: 'Wrong accession' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Withdraw report' }));
-
-    await waitFor(() => expect(withdrawRelease).toHaveBeenCalled());
-    expect((await screen.findByTestId('withdrawn-notice')).textContent).toContain('Wrong accession');
-    expect(screen.getByTestId('release-state').textContent).toContain('Withdrawn');
-  });
-
-  it('keeps typed withdrawal reason on stale version conflict and shows no success', async () => {
-    withdrawRelease.mockRejectedValue(new TransportError('conflict', { correlationId: 'c1', code: 'STALE', retryAfterSeconds: undefined }));
-    renderPage();
-    await screen.findByText('Laboratory report release and corrections');
-    fireEvent.change(screen.getByLabelText('Reason for withdrawal (required)'), { target: { value: 'Wrong accession' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Withdraw report' }));
-
-    expect((await screen.findByTestId('release-error')).textContent).toContain('changed by someone else');
-    expect(screen.queryByTestId('withdrawn-notice')).toBeNull();
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Reason for withdrawal (required)').value).toBe('Wrong accession');
-  });
-
-  it('keeps typed correction values on precondition-required and shows no success', async () => {
-    correctRelease.mockRejectedValue(new TransportError('precondition-required', { correlationId: 'c-pre', code: 'PRECOND', retryAfterSeconds: undefined }));
-    renderPage();
-    await screen.findByText('Laboratory report release and corrections');
-    fireEvent.change(screen.getByLabelText('Reason for correction (required)'), { target: { value: 'Fix' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Record correction' }));
-
-    expect((await screen.findByTestId('release-error')).textContent).toContain('changed by someone else');
-    expect(screen.queryByTestId('correction-status')).toBeNull();
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Reason for correction (required)').value).toBe('Fix');
-  });
-
-  it('failed correction is never shown as saved and keeps typed values', async () => {
-    correctRelease.mockRejectedValue(new TransportError('server', { correlationId: 'c2', code: 'ERR', retryAfterSeconds: undefined }));
-    renderPage();
-    await screen.findByText('Laboratory report release and corrections');
-    fireEvent.change(screen.getByLabelText('Reason for correction (required)'), { target: { value: 'Fix' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Record correction' }));
-
-    expect(await screen.findByTestId('release-error')).toBeTruthy();
-    expect(screen.queryByTestId('correction-status')).toBeNull();
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Reason for correction (required)').value).toBe('Fix');
-  });
-
-  it('correction action shows corrected state from API response', async () => {
-    correctRelease.mockResolvedValue(
-      makeRelease({ correctionContext: 'corrected by lab', revisionVersion: 2 }),
+    withdrawRelease.mockResolvedValueOnce(
+      makeRelease({ releaseId: 'rel-1', releaseState: 'WITHDRAWN', withdrawalNotice: 'Wrong patient', patientVisibleNow: false }),
     );
-    renderPage({ actor: 'lab-user' });
-    await screen.findByText('Laboratory report release and corrections');
-    fireEvent.change(screen.getByLabelText('What changed'), { target: { value: 'Fixed K value' } });
-    fireEvent.change(screen.getByLabelText('Reason for correction (required)'), { target: { value: 'Transcription error' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Record correction' }));
-
-    await waitFor(() => expect(correctRelease).toHaveBeenCalled());
-    const body = correctRelease.mock.calls[0]?.[1] as { reason: string };
-    expect(body.reason).toBe('Fixed K value\nTranscription error');
-    expect((await screen.findByTestId('correction-status')).textContent).toContain('Corrected by lab-user');
-    expect(screen.getByTestId('release-state').textContent).toContain('Corrected');
-  });
-
-  it('shows 404/forbidden/401 errors via state view', async () => {
-    readRelease.mockRejectedValue(new TransportError('forbidden', { correlationId: 'c3', code: 'FORBIDDEN', retryAfterSeconds: undefined }));
-    renderPage();
-    expect(await screen.findByRole('alert')).toBeTruthy();
-  });
-
-  it('renders loading and then empty state when release missing', async () => {
-    readRelease.mockResolvedValue(null);
-    renderPage();
-    expect(await screen.findByText('Nothing to show')).toBeTruthy();
-  });
-
-  it('localizes the page to Arabic', async () => {
-    renderPage({ locale: 'ar' });
-    expect(await screen.findByText('إصدار تقارير المختبر والتصحيحات')).toBeTruthy();
-  });
-
-  it('handles non-TransportError failures and null withdrawal notice', async () => {
-    withdrawRelease.mockRejectedValue(new Error('boom'));
-    readRelease.mockResolvedValue(makeRelease({ correctionContext: '' }));
-    renderPage({ actor: '' });
-    await screen.findByText('Laboratory report release and corrections');
-    fireEvent.change(screen.getByLabelText('Reason for withdrawal (required)'), { target: { value: 'reason' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Withdraw report' }));
-    expect(await screen.findByTestId('release-error')).toBeTruthy();
-  });
-
-  it('uses releaseId prop and shows withdrawn notice with null reason fallback', async () => {
-    readRelease.mockResolvedValue(makeRelease({ releaseState: 'WITHDRAWN', withdrawalNotice: null }));
-    render(
+    const { rerender } = render(
       <ThemeProvider>
         <I18nProvider initialLocale="en">
-          <RouterProvider initialPath="/lab/release/ignored" patterns={['/lab/release/:id']}>
-            <ReleasePage releaseId="rel-1" actor="nurse" />
+          <RouterProvider initialPath="/lab/release/rel-1" patterns={['/lab/release/:id', '/lab/release']}>
+            <ReleasePage releaseId="rel-1" actor="lab-user" />
           </RouterProvider>
         </I18nProvider>
       </ThemeProvider>,
     );
+    await screen.findByText('Laboratory report release and corrections');
+    fireEvent.change(screen.getByLabelText('Replacement revision ID (required)'), { target: { value: 'rev-draft' } });
+    fireEvent.change(screen.getByLabelText('Reason for withdrawal (required)'), { target: { value: 'Wrong patient' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw report' }));
     expect(await screen.findByTestId('withdrawn-notice')).toBeTruthy();
+
+    rerender(
+      <ThemeProvider>
+        <I18nProvider initialLocale="en">
+          <RouterProvider initialPath="/lab/release/rel-2" patterns={['/lab/release/:id', '/lab/release']}>
+            <ReleasePage releaseId="rel-2" actor="lab-user" />
+          </RouterProvider>
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+    await waitFor(() => expect(screen.queryByTestId('withdrawn-notice')).toBeNull());
+    expect(screen.getByTestId('release-state').textContent).toContain('Final');
+    expect(screen.getByLabelText<HTMLInputElement>('Replacement revision ID (required)').value).toBe('');
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Reason for withdrawal (required)').value).toBe('');
   });
 
-  it('handles missing route id fallback', async () => {
-    readRelease.mockRejectedValue(new TransportError('not-found', { correlationId: 'c', code: 'NOT_FOUND', retryAfterSeconds: undefined }));
+  it('corrects with distinct replacement revisionId, sends If-Match releaseVersion ?? 1, and clears drafts on success', async () => {
+    correctRelease.mockResolvedValueOnce(
+      makeRelease({ releaseState: 'AUTHORIZED', revisionId: 'rev-2', revisionVersion: 4, correctionContext: 'corrected from rel-1' }),
+    );
+    renderPage({ actor: 'lab-user' });
+    await screen.findByText('Laboratory report release and corrections');
+
+    fireEvent.change(screen.getByLabelText('Replacement revision ID (required)'), { target: { value: 'rev-1' } });
+    fireEvent.change(screen.getByLabelText('Reason for correction (required)'), { target: { value: 'Transcription error' } });
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Record correction' }).disabled).toBe(true);
+
+    fireEvent.change(screen.getByLabelText('Replacement revision ID (required)'), { target: { value: 'rev-2' } });
+    fireEvent.change(screen.getByLabelText('What changed'), { target: { value: 'Fixed K value' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record correction' }));
+
+    await waitFor(() => expect(correctRelease).toHaveBeenCalledTimes(1));
+    expect(correctRelease.mock.calls[0]?.[1]).toEqual({
+      correctedRevisionId: 'rev-2',
+      correctedRevisionVersion: 4,
+      reason: 'Fixed K value\nTranscription error',
+    });
+    expect(correctRelease.mock.calls[0]?.[2]).toBe(1);
+    expect((await screen.findByTestId('correction-status')).textContent).toContain('Corrected by lab-user');
+    expect(screen.getByTestId('release-state').textContent).toContain('Corrected');
+    expect(screen.getByLabelText<HTMLInputElement>('Replacement revision ID (required)').value).toBe('');
+  });
+
+  it('uses explicit releaseVersion when emitted by backend and handles reason-only correction', async () => {
+    readRelease.mockResolvedValueOnce(makeRelease({ releaseVersion: 4 }));
+    correctRelease.mockResolvedValueOnce(makeRelease({ releaseVersion: 5, revisionId: 'rev-2', revisionVersion: 4 }));
+    renderPage({ actor: 'lab-user' });
+    await screen.findByText('Laboratory report release and corrections');
+    fireEvent.change(screen.getByLabelText('Replacement revision ID (required)'), { target: { value: 'rev-2' } });
+    fireEvent.change(screen.getByLabelText('Reason for correction (required)'), { target: { value: 'Only reason' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record correction' }));
+
+    await waitFor(() => expect(correctRelease).toHaveBeenCalledTimes(1));
+    expect(correctRelease.mock.calls[0]?.[1]).toEqual({
+      correctedRevisionId: 'rev-2',
+      correctedRevisionVersion: 4,
+      reason: 'Only reason',
+    });
+    expect(correctRelease.mock.calls[0]?.[2]).toBe(4);
+  });
+
+  it('withdraws through API and shows terminal withdrawn state', async () => {
+    withdrawRelease.mockResolvedValueOnce(
+      makeRelease({ releaseState: 'WITHDRAWN', withdrawalNotice: 'Wrong accession', patientVisibleNow: false, releaseVersion: 2 }),
+    );
+    renderPage({ actor: 'lab-user' });
+    await screen.findByText('Laboratory report release and corrections');
+    fireEvent.change(screen.getByLabelText('Reason for withdrawal (required)'), { target: { value: 'Wrong accession' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw report' }));
+
+    await waitFor(() => expect(withdrawRelease).toHaveBeenCalledTimes(1));
+    expect(withdrawRelease.mock.calls[0]?.[2]).toBe(1);
+    expect((await screen.findByTestId('withdrawn-notice')).textContent).toContain('Wrong accession');
+    expect(screen.getByTestId('release-state').textContent).toContain('Withdrawn');
+    expect(screen.queryByRole('button', { name: 'Record correction' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Withdraw report' })).toBeNull();
+  });
+});
+
+describe('LAB-02 release page resilience, errors, and lifecycle', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    readRelease.mockResolvedValue(makeRelease());
+    readReleaseHistory.mockResolvedValue([]);
+  });
+
+  it('guards against same-tick double-click and warns on beforeunload when dirty', async () => {
+    let resolveWithdraw: ((value: unknown) => void) | undefined;
+    withdrawRelease.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveWithdraw = resolve; }),
+    );
+    renderPage();
+    await screen.findByText('Laboratory report release and corrections');
+
+    const clean = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByLabelText('Reason for withdrawal (required)'), { target: { value: 'bad' } });
+    const dirty = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirty);
+    expect(dirty.defaultPrevented).toBe(true);
+
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Withdraw report' });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(withdrawRelease).toHaveBeenCalledTimes(1);
+    resolveWithdraw?.(makeRelease({ releaseState: 'WITHDRAWN', withdrawalNotice: 'bad', patientVisibleNow: false }));
+    await screen.findByTestId('withdrawn-notice');
+    await waitFor(() => {
+      const after = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(after);
+      expect(after.defaultPrevented).toBe(false);
+    });
+  });
+
+  it('keeps typed drafts and shows localized errors for conflict, precondition, forbidden, 401, invalid, and server failures', async () => {
+    const onSessionExpired = vi.fn();
+    renderPage({ onSessionExpired });
+    await screen.findByText('Laboratory report release and corrections');
+    fireEvent.change(screen.getByLabelText('Reason for withdrawal (required)'), { target: { value: 'Wrong accession' } });
+
+    withdrawRelease.mockRejectedValueOnce(new TransportError('conflict', { correlationId: 'c1', code: 'STALE', retryAfterSeconds: undefined }));
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw report' }));
+    expect((await screen.findByTestId('release-error')).textContent).toContain('changed by someone else');
+
+    withdrawRelease.mockRejectedValueOnce(new TransportError('precondition-required', { correlationId: 'c2', code: 'PRECOND', retryAfterSeconds: undefined }));
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw report' }));
+    expect((await screen.findByTestId('release-error')).textContent).toContain('changed by someone else');
+
+    withdrawRelease.mockRejectedValueOnce(new TransportError('forbidden', { correlationId: 'c3', code: 'FORBIDDEN', retryAfterSeconds: undefined }));
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw report' }));
+    expect((await screen.findByTestId('release-error')).textContent).toContain('permission');
+
+    withdrawRelease.mockRejectedValueOnce(new TransportError('session-expired', { correlationId: 'c4', code: 'UNAUTH', retryAfterSeconds: undefined }));
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw report' }));
+    expect((await screen.findByTestId('release-error')).textContent).toContain('session has expired');
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+
+    withdrawRelease.mockRejectedValueOnce(new TransportError('invalid', { correlationId: 'c5', code: 'INVALID', retryAfterSeconds: undefined }));
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw report' }));
+    expect((await screen.findByTestId('release-error')).textContent).toContain('rejected this release input');
+
+    withdrawRelease.mockRejectedValueOnce(new Error('boom'));
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw report' }));
+    expect((await screen.findByTestId('release-error')).textContent).toContain('could not be saved');
+
+    expect(screen.queryByTestId('withdrawn-notice')).toBeNull();
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Reason for withdrawal (required)').value).toBe('Wrong accession');
+  });
+
+  it('localizes mutation errors to Arabic and keeps drafts on failed correction', async () => {
+    correctRelease.mockRejectedValueOnce(new TransportError('conflict', { correlationId: 'c-ar', code: 'STALE', retryAfterSeconds: undefined }));
+    renderPage({ locale: 'ar' });
+    await screen.findByText('إصدار تقارير المختبر والتصحيحات');
+    fireEvent.change(screen.getByLabelText('معرّف المراجعة البديلة (مطلوب)'), { target: { value: 'rev-2' } });
+    fireEvent.change(screen.getByLabelText('سبب التصحيح (مطلوب)'), { target: { value: 'تصحيح' } });
+    fireEvent.click(screen.getByRole('button', { name: 'تسجيل التصحيح' }));
+    expect((await screen.findByTestId('release-error')).textContent).toContain('تم تغيير هذا الإصدار');
+    expect(screen.getByLabelText<HTMLTextAreaElement>('سبب التصحيح (مطلوب)').value).toBe('تصحيح');
+  });
+
+  it('reports 401 load error to SessionContext and renders EmptyState on empty id or null response', async () => {
+    const onSessionExpired = vi.fn();
+    const onSignIn = vi.fn();
+    readRelease.mockRejectedValueOnce(new TransportError('session-expired', { correlationId: 'c-s', code: 'UNAUTH', retryAfterSeconds: undefined }));
+    const first = renderPage({ onSessionExpired, onSignIn });
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(onSignIn).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    readRelease.mockResolvedValueOnce(null);
+    const second = renderPage();
+    expect(await screen.findByText('Nothing to show')).toBeTruthy();
+    second.unmount();
+
+    vi.clearAllMocks();
     render(
       <ThemeProvider>
         <I18nProvider initialLocale="en">
-          <RouterProvider initialPath="/lab/release/" patterns={['/lab/release/:id']}>
+          <RouterProvider initialPath="/lab/release" patterns={['/lab/release']}>
             <ReleasePage />
           </RouterProvider>
         </I18nProvider>
       </ThemeProvider>,
     );
-    expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(readRelease).toHaveBeenCalledWith('', expect.any(String));
+    expect(screen.getByText('Nothing to show')).toBeTruthy();
+    expect(readRelease).not.toHaveBeenCalled();
+  });
+
+  it('shows withdrawn notice with null reason fallback and ignores unmount races', async () => {
+    readRelease.mockResolvedValueOnce(makeRelease({ releaseState: 'WITHDRAWN', withdrawalNotice: null, patientVisibleNow: false }));
+    const first = renderPage({ actor: 'nurse' });
+    expect(await screen.findByTestId('withdrawn-notice')).toBeTruthy();
+    first.unmount();
+
+    let resolveWithdraw: ((value: unknown) => void) | undefined;
+    withdrawRelease.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveWithdraw = resolve; }),
+    );
+    const second = renderPage();
+    await screen.findByText('Laboratory report release and corrections');
+    fireEvent.change(screen.getByLabelText('Reason for withdrawal (required)'), { target: { value: 'reason' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw report' }));
+    second.unmount();
+    resolveWithdraw?.(makeRelease({ releaseState: 'WITHDRAWN' }));
+    await waitFor(() => expect(withdrawRelease).toHaveBeenCalledTimes(1));
+
+    let rejectWithdraw: ((reason?: unknown) => void) | undefined;
+    withdrawRelease.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => { rejectWithdraw = reject; }),
+    );
+    const third = renderPage();
+    await screen.findByText('Laboratory report release and corrections');
+    fireEvent.change(screen.getByLabelText('Reason for withdrawal (required)'), { target: { value: 'reason' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw report' }));
+    third.unmount();
+    rejectWithdraw?.(new TransportError('server', { correlationId: 'c-u', code: 'ERR', retryAfterSeconds: undefined }));
+    await waitFor(() => expect(withdrawRelease).toHaveBeenCalledTimes(2));
   });
 });
