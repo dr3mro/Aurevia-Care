@@ -129,6 +129,7 @@ describe('WEB-09 clause 4 — leaving with unsaved changes asks first', () => {
       .filter((file) => readFileSync(join(srcRoot, file), 'utf8').includes(leaveGuardToken))
       .sort();
     expect(guarded).toEqual([
+      'features/availability/AvailabilityAdminPage.tsx',
       'features/chart/NotePage.tsx',
       'features/pharmacyinbox/PharmacyItemPage.tsx',
       'features/staffmsg/settings/SettingsPage.tsx',
