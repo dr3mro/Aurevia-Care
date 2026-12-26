@@ -1,9 +1,9 @@
-- [-] WORKER-VALIDATION-SKEW · Validate a merged candidate so main-only tests cannot reject an older bundle
-  - agent: orca
+- [x] WORKER-VALIDATION-SKEW · Validate a merged candidate so main-only tests cannot reject an older bundle
   - scope: .github/workflows/swarm-worker.yml, scripts/swarm.py, scripts/tests/test_swarm.py, scripts/tests/test_swarm_cli_coverage.py, tasks/01334000-WORKER-VALIDATION-SKEW.md
   - details:
     Run 45837146301, task AUD-20261122-19, candidate 43a54efa was rejected by the tokenless validate job. The job overlays current main scripts onto the older candidate worktree, so a test added to main after the worker started failed against the candidate's older workflow file. Fix: merge fetched origin/main into the candidate tree before the overlay and re-copy trusted scripts; on merge conflict, report stale=true with a ::notice:: and do not consume an attempt. Make failures visible with a bounded grep of validate.log, PYTHONUNBUFFERED=1 and the first failing test name in the job summary. Check no other workflow has the same overlay skew. Keep candidate scripts unexecuted and never run candidate workflow files.
   - evidence:
+    On main in 2407180e0 and f4f91dbe4 (git history, checked 2026-12-25); the mark was never updated.
     Skills loaded by matched clause: aurevia-delivery (delivery loop), aurevia-debugger (failing gate), aurevia-github-workflow (workflow change), aurevia-senior-python (swarm.py helper and CLI), aurevia-senior-shell (workflow shell).
 
     Red first (tool): four structural tests added to `scripts/tests/test_swarm.py::WorkerValidationSkewTests`; `/opt/homebrew/bin/python3.15 -I -m unittest discover -s scripts/tests -p test_swarm.py -q` -> `FAILED (failures=3, errors=1)` before the workflow change, with `PYTHONUNBUFFERED: 1` and `git -C candidate-tree merge --no-edit origin/main` absent.

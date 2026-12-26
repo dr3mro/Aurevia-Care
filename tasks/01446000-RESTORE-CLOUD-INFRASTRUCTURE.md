@@ -1,5 +1,5 @@
 - [ ] RESTORE-CLOUD-INFRASTRUCTURE · Restore the infrastructure code for ECS, RDS and private S3
-  - attempts: 5
+  - attempts: 0
   - priority: high
   - requirements: OPS-02, OPS-04, OPS-06, WEB-01
   - scope: infra/cloud

@@ -1,6 +1,7 @@
-- [ ] RADIOLOGY-REPORT-WEB · Staff web: structured imaging report, addenda and overdue acknowledgments
+- [-] RADIOLOGY-REPORT-WEB · Staff web: structured imaging report, addenda and overdue acknowledgments
+  - agent: swarm-10
+  - attempts: 1
   - priority: high
-  - attempts: 0
   - requirements: RAD-01, XCH-05, WEB-09
   - scope: apps/staff-web/src/features/radreport
   - details:
