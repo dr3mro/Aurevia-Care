@@ -299,7 +299,7 @@ export function ReleaseStatusPanel({ state, locale }: ReleaseStatusPanelProps) {
 
 /** Props for the whole release screen. */
 export interface ReleaseScreenProps {
-  before: ReportRevision;
+  before: ReportRevision | null;
   after: ReportRevision;
   state: ReleaseState;
   withdrawal: WithdrawalDetail | null;
@@ -337,7 +337,7 @@ export function ReleaseScreen({
         <p>{releaseText(locale, 'syntheticNotice')}</p>
       </header>
       {withdrawal !== null ? <WithdrawnNotice detail={withdrawal} locale={locale} /> : null}
-      <SideBySideComparison before={before} after={after} locale={locale} />
+      {before ? <SideBySideComparison before={before} after={after} locale={locale} /> : null}
       <CorrectionForm
         values={correction}
         locale={locale}

@@ -1,5 +1,4 @@
-- [-] CLINIC-VISIT-FLOW-WEB · Staff web: visit worklist from check-in to encounter
-  - agent: swarm-5
+- [ ] CLINIC-VISIT-FLOW-WEB · Staff web: visit worklist from check-in to encounter
   - attempts: 2
   - priority: high
   - requirements: CLN-02, CLN-03, WEB-09

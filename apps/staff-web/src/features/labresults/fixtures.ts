@@ -12,67 +12,94 @@ export const entererSubject = 'synthetic.lab.technician';
 /** Subject of the independent synthetic user who may verify it. */
 export const verifierSubject = 'synthetic.lab.verifier';
 
-/** Fixed previous civil date so rendered strings are deterministic. */
-const PREVIOUS_DATE = '2026-09-14';
-
-/** A low haemoglobin with a large negative delta from the previous result. */
+/** A low haemoglobin result. */
 export const hemoglobin: ResultRow = {
   id: 'hemoglobin',
   testName: 'Hemoglobin',
-  value: 7.4,
+  kind: 'numeric',
+  presence: 'present',
+  value: '7.4',
+  qualifier: null,
   unit: 'g/dL',
-  referenceRange: '12.0–16.0',
+  textValue: null,
+  codedValue: null,
   flag: 'low',
-  previous: { value: 13.2, at: PREVIOUS_DATE },
-  enteredBy: entererSubject,
+  referenceRange: '12.0–16.0',
+  previous: null,
+  method: null,
+  instrument: null,
 };
 
-/** A critical potassium with a large positive delta; requires the notification step. */
+/** A critical potassium. */
 export const potassium: ResultRow = {
   id: 'potassium',
   testName: 'Potassium',
-  value: 6.8,
+  kind: 'numeric',
+  presence: 'present',
+  value: '6.8',
+  qualifier: null,
   unit: 'mmol/L',
-  referenceRange: '3.5–5.1',
+  textValue: null,
+  codedValue: null,
   flag: 'critical',
-  previous: { value: 4.2, at: PREVIOUS_DATE },
-  enteredBy: entererSubject,
+  referenceRange: '3.5–5.1',
+  previous: null,
+  method: null,
+  instrument: null,
 };
 
-/** A normal sodium with only a small delta; no warning is expected. */
+/** A normal sodium. */
 export const sodium: ResultRow = {
   id: 'sodium',
   testName: 'Sodium',
-  value: 139,
+  kind: 'numeric',
+  presence: 'present',
+  value: '139',
+  qualifier: null,
   unit: 'mmol/L',
-  referenceRange: '135–145',
+  textValue: null,
+  codedValue: null,
   flag: 'normal',
-  previous: { value: 138, at: PREVIOUS_DATE },
-  enteredBy: entererSubject,
+  referenceRange: '135–145',
+  previous: null,
+  method: null,
+  instrument: null,
 };
 
-/** A high blasts count whose previous value was zero, so no percentage exists. */
+/** A high blasts count. */
 export const blasts: ResultRow = {
   id: 'blasts',
   testName: 'Blasts',
-  value: 0.2,
+  kind: 'numeric',
+  presence: 'present',
+  value: '0.2',
+  qualifier: null,
   unit: '×10⁹/L',
-  referenceRange: '0.0–0.1',
+  textValue: null,
+  codedValue: null,
   flag: 'high',
-  previous: { value: 0, at: PREVIOUS_DATE },
-  enteredBy: entererSubject,
+  referenceRange: '0.0–0.1',
+  previous: null,
+  method: null,
+  instrument: null,
 };
 
-/** A first-time result with no previous value to compare. */
+/** A first-time result. */
 export const vitaminD: ResultRow = {
   id: 'vitamin-d',
   testName: 'Vitamin D',
-  value: 22,
+  kind: 'numeric',
+  presence: 'present',
+  value: '22',
+  qualifier: null,
   unit: 'ng/mL',
-  referenceRange: '20–50',
+  textValue: null,
+  codedValue: null,
   flag: 'normal',
+  referenceRange: '20–50',
   previous: null,
-  enteredBy: entererSubject,
+  method: null,
+  instrument: null,
 };
 
 /** The complete synthetic report, including one critical observation. */
@@ -81,11 +108,14 @@ export const syntheticReport: ResultReport = {
   accession: 'LAB-1042',
   status: 'preliminary',
   enteredBy: entererSubject,
-  enteredAt: '2026-11-21T09:40:00Z',
+  verifier: null,
+  specimenId: 'specimen-synth-01',
+  patientId: 'patient-synth-01',
+  version: 1,
   rows: [hemoglobin, potassium, sodium, blasts, vitaminD],
 };
 
-/** A report without any critical observation, used to prove the notification step is conditional. */
+/** A report without any critical observation. */
 export const nonCriticalReport: ResultReport = {
   ...syntheticReport,
   id: 'report-synthetic-02',
@@ -93,7 +123,7 @@ export const nonCriticalReport: ResultReport = {
   rows: [hemoglobin, sodium, vitaminD],
 };
 
-/** An empty report, used to exercise the explicit empty state. */
+/** An empty report. */
 export const emptyReport: ResultReport = {
   ...syntheticReport,
   id: 'report-synthetic-empty',

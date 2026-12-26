@@ -8,6 +8,7 @@ import {
   canAccessRoute,
   navigation,
   navigationFor,
+  navigationGroupsFor,
   navigationLabels,
   routeAccessRoles,
 } from './navigation';
@@ -50,6 +51,7 @@ describe('route access roles', () => {
     expect(routeAccessRoles('/admin/facilities')).toEqual(['tenant_admin']);
     expect(routeAccessRoles('/operations/exports')).toEqual(['tenant_admin']);
     expect(routeAccessRoles('/operations/imports')).toEqual(['tenant_admin', 'privacy_auditor']);
+    expect(routeAccessRoles('/radiology/reports/:orderId')).toEqual(['radiology', 'clinician']);
   });
 
   it('returns null for a route that carries no role restriction', () => {
@@ -68,6 +70,10 @@ describe('route access roles', () => {
     ['reception', '/admin/facilities', false],
     ['reception', '/operations/exports', false],
     ['reception', '/operations/imports', false],
+    ['radiology', '/radiology/reports/:orderId', true],
+    ['clinician', '/radiology/reports/:orderId', true],
+    ['reception', '/radiology/reports/:orderId', false],
+    ['finance', '/radiology/reports/:orderId', false],
     ['staff', '/', true],
     // '/' declares only the base role, so this is true only through the
     // ALL_STAFF_ROLE fallback and would fail if that grant were removed.
@@ -82,6 +88,7 @@ describe('navigation entries for the new feature routes', () => {
   it.each([
     ['/operations/exports', ['tenant_admin'], 'exports'],
     ['/operations/imports', ['tenant_admin', 'privacy_auditor'], 'imports'],
+    ['/radiology/reports/:orderId', ['radiology', 'clinician'], 'radiologyReport'],
   ] as const)('registers %s for %s only', (route, roles, labelKey) => {
     const item = navigation.find((candidate) => candidate.route === route);
     expect(item).toBeDefined();
@@ -92,10 +99,18 @@ describe('navigation entries for the new feature routes', () => {
       expect(navigationFor(role).map((entry) => entry.route)).toContain(route);
     }
     expect(navigationFor('reception').map((entry) => entry.route)).not.toContain(route);
+    expect(navigationFor('finance').map((entry) => entry.route)).not.toContain(route);
+  });
+
+  it('omits parameterized report route from the sidebar rail groups', () => {
+    for (const role of ['radiology', 'clinician'] as const) {
+      const groupedRoutes = navigationGroupsFor(role).flatMap((g) => g.items.map((i) => i.route));
+      expect(groupedRoutes).not.toContain('/radiology/reports/:orderId');
+    }
   });
 
   it('labels the new entries in English and Arabic', () => {
-    for (const route of ['/operations/exports', '/operations/imports']) {
+    for (const route of ['/operations/exports', '/operations/imports', '/radiology/reports/:orderId']) {
       const item = defined(
         navigation.find((candidate) => candidate.route === route),
         'navigation item',
@@ -149,6 +164,12 @@ const SCOPED_ROUTES: readonly ScopedRoute[] = [
   { pattern: '/checkin', path: '/checkin', allowed: 'clinician', denied: 'finance' },
   { pattern: '/schedule', path: '/schedule', allowed: 'reception', denied: 'tenant_admin' },
   { pattern: '/radiology', path: '/radiology', allowed: 'radiology', denied: 'reception' },
+  {
+    pattern: '/radiology/reports/:orderId',
+    path: '/radiology/reports/ord-1',
+    allowed: 'radiology',
+    denied: 'reception',
+  },
   { pattern: '/pharmacy', path: '/pharmacy', allowed: 'pharmacy', denied: 'reception' },
 ];
 
@@ -181,6 +202,11 @@ describe('role-scoped route rendering', () => {
     expect(showsShellForbidden()).toBe(false);
   });
 
+  it('renders /radiology/reports/:orderId for clinicians without shell denial', async () => {
+    renderAt('/radiology/reports/ord-1', 'clinician');
+    await waitFor(() => expect(screen.queryByText('Loading', { exact: true })).toBeNull());
+    expect(showsShellForbidden()).toBe(false);
+  });
   it('renders the catch-all for an unregistered path without a role denial', async () => {
     // No route matched, so the left side of AppShell's `matched !== undefined &&`
     // is false: the catch-all must render rather than the shell's forbidden page.

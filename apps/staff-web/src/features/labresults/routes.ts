@@ -6,7 +6,7 @@ import { lazy } from 'react';
 import type { AppRoute } from '../../app/routes';
 export const routes: AppRoute[] = [
   {
-    pattern: '/lab/results/entry',
+    pattern: '/lab/results/entry/:id',
     component: lazy(() =>
       import('./ResultEntryPage').then(({ ResultEntryPage: Page }) => ({ default: Page })),
     ),
