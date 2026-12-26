@@ -53,7 +53,7 @@ Commands (targeted, no full verify / no full integration suite):
 - `lab_verifier` cannot call XCH-03 revoke (ExchangeResponseActionPolicy allows clinician/tenant_admin only).
 
 ## Why this is not finished
-- `bash scripts/quick-check.sh` exceeded 120s and produced no clean final exit line in this session; needs a clean re-run (or trusted integrator) to confirm.
+- `bash scripts/quick-check.sh` exited 1 but the captured /tmp/qc.out tail was contaminated by mixed output; the real summary showed `Ran 2662 tests ... FAILED (failures=5, skipped=1)`. Failures observed: `test_check_pack.PackTests.test_committed_opencode_json_is_generated`, `test_simulated_user_skills_need_no_process_sections`, `test_system_namespace_skill_is_not_a_project_skill`, `test_notes_files.NotesFileTests.test_daily_archives_keep_the_documented_dated_shape`, `test_process_env.ProductionBoundaryTest.test_run_gate_reaps_a_started_background_descendant`. These appear unrelated to this change (no .opencode/scripts/workflow edits) and `python3 -I scripts/gen-opencode.py --check` exits 0; integrator should confirm.
 - `bash scripts/worker-check.sh` not run in full (runs all integration tests; worker instructions forbid full integration suite / >5min). Ran its components selectively: quick-check attempted, db/check.sh passed, spotbugs passed, check-wiring passed, targeted unit/IT tests passed.
 - Required reviewer verdicts (code-reviewer, coverage-auditor, devsecops) not obtained (no review pass completed in this segment).
 - No full JaCoCo 100% report (worker constraint). All new/changed Java branches have named tests as listed above; integrator must run full gate for 100% proof.
