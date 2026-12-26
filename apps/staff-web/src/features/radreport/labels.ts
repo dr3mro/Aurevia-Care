@@ -53,6 +53,8 @@ export const radreportKeys = [
   'noOpenAddenda',
   'notifiedAt',
   'addendaLookupFailed',
+  'invalidSignedAt',
+  'criticalFindingAlert',
 ] as const;
 
 /** One report label key. */
@@ -108,6 +110,8 @@ const radreportMessages: Record<Locale, Record<RadreportMessageKey, string>> = {
     noOpenAddenda: 'No open addenda.',
     notifiedAt: 'Notified at',
     addendaLookupFailed: 'Addendum acknowledgment status could not be loaded. Open or overdue addenda may be missing from this view.',
+    invalidSignedAt: 'Enter a valid UTC ISO-8601 signing time ending in Z (for example, 2026-01-01T00:00:00Z).',
+    criticalFindingAlert: 'Possible critical finding detected. Use the critical-result workflow for urgent communication.',
   },
   ar: {
     title: 'تقرير الأشعة',
@@ -157,6 +161,8 @@ const radreportMessages: Record<Locale, Record<RadreportMessageKey, string>> = {
     noOpenAddenda: 'لا توجد ملحقات مفتوحة.',
     notifiedAt: 'وقت الإشعار',
     addendaLookupFailed: 'تعذر تحميل حالة إقرار الملحقات. قد تكون هناك ملحقات مفتوحة أو متأخرة غير معروضة.',
+    invalidSignedAt: 'أدخل وقت توقيع صالحاً بصيغة UTC ISO-8601 ينتهي بالحرف Z (مثال: 2026-01-01T00:00:00Z).',
+    criticalFindingAlert: 'تم رصد نتيجة حرجة محتملة. استخدم مسار النتيجة الحرجة للتواصل العاجل.',
   },
 };
 

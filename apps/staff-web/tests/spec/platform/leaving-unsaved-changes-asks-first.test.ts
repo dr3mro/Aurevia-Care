@@ -131,6 +131,7 @@ describe('WEB-09 clause 4 — leaving with unsaved changes asks first', () => {
     expect(guarded).toEqual([
       'features/chart/NotePage.tsx',
       'features/pharmacyinbox/PharmacyItemPage.tsx',
+      'features/radreport/RadReportPage.tsx',
       'features/staffmsg/settings/SettingsPage.tsx',
     ]);
 

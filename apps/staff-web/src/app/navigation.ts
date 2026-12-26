@@ -61,6 +61,7 @@ export type NavigationLabelKey =
   | 'criticalResults'
   | 'accessions'
   | 'radiology'
+  | 'radiologyReport'
   | 'therapy'
   | 'pharmacy'
   | 'messages'
@@ -196,6 +197,13 @@ export const navigation: NavigationItem[] = [
     roles: ['radiology'],
   },
   {
+    id: 'radiology-report',
+    route: '/radiology/reports/:orderId',
+    group: 'Specialty',
+    labelKey: 'radiologyReport',
+    roles: ['radiology', 'clinician'],
+  },
+  {
     id: 'therapy',
     route: '/therapy',
     group: 'Specialty',
@@ -302,6 +310,7 @@ export const navigationLabels: Record<Locale, Record<NavigationLabelKey, string>
     criticalResults: 'Critical results',
     accessions: 'Specimen accessions',
     radiology: 'Radiology',
+    radiologyReport: 'Imaging report',
     therapy: 'Therapy',
     pharmacy: 'Pharmacy',
     messages: 'Messages',
@@ -344,6 +353,7 @@ export const navigationLabels: Record<Locale, Record<NavigationLabelKey, string>
     criticalResults: 'النتائج الحرجة',
     accessions: 'تسليم العينات',
     radiology: 'الأشعة',
+    radiologyReport: 'تقرير الأشعة',
     therapy: 'العلاج الطبيعي',
     pharmacy: 'الصيدلية',
     messages: 'الرسائل',

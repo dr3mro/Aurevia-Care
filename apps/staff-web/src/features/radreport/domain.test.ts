@@ -8,8 +8,10 @@ import {
   draftFromRevision,
   emptyDraft,
   hasText,
+  isDraftDirty,
   isOpenAddendum,
   isSigned,
+  isValidIsoInstant,
   markOverdue,
   openAddenda,
   overdueVersionSet,
@@ -140,6 +142,56 @@ describe('radreport domain', () => {
       checkStudyContext({ patientId: 'p', studyInstanceUid: 's' }, { patientId: null, studyInstanceUid: null }),
     ).toEqual({ ok: true, patientMatches: true, studyMatches: true });
   });
+
+  it('trims whitespace when checking study context', () => {
+    expect(
+      checkStudyContext(
+        { patientId: '  pat-1  ', studyInstanceUid: ' study-1 ' },
+        { patientId: 'pat-1', studyInstanceUid: '  study-1' },
+      ),
+    ).toEqual({ ok: true, patientMatches: true, studyMatches: true });
+    expect(
+      checkStudyContext(
+        { patientId: ' pat-2 ', studyInstanceUid: 'study-1' },
+        { patientId: 'pat-1', studyInstanceUid: 'study-1' },
+      ),
+    ).toEqual({ ok: false, patientMatches: false, studyMatches: true });
+  });
+
+  it('validates strict UTC ISO-8601 instants matching Java Instant.parse', () => {
+    expect(isValidIsoInstant('2026-01-01T00:00:00Z')).toBe(true);
+    expect(isValidIsoInstant('2026-01-01T12:34:56.789Z')).toBe(true);
+    expect(isValidIsoInstant('2024-02-29T23:59:59.123456789Z')).toBe(true);
+    expect(isValidIsoInstant('0050-06-15T00:00:00Z')).toBe(true);
+
+    expect(isValidIsoInstant('')).toBe(false);
+    expect(isValidIsoInstant('   ')).toBe(false);
+    expect(isValidIsoInstant('not-a-date')).toBe(false);
+    expect(isValidIsoInstant('2026-01-01T00:00:00')).toBe(false);
+    expect(isValidIsoInstant('2026-01-01T00:00:00+02:00')).toBe(false);
+    expect(isValidIsoInstant('2026-01-01 00:00:00Z')).toBe(false);
+    expect(isValidIsoInstant('2026-01-01T00:00:00.Z')).toBe(false);
+    expect(isValidIsoInstant('2026-01-01T00:00:00.1234567890Z')).toBe(false);
+    expect(isValidIsoInstant(' 2026-01-01T00:00:00Z ')).toBe(false);
+    expect(isValidIsoInstant('2026-00-01T00:00:00Z')).toBe(false);
+    expect(isValidIsoInstant('2026-13-01T00:00:00Z')).toBe(false);
+    expect(isValidIsoInstant('2026-01-00T00:00:00Z')).toBe(false);
+    expect(isValidIsoInstant('2026-02-30T00:00:00Z')).toBe(false);
+    expect(isValidIsoInstant('2026-02-29T00:00:00Z')).toBe(false);
+    expect(isValidIsoInstant('2026-12-32T00:00:00Z')).toBe(false);
+    expect(isValidIsoInstant('2026-01-01T24:00:00Z')).toBe(false);
+    expect(isValidIsoInstant('2026-01-01T00:60:00Z')).toBe(false);
+    expect(isValidIsoInstant('2026-01-01T00:00:60Z')).toBe(false);
+  });
+
+  it('detects dirty drafts against a baseline', () => {
+    const baseline = draft();
+    expect(isDraftDirty(draft(), baseline)).toBe(false);
+    expect(isDraftDirty(draft({ findings: 'Updated finding' }), baseline)).toBe(true);
+    expect(isDraftDirty(draft({ reason: 'Clarification' }), baseline)).toBe(true);
+    expect(isDraftDirty(draft({ referrer: 'ref-2' }), baseline)).toBe(true);
+    expect(isDraftDirty(draft({ templateVersion: 'v2' }), baseline)).toBe(true);
+  });
 });
 
 describe('radreport domain guards and projections', () => {
@@ -159,6 +211,8 @@ describe('radreport domain guards and projections', () => {
     expect(canPublish(undefined, draft({ followUp: '' }))).toBe(false);
     expect(canPublish(undefined, draft({ attestation: '' }))).toBe(false);
     expect(canPublish(undefined, draft({ signedAt: '' }))).toBe(false);
+    expect(canPublish(undefined, draft({ signedAt: 'not-a-date' }))).toBe(false);
+    expect(canPublish(undefined, draft({ signedAt: '2026-02-30T00:00:00Z' }))).toBe(false);
     expect(canPublish(undefined, draft({ templateVersion: '' }))).toBe(false);
   });
 
@@ -177,6 +231,7 @@ describe('radreport domain guards and projections', () => {
   it('rejects addendum when required signed fields are missing', () => {
     expect(canAddAddendum(report(), draft({ reason: 'r', attestation: '' }))).toBe(false);
     expect(canAddAddendum(report(), draft({ reason: 'r', signedAt: '' }))).toBe(false);
+    expect(canAddAddendum(report(), draft({ reason: 'r', signedAt: '2026-01-01T00:00:00' }))).toBe(false);
     expect(canAddAddendum(report(), draft({ reason: 'r', technique: '' }))).toBe(false);
     expect(canAddAddendum(report(), draft({ reason: 'r', comparison: '' }))).toBe(false);
     expect(canAddAddendum(report(), draft({ reason: 'r', findings: '' }))).toBe(false);
