@@ -124,12 +124,7 @@ function ResultEntryContent({
   const result = useApi<LoadedData>(
     async () => {
       const report = await readReport(reportId, organizationId);
-      let accession: AccessionDetailResponse | null = null;
-      try {
-        accession = await readAccession(report.specimenId, organizationId);
-      } catch {
-        accession = null;
-      }
+      const accession = await readAccession(report.specimenId, organizationId);
       return { report, accession };
     },
     [reportId],
@@ -178,6 +173,10 @@ function ResultEntryContent({
     try {
       const updated = await action();
       setOverrideReport(updated);
+      // Clear local edits so a post-success edit does not resurrect stale values
+      // over the fresh server revision.
+      setEdits({});
+      setEditsKey('');
       setErrorMessage(null);
       setStatusMessage(successMessage);
     } catch (failure: unknown) {

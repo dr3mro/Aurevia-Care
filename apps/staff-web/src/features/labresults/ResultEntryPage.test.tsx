@@ -103,7 +103,12 @@ describe('LAB-02 result-entry page (API-connected)', () => {
   });
 
   it('qualified value "<5" keeps its qualifier through save and display', async () => {
-    enterResults.mockResolvedValue(makeReport());
+    enterResults.mockResolvedValue(makeReport({
+      observations: [
+        { code: 'CRP', kind: 'qualified_numeric', presence: 'present', value: '3', qualifier: '<', unit: 'mg/L', textValue: null, codedValue: null, method: null, instrument: null, abnormalFlag: 'none' },
+        { code: 'GLU', kind: 'numeric', presence: 'present', value: '5.5', qualifier: null, unit: 'mmol/L', textValue: null, codedValue: null, method: null, instrument: null, abnormalFlag: 'high' },
+      ],
+    }));
     renderPage({ currentUser: 'lab-tech-2' });
     const input = await screen.findByLabelText('Result value for CRP');
     expect((input as HTMLInputElement).value).toBe('<5');
@@ -145,6 +150,19 @@ describe('LAB-02 result-entry page (API-connected)', () => {
     expect(err.textContent).toContain('changed by someone else');
     expect(screen.queryByTestId('result-status')).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>('Result value for GLU').value).toBe('7.7');
+  });
+
+  it('precondition-required keeps typed values and shows conflict message', async () => {
+    enterResults.mockRejectedValue(new TransportError('precondition-required', { correlationId: 'c-pre', code: 'PRECOND', retryAfterSeconds: undefined }));
+    renderPage();
+    await screen.findByText('Laboratory result entry and verification');
+    fireEvent.change(screen.getByLabelText('Result value for GLU'), { target: { value: '8.8' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save results' }));
+
+    const err = await screen.findByTestId('result-error');
+    expect(err.textContent).toContain('changed by someone else');
+    expect(screen.queryByTestId('result-status')).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>('Result value for GLU').value).toBe('8.8');
   });
 
   it('correction action reopens review and shows corrected state from API response', async () => {
@@ -223,9 +241,8 @@ describe('LAB-02 result-entry page (API-connected) edge cases', () => {
     readAccession.mockResolvedValue(makeAccession());
   });
 
-  it('uses reportId prop and handles accession load failure fallback', async () => {
-    readAccession.mockRejectedValueOnce(new Error('boom'));
-    enterResults.mockResolvedValue(makeReport());
+  it('uses reportId prop and surfaces accession load failure (no unsafe fallback)', async () => {
+    readAccession.mockRejectedValueOnce(new TransportError('server', { correlationId: 'c-acc', code: 'ERR', retryAfterSeconds: undefined }));
     render(
       <ThemeProvider>
         <I18nProvider initialLocale="en">
@@ -235,12 +252,8 @@ describe('LAB-02 result-entry page (API-connected) edge cases', () => {
         </I18nProvider>
       </ThemeProvider>,
     );
-    expect(await screen.findByDisplayValue('<5')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Save results' }));
-    await waitFor(() => expect(enterResults).toHaveBeenCalled());
-    const body = enterResults.mock.calls[0]?.[1] as { accessionNo: string; accessionIssuer: string };
-    expect(body.accessionNo).toBe('s-1');
-    expect(body.accessionIssuer).toBe('UNKNOWN');
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(enterResults).not.toHaveBeenCalled();
   });
 
   it('verify with unknown verifier still calls API and shows status', async () => {

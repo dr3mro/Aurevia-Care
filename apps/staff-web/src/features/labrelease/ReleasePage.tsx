@@ -94,7 +94,9 @@ function ReleaseContent({
 
   const result = useApi<ReleasedReportView>(() => readRelease(releaseId, organizationId), [releaseId]);
   const view = overrideView ?? (result.status === 'ready' ? result.data : null);
-  const before = useMemo(() => (view ? toRevision(view, Math.max(1, view.revisionVersion - 1)) : null), [view]);
+  // No prior-revision observation payload is available from the release API; do
+  // not fabricate a before/after diff.
+  const before: ReportRevision | null = null;
   const after = useMemo(() => (view ? toRevision(view, view.revisionVersion) : null), [view]);
   const actorName = actor !== '' ? actor : 'system';
 
@@ -120,16 +122,18 @@ function ReleaseContent({
 
   async function handleCorrect(current: ReleasedReportView) {
     const reason = correction.reason.trim();
+    const summary = correction.changeSummary.trim();
+    const fullReason = summary !== '' ? `${summary}\n${reason}` : reason;
     try {
       const updated = await correctRelease(
         current.releaseId,
-        { correctedRevisionId: current.revisionId, correctedRevisionVersion: current.revisionVersion + 1, reason },
+        { correctedRevisionId: current.revisionId, correctedRevisionVersion: current.revisionVersion + 1, reason: fullReason },
         current.revisionVersion,
         organizationId,
       );
       setOverrideView(updated);
       setErrorMessage(null);
-      setStatusMessage(releaseMessage(locale, 'correctedStatus', { subject: actorName, reason }));
+      setStatusMessage(releaseMessage(locale, 'correctedStatus', { subject: actorName, reason: fullReason }));
     } catch (failure: unknown) {
       handleFailure(failure);
     }
@@ -153,7 +157,7 @@ function ReleaseContent({
   if (result.status === 'error') {
     return StateView.forTransportError(result.error, { onRetry: result.reload });
   }
-  if (!view || !before || !after) {
+  if (!view || !after) {
     return <EmptyState />;
   }
 

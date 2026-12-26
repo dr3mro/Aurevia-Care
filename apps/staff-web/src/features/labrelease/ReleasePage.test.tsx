@@ -86,6 +86,18 @@ describe('LAB-02 release page (API-connected)', () => {
     expect(screen.getByLabelText<HTMLTextAreaElement>('Reason for withdrawal (required)').value).toBe('Wrong accession');
   });
 
+  it('keeps typed correction values on precondition-required and shows no success', async () => {
+    correctRelease.mockRejectedValue(new TransportError('precondition-required', { correlationId: 'c-pre', code: 'PRECOND', retryAfterSeconds: undefined }));
+    renderPage();
+    await screen.findByText('Laboratory report release and corrections');
+    fireEvent.change(screen.getByLabelText('Reason for correction (required)'), { target: { value: 'Fix' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record correction' }));
+
+    expect((await screen.findByTestId('release-error')).textContent).toContain('changed by someone else');
+    expect(screen.queryByTestId('correction-status')).toBeNull();
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Reason for correction (required)').value).toBe('Fix');
+  });
+
   it('failed correction is never shown as saved and keeps typed values', async () => {
     correctRelease.mockRejectedValue(new TransportError('server', { correlationId: 'c2', code: 'ERR', retryAfterSeconds: undefined }));
     renderPage();
@@ -104,10 +116,13 @@ describe('LAB-02 release page (API-connected)', () => {
     );
     renderPage({ actor: 'lab-user' });
     await screen.findByText('Laboratory report release and corrections');
+    fireEvent.change(screen.getByLabelText('What changed'), { target: { value: 'Fixed K value' } });
     fireEvent.change(screen.getByLabelText('Reason for correction (required)'), { target: { value: 'Transcription error' } });
     fireEvent.click(screen.getByRole('button', { name: 'Record correction' }));
 
     await waitFor(() => expect(correctRelease).toHaveBeenCalled());
+    const body = correctRelease.mock.calls[0]?.[1] as { reason: string };
+    expect(body.reason).toBe('Fixed K value\nTranscription error');
     expect((await screen.findByTestId('correction-status')).textContent).toContain('Corrected by lab-user');
     expect(screen.getByTestId('release-state').textContent).toContain('Corrected');
   });
@@ -165,5 +180,6 @@ describe('LAB-02 release page (API-connected)', () => {
       </ThemeProvider>,
     );
     expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(readRelease).toHaveBeenCalledWith('', expect.any(String));
   });
 });

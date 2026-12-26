@@ -120,8 +120,9 @@ export interface VerificationPanelProps {
 /** Summarise what will be released and allow only a distinct second user to verify. */
 export function VerificationPanel({ report, drafts, verifier, locale, onVerify }: VerificationPanelProps) {
   const { tokens } = useTheme();
-  const knownVerifier = verifier.trim() !== '';
-  const sameUser = knownVerifier && verifier === report.enteredBy;
+  const verifierName = verifier.trim();
+  const knownVerifier = verifierName !== '';
+  const sameUser = knownVerifier && verifierName === report.enteredBy.trim();
   // If verifier is unknown (session gap), allow the action and let backend enforce.
   const allowed = canVerifyState(report.status) && !sameUser;
   const blocked = sameUser;
