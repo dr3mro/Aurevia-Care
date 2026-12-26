@@ -5,7 +5,7 @@
  * Release is a separate decision from signing and from acknowledging a result.
  * The panel keeps typed work on conflict and exposes WEB-09 recovery states.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MixedScriptText } from '../../components/MixedScriptText';
 import { ConflictState, ErrorState, ForbiddenState, LoadingState, SessionExpiredState } from '../../components/StateViews';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -52,7 +52,6 @@ export interface PatientReleasePanelProps {
   revisionId: string;
   revisionVersion: number;
   policyVersion: number;
-  issuingOrganizationId: string;
   releaseId?: string | undefined;
   initialRelease?: PatientRelease | null | undefined;
   initialHistory?: ReleaseEvent[] | undefined;
@@ -259,9 +258,24 @@ export function PatientReleasePanel(props: PatientReleasePanelProps) {
   const [correctedRevisionId, setCorrectedRevisionId] = useState(''); const [correctedRevisionVersion, setCorrectedRevisionVersion] = useState('');
   const [correctionReason, setCorrectionReason] = useState(''); const [correctError, setCorrectError] = useState<string>('');
   const [copied, setCopied] = useState<string>('');
+  // Reuse one idempotency key per logical submission so an ambiguous retry does not create a duplicate.
+  const pendingIdem = useRef<string | null>(null);
+  const idempotencyKeyFor = useCallback((): string => {
+    if (pendingIdem.current === null) { pendingIdem.current = generateIdempotencyKey(); }
+    return pendingIdem.current;
+  }, [generateIdempotencyKey]);
+  const clearIdempotencyKey = useCallback((): void => { pendingIdem.current = null; }, []);
+  // Clearing irrelevant fields prevents a stale hidden value from leaking into the submitted kind.
+  const handleKindChange = useCallback((next: ReleaseKind): void => {
+    setKind(next);
+    if (next !== 'TIMED') { setEffectiveFrom(''); }
+    if (next !== 'HOLD') { setHoldReason(''); setHoldExpiresAt(''); }
+  }, []);
 
   const dirty = useMemo(() => hasReason(effectiveFrom) || hasReason(holdReason) || hasReason(holdExpiresAt) || hasReason(liftNote) || hasReason(withdrawReason) || hasReason(correctedRevisionId) || hasReason(correctedRevisionVersion) || hasReason(correctionReason) || kind !== 'IMMEDIATE',
     [effectiveFrom, holdReason, holdExpiresAt, liftNote, withdrawReason, correctedRevisionId, correctedRevisionVersion, correctionReason, kind]);
+  // A changed draft is a different logical submission; drop any kept key so it cannot replay the old body.
+  useEffect(() => { pendingIdem.current = null; }, [kind, effectiveFrom, holdReason, holdExpiresAt, liftNote, withdrawReason, correctedRevisionId, correctedRevisionVersion, correctionReason]);
   useEffect(() => {
     if (!dirty) { return; }
     const handler = (event: BeforeUnloadEvent): void => { event.preventDefault(); };
@@ -287,8 +301,8 @@ export function PatientReleasePanel(props: PatientReleasePanelProps) {
   }
   async function runAction(action: () => Promise<void>): Promise<void> {
     s.setPending(true); s.setActionError(null); s.setStatus(''); setCopied('');
-    try { await action(); }
-    catch (value) { const err = toTransportError(value); if (err.kind === 'conflict') { s.setConflict(true); } s.setActionError(err); }
+    try { await action(); clearIdempotencyKey(); }
+    catch (value) { const err = toTransportError(value); if (err.kind === 'conflict') { s.setConflict(true); clearIdempotencyKey(); } s.setActionError(err); }
     finally { s.setPending(false); }
   }
   async function handleAuthorize(): Promise<void> {
@@ -296,8 +310,14 @@ export function PatientReleasePanel(props: PatientReleasePanelProps) {
     const validation = validateAuthorizeDraft(kind, effectiveFrom, holdReason, holdExpiresAt);
     if (!validation.ok) { setAuthorizeError(releaseText(locale, validation.error)); return; }
     await runAction(async () => {
-      const body: AuthorizeReleaseBody = { revisionId: props.revisionId, revisionVersion: props.revisionVersion, patientId: props.patientId, policyVersion: props.policyVersion, kind, effectiveFrom: hasReason(effectiveFrom) ? effectiveFrom : null, holdReason: hasReason(holdReason) ? holdReason : null, holdExpiresAt: hasReason(holdExpiresAt) ? holdExpiresAt : null };
-      const created = await api.authorizeRelease(body, props.organizationId, generateIdempotencyKey());
+      // Only send fields relevant to the selected kind so a hidden stale value cannot leak.
+      const body: AuthorizeReleaseBody = {
+        revisionId: props.revisionId, revisionVersion: props.revisionVersion, patientId: props.patientId, policyVersion: props.policyVersion, kind,
+        effectiveFrom: kind === 'TIMED' && hasReason(effectiveFrom) ? effectiveFrom : null,
+        holdReason: kind === 'HOLD' && hasReason(holdReason) ? holdReason : null,
+        holdExpiresAt: kind === 'HOLD' && hasReason(holdExpiresAt) ? holdExpiresAt : null,
+      };
+      const created = await api.authorizeRelease(body, props.organizationId, idempotencyKeyFor());
       s.setRelease(created); s.setConflict(false); s.setStatus(releaseText(locale, 'authorizedOk')); setKind('IMMEDIATE'); setEffectiveFrom(''); setHoldReason(''); setHoldExpiresAt('');
       await refreshHistory(created.id);
     });
@@ -306,7 +326,7 @@ export function PatientReleasePanel(props: PatientReleasePanelProps) {
     setLiftError(''); if (!hasReason(liftNote)) { setLiftError(releaseText(locale, 'missingLiftNote')); return; }
     await runAction(async () => {
       const body: LiftHoldBody = { note: liftNote };
-      const updated = await api.liftReleaseHold(current.id, current.version, body, { organizationId: props.organizationId, idempotencyKey: generateIdempotencyKey() });
+      const updated = await api.liftReleaseHold(current.id, current.version, body, { organizationId: props.organizationId, idempotencyKey: idempotencyKeyFor() });
       s.setRelease(updated); s.setConflict(false); setLiftNote(''); s.setStatus(releaseText(locale, 'liftedOk')); await refreshHistory(updated.id);
     });
   }
@@ -314,7 +334,7 @@ export function PatientReleasePanel(props: PatientReleasePanelProps) {
     setWithdrawError(''); if (!hasReason(withdrawReason)) { setWithdrawError(releaseText(locale, 'missingWithdrawReason')); return; }
     await runAction(async () => {
       const body: WithdrawBody = { reason: withdrawReason };
-      const updated = await api.withdrawRelease(current.id, current.version, body, { organizationId: props.organizationId, idempotencyKey: generateIdempotencyKey() });
+      const updated = await api.withdrawRelease(current.id, current.version, body, { organizationId: props.organizationId, idempotencyKey: idempotencyKeyFor() });
       s.setRelease(updated); s.setConflict(false); setWithdrawReason(''); s.setStatus(releaseText(locale, 'withdrawnOk')); await refreshHistory(updated.id);
     });
   }
@@ -325,7 +345,7 @@ export function PatientReleasePanel(props: PatientReleasePanelProps) {
     if (!validation.ok) { setCorrectError(releaseText(locale, validation.error)); return; }
     await runAction(async () => {
       const body: CorrectBody = { correctedRevisionId, correctedRevisionVersion: versionNumber, reason: correctionReason };
-      const next = await api.correctRelease(current.id, current.version, body, { organizationId: props.organizationId, idempotencyKey: generateIdempotencyKey() });
+      const next = await api.correctRelease(current.id, current.version, body, { organizationId: props.organizationId, idempotencyKey: idempotencyKeyFor() });
       s.setRelease(next); s.setConflict(false); setCorrectedRevisionId(''); setCorrectedRevisionVersion(''); setCorrectionReason(''); s.setStatus(releaseText(locale, 'correctedOk')); await refreshHistory(next.id);
     });
   }
@@ -350,7 +370,7 @@ export function PatientReleasePanel(props: PatientReleasePanelProps) {
       ) : null}
       <ActionErrorView error={s.actionError} onRetry={s.reloadCurrent} />
       {s.release === null ? (
-        <AuthorizeForm locale={locale} spacing={tokens.spacing.sm} pending={s.pending} kind={kind} onKindChange={setKind}
+        <AuthorizeForm locale={locale} spacing={tokens.spacing.sm} pending={s.pending} kind={kind} onKindChange={handleKindChange}
           effectiveFrom={effectiveFrom} onEffectiveFromChange={setEffectiveFrom} holdReason={holdReason} onHoldReasonChange={setHoldReason}
           holdExpiresAt={holdExpiresAt} onHoldExpiresAtChange={setHoldExpiresAt} error={authorizeError} onSubmit={() => { void handleAuthorize(); }} />
       ) : (() => {

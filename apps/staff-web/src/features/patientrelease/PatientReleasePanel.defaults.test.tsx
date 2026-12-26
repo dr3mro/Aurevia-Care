@@ -57,7 +57,6 @@ describe('PatientReleasePanel default wiring', () => {
         revisionId="rev-1"
         revisionVersion={2}
         policyVersion={3}
-        issuingOrganizationId="org-issuer"
         releaseId="rel-1"
       />,
     );

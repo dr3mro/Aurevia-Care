@@ -188,6 +188,27 @@ describe('parseReleaseEvent', () => {
     expect(parsed?.reason).toBe('Entered in error');
   });
 
+  it('rejects when any required event field is missing or invalid', () => {
+    const base: Record<string, unknown> = {
+      id: 'ev-1',
+      releaseId: 'rel-1',
+      action: 'AUTHORIZED',
+      fromState: null,
+      toState: 'AUTHORIZED',
+      reason: null,
+      actorId: 'user-1',
+      occurredAt: '2026-01-01T00:00:00Z',
+    };
+    const required = ['id', 'releaseId', 'action', 'toState', 'actorId', 'occurredAt'] as const;
+    for (const field of required) {
+      const missing = { ...base };
+      delete missing[field];
+      expect(parseReleaseEvent(missing)).toBeNull();
+      expect(parseReleaseEvent({ ...base, [field]: '' })).toBeNull();
+      expect(parseReleaseEvent({ ...base, [field]: 1 })).toBeNull();
+    }
+  });
+
   it('rejects invalid payloads', () => {
     expect(parseReleaseEvent(null)).toBeNull();
     expect(parseReleaseEvent('x')).toBeNull();

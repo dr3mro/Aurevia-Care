@@ -236,6 +236,48 @@ describe('PatientReleasePanel', () => {
 });
 
 describe('PatientReleasePanel actions', () => {
+  it('disables lift/withdraw/correct submit while pending', async () => {
+    let resolveLift!: (v: PatientRelease) => void;
+    const liftApi = makeApi({
+      liftReleaseHold: vi.fn().mockReturnValue(new Promise<PatientRelease>((r) => { resolveLift = r; })),
+      getReleaseHistory: vi.fn().mockResolvedValue([]),
+    });
+    const { unmount: u1 } = wrap(<PatientReleasePanel {...baseProps} initialRelease={makeRelease({ state: 'HELD', kind: 'HOLD', holdReason: 'r', holdExpiresAt: '2026-02-01T00:00:00Z' })} initialHistory={[]} releaseApi={liftApi} />);
+    fireEvent.change(screen.getByLabelText(/Review note/i), { target: { value: 'ok' } });
+    fireEvent.click(screen.getByRole('button', { name: /Lift hold/i }));
+    expect(screen.getByRole('button', { name: /Saving/i })).toHaveProperty('disabled', true);
+    resolveLift(makeRelease({ state: 'AUTHORIZED', kind: 'HOLD', version: 2 }));
+    await waitFor(() => expect(screen.getByTestId('release-status').textContent).toContain('Hold lifted'));
+    u1();
+
+    let resolveWithdraw!: (v: PatientRelease) => void;
+    const wApi = makeApi({
+      withdrawRelease: vi.fn().mockReturnValue(new Promise<PatientRelease>((r) => { resolveWithdraw = r; })),
+      getReleaseHistory: vi.fn().mockResolvedValue([]),
+    });
+    const { unmount: u2 } = wrap(<PatientReleasePanel {...baseProps} initialRelease={makeRelease()} initialHistory={[]} releaseApi={wApi} />);
+    fireEvent.change(screen.getByLabelText(/Withdrawal reason/i), { target: { value: 'reason' } });
+    fireEvent.click(screen.getByRole('button', { name: /Withdraw release/i }));
+    expect(screen.getByRole('button', { name: /Saving/i })).toHaveProperty('disabled', true);
+    resolveWithdraw(makeRelease({ state: 'WITHDRAWN', version: 2 }));
+    await waitFor(() => expect(screen.getByTestId('release-status').textContent).toContain('Release withdrawn'));
+    u2();
+
+    let resolveCorrect!: (v: PatientRelease) => void;
+    const cApi = makeApi({
+      correctRelease: vi.fn().mockReturnValue(new Promise<PatientRelease>((r) => { resolveCorrect = r; })),
+      getReleaseHistory: vi.fn().mockResolvedValue([]),
+    });
+    wrap(<PatientReleasePanel {...baseProps} initialRelease={makeRelease()} initialHistory={[]} releaseApi={cApi} />);
+    fireEvent.change(screen.getByLabelText(/Corrected revision ID/i), { target: { value: 'rev-2' } });
+    fireEvent.change(screen.getByLabelText(/Corrected revision version/i), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText(/Correction reason/i), { target: { value: 'fix' } });
+    fireEvent.click(screen.getByRole('button', { name: /Record correction/i }));
+    expect(screen.getByRole('button', { name: /Saving/i })).toHaveProperty('disabled', true);
+    resolveCorrect(makeRelease({ id: 'rel-2', version: 1, state: 'AUTHORIZED' }));
+    await waitFor(() => expect(screen.getByTestId('release-status').textContent).toContain('Correction recorded'));
+  });
+
   it('disables authorize submit while pending', async () => {
     let resolve!: (v: PatientRelease) => void;
     const pending = new Promise<PatientRelease>((r) => { resolve = r; });
@@ -412,6 +454,74 @@ describe('PatientReleasePanel action conflicts and error mapping', () => {
     expect(status).toContain('no release loaded');
     expect(status).toContain('kind: IMMEDIATE');
   });
+
+  it('reuses idempotency key for the same logical submission after ambiguous failure', async () => {
+    let seq = 0;
+    const gen = vi.fn(() => { seq += 1; return `idem-${seq}`; });
+    const api = makeApi({
+      authorizeRelease: vi.fn()
+        .mockRejectedValueOnce(new TransportError('offline', { correlationId: undefined, code: undefined, retryAfterSeconds: undefined }))
+        .mockResolvedValueOnce(makeRelease({ id: 'rel-new', version: 1 })),
+      getReleaseHistory: vi.fn().mockResolvedValue([]),
+    });
+    wrap(<PatientReleasePanel {...baseProps} generateIdempotencyKey={gen} releaseApi={api} />);
+    fireEvent.click(screen.getByRole('button', { name: /Authorize release/i }));
+    expect(await screen.findByText(/Something went wrong/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+    await screen.findByTestId('current-release');
+    expect(gen).toHaveBeenCalledTimes(1);
+    const calls = (api.authorizeRelease as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls[0]?.[2]).toBe('idem-1');
+    expect(calls[1]?.[2]).toBe('idem-1');
+  });
+
+  it('clears stale kind fields when switching kind and sends only kind-relevant body', async () => {
+    let seq = 0;
+    const gen = vi.fn(() => { seq += 1; return `idem-${seq}`; });
+    const created = makeRelease({ id: 'rel-hold', kind: 'HOLD', state: 'HELD', holdReason: 'Needs review', holdExpiresAt: '2026-07-01T00:00:00Z' });
+    const api = makeApi({
+      authorizeRelease: vi.fn().mockResolvedValue(created),
+      getReleaseHistory: vi.fn().mockResolvedValue([]),
+    });
+    wrap(<PatientReleasePanel {...baseProps} generateIdempotencyKey={gen} releaseApi={api} />);
+    fireEvent.change(screen.getByLabelText(/Release timing/i), { target: { value: 'TIMED' } });
+    fireEvent.change(screen.getByLabelText(/Effective from/i), { target: { value: '2026-06-01T00:00:00Z' } });
+    fireEvent.change(screen.getByLabelText(/Release timing/i), { target: { value: 'HOLD' } });
+    // timed field cleared by kind switch
+    expect(screen.queryByLabelText(/Effective from/i)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Hold reason/i), { target: { value: 'Needs review' } });
+    fireEvent.change(screen.getByLabelText(/Hold review date/i), { target: { value: '2026-07-01T00:00:00Z' } });
+    fireEvent.click(screen.getByRole('button', { name: /Authorize release/i }));
+    await screen.findByTestId('current-release');
+    const body = (api.authorizeRelease as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(body.kind).toBe('HOLD');
+    expect(body.effectiveFrom).toBeNull();
+    expect(body.holdReason).toBe('Needs review');
+    expect(body.holdExpiresAt).toBe('2026-07-01T00:00:00Z');
+  });
+
+  it('generates a new idempotency key after draft changes make a different submission', async () => {
+    let seq = 0;
+    const gen = vi.fn(() => { seq += 1; return `idem-${seq}`; });
+    const api = makeApi({
+      authorizeRelease: vi.fn()
+        .mockRejectedValueOnce(new TransportError('offline', { correlationId: undefined, code: undefined, retryAfterSeconds: undefined }))
+        .mockResolvedValueOnce(makeRelease({ id: 'rel-timed', kind: 'TIMED', state: 'AUTHORIZED', effectiveFrom: '2026-06-02T00:00:00Z' })),
+      getReleaseHistory: vi.fn().mockResolvedValue([]),
+    });
+    wrap(<PatientReleasePanel {...baseProps} generateIdempotencyKey={gen} releaseApi={api} />);
+    fireEvent.change(screen.getByLabelText(/Release timing/i), { target: { value: 'TIMED' } });
+    fireEvent.change(screen.getByLabelText(/Effective from/i), { target: { value: '2026-06-01T00:00:00Z' } });
+    fireEvent.click(screen.getByRole('button', { name: /Authorize release/i }));
+    expect(await screen.findByText(/Something went wrong/i)).toBeTruthy();
+    // change draft -> different logical submission
+    fireEvent.change(screen.getByLabelText(/Effective from/i), { target: { value: '2026-06-02T00:00:00Z' } });
+    fireEvent.click(screen.getByRole('button', { name: /Authorize release/i }));
+    await screen.findByTestId('current-release');
+    const calls = (api.authorizeRelease as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls[0]?.[2]).toBe('idem-1');
+    expect(calls[1]?.[2]).toBe('idem-2');
+  });
 });
 
 describe('PatientReleasePanel history and edge cases', () => {
@@ -422,17 +532,33 @@ describe('PatientReleasePanel history and edge cases', () => {
     expect(screen.getByTestId('no-history')).toBeTruthy();
   });
 
-  it('renders history events with reason', () => {
+  it('renders history events with reason and from/to states', () => {
     const api = makeApi();
-    wrap(<PatientReleasePanel {...baseProps} initialRelease={makeRelease()} initialHistory={[makeEvent({ reason: 'Clinical reason' })]} releaseApi={api} />);
-    expect(screen.getByTestId('history-ev-1')).toBeTruthy();
+    wrap(<PatientReleasePanel {...baseProps} initialRelease={makeRelease()} initialHistory={[makeEvent({ fromState: 'HELD', toState: 'AUTHORIZED', reason: 'Clinical reason' })]} releaseApi={api} />);
+    const row = screen.getByTestId('history-ev-1');
+    expect(row.textContent).toContain('HELD');
+    expect(row.textContent).toContain('AUTHORIZED');
     expect(screen.getByText(/Clinical reason/)).toBeTruthy();
+  });
+
+  it('renders history event with null fromState and null reason', () => {
+    const api = makeApi();
+    wrap(<PatientReleasePanel {...baseProps} initialRelease={makeRelease()} initialHistory={[makeEvent({ fromState: null, reason: null, action: 'AUTHORIZED' })]} releaseApi={api} />);
+    const row = screen.getByTestId('history-ev-1');
+    expect(row.textContent).toContain('—');
+    expect(row.textContent).not.toContain('Reason:');
   });
 
   it('shows not visible for held release', () => {
     const api = makeApi();
     wrap(<PatientReleasePanel {...baseProps} initialRelease={makeRelease({ state: 'HELD', kind: 'HOLD' })} initialHistory={[]} releaseApi={api} />);
     expect(screen.getByTestId('release-visibility').textContent).toContain('Not visible');
+  });
+
+  it('shows visible now for an authorized effective release', () => {
+    const api = makeApi();
+    wrap(<PatientReleasePanel {...baseProps} initialRelease={makeRelease({ state: 'AUTHORIZED', kind: 'IMMEDIATE', effectiveFrom: '2026-01-01T00:00:00Z' })} initialHistory={[]} releaseApi={api} />);
+    expect(screen.getByTestId('release-visibility').textContent).toContain('Visible to patient now');
   });
 
   it('handles non-TransportError failures as server errors', async () => {
@@ -538,7 +664,7 @@ describe('PatientReleasePanel lifecycle and defaults', () => {
       getReleaseHistory: vi.fn().mockResolvedValue([]),
     });
     // omit now and generateIdempotencyKey to cover defaults
-    const { organizationId, patientId, revisionId, revisionVersion, policyVersion, issuingOrganizationId } = baseProps;
+    const { organizationId, patientId, revisionId, revisionVersion, policyVersion } = baseProps;
     wrap(
       <PatientReleasePanel
         organizationId={organizationId}
@@ -546,7 +672,6 @@ describe('PatientReleasePanel lifecycle and defaults', () => {
         revisionId={revisionId}
         revisionVersion={revisionVersion}
         policyVersion={policyVersion}
-        issuingOrganizationId={issuingOrganizationId}
         releaseApi={api}
       />,
     );
@@ -609,10 +734,14 @@ describe('PatientReleasePanel lifecycle and defaults', () => {
       getRelease: vi.fn().mockReturnValue(new Promise<PatientRelease>((r) => { resolveRelease = r; })),
       getReleaseHistory: vi.fn().mockResolvedValue([]),
     });
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { unmount } = wrap(<PatientReleasePanel {...baseProps} releaseId="rel-1" releaseApi={api} />);
     unmount();
     resolveRelease(makeRelease());
     await Promise.resolve();
+    await Promise.resolve();
+    expect(errSpy).not.toHaveBeenCalled();
+    errSpy.mockRestore();
   });
 
   it('ignores in-flight load error after unmount', async () => {
@@ -621,9 +750,13 @@ describe('PatientReleasePanel lifecycle and defaults', () => {
       getRelease: vi.fn().mockReturnValue(new Promise<PatientRelease>((_r, rej) => { rejectRelease = rej; })),
       getReleaseHistory: vi.fn().mockResolvedValue([]),
     });
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { unmount } = wrap(<PatientReleasePanel {...baseProps} releaseId="rel-1" releaseApi={api} />);
     unmount();
     rejectRelease(new TransportError('offline', { correlationId: undefined, code: undefined, retryAfterSeconds: undefined }));
     await Promise.resolve();
+    await Promise.resolve();
+    expect(errSpy).not.toHaveBeenCalled();
+    errSpy.mockRestore();
   });
 });
