@@ -94,6 +94,7 @@ Task-required cases covered by existing tests (previous segment, re-verified):
 - code-reviewer: GO
 - coverage-auditor: GO
 - devsecops: GO
+- qa-reviewer: GO
 
 ## Findings
 
