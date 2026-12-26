@@ -43,16 +43,19 @@ function renderScreen(overrides: Partial<Parameters<typeof ResultEntryScreen>[0]
     statusMessage: null,
     errorMessage: null,
     reason: '',
+    busy: false,
+    mismatchBlocked: false,
     onValueChange: vi.fn(),
     onSave: vi.fn(),
     onVerify: vi.fn(),
+    onRelease: vi.fn(),
     onReasonChange: vi.fn(),
     onCorrect: vi.fn(),
     onEnterInError: vi.fn(),
     ...overrides,
   };
-  renderWithLocale(<ResultEntryScreen {...props} />, props.locale);
-  return props;
+  const view = renderWithLocale(<ResultEntryScreen {...props} />, props.locale);
+  return { ...view, ...props };
 }
 
 describe('ResultEntryScreen', () => {
@@ -151,5 +154,104 @@ describe('ResultEntryScreen', () => {
   it('falls back to empty draft when a row has no draft', () => {
     renderScreen({ drafts: {} });
     expect(screen.getByLabelText<HTMLInputElement>('Result value for CRP').value).toBe('');
+  });
+});
+
+describe('ResultEntryScreen safety and state guards', () => {
+  it('omits any synthetic data notice on the live result-entry screen', () => {
+    renderScreen();
+    expect(screen.queryByText(/Synthetic data only/i)).toBeNull();
+  });
+
+  it('disables Save outside preliminary, hides Entered by on final, and relies on backend for correction four-eyes', () => {
+    renderScreen({
+      report: makeReport({ status: 'final', verifier: 'tech-2' }),
+      verifier: ' tech-1 ',
+      reason: 'fix',
+    });
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save results' }).disabled).toBe(true);
+    expect(screen.queryByText(/Entered by tech-1/)).toBeNull();
+    expect(screen.getByTestId('report-verifier').textContent).toContain('Verified by tech-2');
+    expect(screen.queryByTestId('verify-blocked')).toBeNull();
+    expect(screen.queryByTestId('correct-blocked')).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Record correction' }).disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Enter in error' }).disabled).toBe(false);
+  });
+
+  it('shows Entered by on preliminary and omits report-verifier when verifier is null', () => {
+    const first = renderScreen({ report: makeReport({ status: 'preliminary' }), verifier: 'tech-2' });
+    expect(screen.getByText('Entered by tech-1')).toBeTruthy();
+    expect(screen.queryByTestId('report-verifier')).toBeNull();
+    first.unmount();
+
+    renderScreen({ report: makeReport({ status: 'corrected', verifier: null }), verifier: 'tech-2' });
+    expect(screen.queryByText(/Entered by/)).toBeNull();
+    expect(screen.queryByTestId('report-verifier')).toBeNull();
+  });
+
+  it('disables Enter in error when entered_in_error and hides Release on preliminary', () => {
+    const { rerender } = renderWithLocale(
+      <ResultEntryScreen
+        report={makeReport({ status: 'preliminary' })}
+        drafts={{ CRP: '<5', K: '6.8' }}
+        verifier="tech-2"
+        locale="en"
+        statusMessage={null}
+        errorMessage={null}
+        reason="bad"
+        busy={false}
+        mismatchBlocked={false}
+        onValueChange={vi.fn()}
+        onSave={vi.fn()}
+        onVerify={vi.fn()}
+        onRelease={vi.fn()}
+        onReasonChange={vi.fn()}
+        onCorrect={vi.fn()}
+        onEnterInError={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Release report' })).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Record correction' }).disabled).toBe(true);
+
+    rerender(
+      <ThemeProvider>
+        <I18nProvider initialLocale="en">
+          <ResultEntryScreen
+            report={makeReport({ status: 'entered_in_error' })}
+            drafts={{ CRP: '<5', K: '6.8' }}
+            verifier="tech-2"
+            locale="en"
+            statusMessage={null}
+            errorMessage={null}
+            reason="bad"
+            busy={false}
+            mismatchBlocked={false}
+            onValueChange={vi.fn()}
+            onSave={vi.fn()}
+            onVerify={vi.fn()}
+            onRelease={vi.fn()}
+            onReasonChange={vi.fn()}
+            onCorrect={vi.fn()}
+            onEnterInError={vi.fn()}
+          />
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Enter in error' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Record correction' }).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Release report' })).toBeNull();
+  });
+
+  it('offers Release on final and corrected reports and disables all actions when mismatched or busy', () => {
+    const onRelease = vi.fn();
+    renderScreen({ report: makeReport({ status: 'final' }), onRelease });
+    const releaseButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Release report' });
+    expect(releaseButton.disabled).toBe(false);
+    fireEvent.click(releaseButton);
+    expect(onRelease).toHaveBeenCalledTimes(1);
+
+    renderScreen({ report: makeReport({ status: 'final' }), mismatchBlocked: true, reason: 'fix' });
+    expect(screen.getByTestId('patient-mismatch-alert')).toBeTruthy();
+    expect(screen.getAllByRole<HTMLButtonElement>('button', { name: 'Release report' })[1]?.disabled).toBe(true);
   });
 });

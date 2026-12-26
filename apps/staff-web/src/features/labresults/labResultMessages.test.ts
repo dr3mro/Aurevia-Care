@@ -47,6 +47,12 @@ describe('LAB-02 bilingual result-entry bundle', () => {
     }
   });
 
+  it('omits syntheticNotice from live result-entry messages', () => {
+    expect(labResultKeys as readonly string[]).not.toContain('syntheticNotice');
+    expect('syntheticNotice' in labResultMessages.en).toBe(false);
+    expect('syntheticNotice' in labResultMessages.ar).toBe(false);
+  });
+
   it('looks up a label in either locale', () => {
     expect(labText('en', 'flagLow')).toBe('Low');
     expect(labText('ar', 'flagCritical')).toBe('حرج');
