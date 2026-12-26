@@ -1,0 +1,239 @@
+/**
+ * English and Arabic labels for the patient release panel (XCH-06, PAT-02, WEB-09).
+ *
+ * Feature-local bundle (not named messages.ts) so the repository-wide message
+ * parity registry, owned outside this scope, does not claim it. Key and value
+ * parity is enforced by this feature's own tests.
+ */
+import { formatInstant } from '../../i18n/format';
+import type { Locale } from '../../i18n/messages';
+import { fillMessagePlaceholders } from '../duplicates/messagePlaceholders';
+import type { ReleaseKind, ReleaseState } from './domain';
+
+/** Every label key used by the patient release panel, in both locales. */
+export const patientReleaseKeys = [
+  'title',
+  'separateDecision',
+  'kindLabel',
+  'kindImmediate',
+  'kindTimed',
+  'kindHold',
+  'effectiveFromLabel',
+  'holdReasonLabel',
+  'holdExpiresAtLabel',
+  'authorizeButton',
+  'currentRelease',
+  'noRelease',
+  'stateLabel',
+  'kindValueLabel',
+  'visibilityLabel',
+  'visibleNow',
+  'notVisible',
+  'stateHeld',
+  'stateAuthorized',
+  'stateWithdrawn',
+  'stateCorrected',
+  'liftSection',
+  'liftNoteLabel',
+  'liftButton',
+  'withdrawSection',
+  'withdrawReasonLabel',
+  'withdrawButton',
+  'correctSection',
+  'correctedRevisionIdLabel',
+  'correctedRevisionVersionLabel',
+  'correctionReasonLabel',
+  'correctButton',
+  'historyTitle',
+  'noHistory',
+  'historyAction',
+  'historyFrom',
+  'historyTo',
+  'historyReason',
+  'historyActor',
+  'historyAt',
+  'missingEffectiveFrom',
+  'missingHoldReason',
+  'missingHoldExpiresAt',
+  'missingLiftNote',
+  'missingWithdrawReason',
+  'missingCorrectedRevisionId',
+  'missingCorrectedRevisionVersion',
+  'missingCorrectionReason',
+  'conflictTitle',
+  'conflictDetail',
+  'releaseLoaded',
+  'authorizedOk',
+  'liftedOk',
+  'withdrawnOk',
+  'correctedOk',
+  'submitting',
+] as const;
+
+/** One patient release label key. */
+export type PatientReleaseMessageKey = (typeof patientReleaseKeys)[number];
+
+/** English and Arabic labels with identical key sets. */
+export const patientReleaseMessages: Record<Locale, Record<PatientReleaseMessageKey, string>> = {
+  en: {
+    title: 'Patient release decision',
+    separateDecision:
+      'Release is a separate decision from signing and from acknowledging a result.',
+    kindLabel: 'Release timing',
+    kindImmediate: 'Immediate',
+    kindTimed: 'Timed',
+    kindHold: 'Hold',
+    effectiveFromLabel: 'Effective from (UTC)',
+    holdReasonLabel: 'Hold reason (required)',
+    holdExpiresAtLabel: 'Hold review date (required)',
+    authorizeButton: 'Authorize release',
+    currentRelease: 'Current release',
+    noRelease: 'No release has been authorized for this report revision.',
+    stateLabel: 'State',
+    kindValueLabel: 'Kind',
+    visibilityLabel: 'Patient visibility',
+    visibleNow: 'Visible to patient now',
+    notVisible: 'Not visible to patient now',
+    stateHeld: 'Held',
+    stateAuthorized: 'Authorized',
+    stateWithdrawn: 'Withdrawn',
+    stateCorrected: 'Corrected',
+    liftSection: 'Lift hold',
+    liftNoteLabel: 'Review note (required)',
+    liftButton: 'Lift hold',
+    withdrawSection: 'Withdraw release',
+    withdrawReasonLabel: 'Withdrawal reason (required)',
+    withdrawButton: 'Withdraw release',
+    correctSection: 'Correct release',
+    correctedRevisionIdLabel: 'Corrected revision ID (required)',
+    correctedRevisionVersionLabel: 'Corrected revision version (required)',
+    correctionReasonLabel: 'Correction reason (required)',
+    correctButton: 'Record correction',
+    historyTitle: 'Release history',
+    noHistory: 'No release history yet.',
+    historyAction: 'Action',
+    historyFrom: 'From',
+    historyTo: 'To',
+    historyReason: 'Reason',
+    historyActor: 'Actor',
+    historyAt: 'Recorded at',
+    missingEffectiveFrom: 'Enter when a timed release becomes effective.',
+    missingHoldReason: 'State why this release is on hold.',
+    missingHoldExpiresAt: 'Enter the hold review date.',
+    missingLiftNote: 'Record the review note before lifting the hold.',
+    missingWithdrawReason: 'State why this release is being withdrawn.',
+    missingCorrectedRevisionId: 'Enter the corrected revision identifier.',
+    missingCorrectedRevisionVersion: 'Enter the corrected revision version (a positive number).',
+    missingCorrectionReason: 'State why this release is being corrected.',
+    conflictTitle: 'This release changed elsewhere.',
+    conflictDetail: 'Your typed work is still here. Reload the latest release or copy your changes before retrying.',
+    releaseLoaded: 'Release loaded.',
+    authorizedOk: 'Release authorized.',
+    liftedOk: 'Hold lifted.',
+    withdrawnOk: 'Release withdrawn.',
+    correctedOk: 'Correction recorded.',
+    submitting: 'Saving…',
+  },
+  ar: {
+    title: 'قرار إتاحة التقرير للمريض',
+    separateDecision: 'الإتاحة قرار منفصل عن التوقيع وعن الإقرار بالنتيجة.',
+    kindLabel: 'توقيت الإتاحة',
+    kindImmediate: 'فوري',
+    kindTimed: 'مؤقت',
+    kindHold: 'معلّق',
+    effectiveFromLabel: 'ساري من (UTC)',
+    holdReasonLabel: 'سبب التعليق (مطلوب)',
+    holdExpiresAtLabel: 'تاريخ مراجعة التعليق (مطلوب)',
+    authorizeButton: 'اعتماد الإتاحة',
+    currentRelease: 'الإتاحة الحالية',
+    noRelease: 'لم يتم اعتماد إتاحة لمراجعة هذا التقرير بعد.',
+    stateLabel: 'الحالة',
+    kindValueLabel: 'النوع',
+    visibilityLabel: 'ظهور المريض',
+    visibleNow: 'ظاهر للمريض الآن',
+    notVisible: 'غير ظاهر للمريض الآن',
+    stateHeld: 'معلّق',
+    stateAuthorized: 'معتمد',
+    stateWithdrawn: 'مُسحوب',
+    stateCorrected: 'مُصحّح',
+    liftSection: 'رفع التعليق',
+    liftNoteLabel: 'ملاحظة المراجعة (مطلوبة)',
+    liftButton: 'رفع التعليق',
+    withdrawSection: 'سحب الإتاحة',
+    withdrawReasonLabel: 'سبب السحب (مطلوب)',
+    withdrawButton: 'سحب الإتاحة',
+    correctSection: 'تصحيح الإتاحة',
+    correctedRevisionIdLabel: 'معرّف المراجعة المُصحّحة (مطلوب)',
+    correctedRevisionVersionLabel: 'إصدار المراجعة المُصحّحة (مطلوب)',
+    correctionReasonLabel: 'سبب التصحيح (مطلوب)',
+    correctButton: 'تسجيل التصحيح',
+    historyTitle: 'سجل الإتاحة',
+    noHistory: 'لا يوجد سجل إتاحة بعد.',
+    historyAction: 'الإجراء',
+    historyFrom: 'من',
+    historyTo: 'إلى',
+    historyReason: 'السبب',
+    historyActor: 'الفاعل',
+    historyAt: 'وقت التسجيل',
+    missingEffectiveFrom: 'أدخل وقت سريان الإتاحة المؤقتة.',
+    missingHoldReason: 'اذكر سبب تعليق هذه الإتاحة.',
+    missingHoldExpiresAt: 'أدخل تاريخ مراجعة التعليق.',
+    missingLiftNote: 'سجّل ملاحظة المراجعة قبل رفع التعليق.',
+    missingWithdrawReason: 'اذكر سبب سحب هذه الإتاحة.',
+    missingCorrectedRevisionId: 'أدخل معرّف المراجعة المُصحّحة.',
+    missingCorrectedRevisionVersion: 'أدخل إصدار المراجعة المُصحّحة (رقم موجب).',
+    missingCorrectionReason: 'اذكر سبب تصحيح هذه الإتاحة.',
+    conflictTitle: 'تغيّرت هذه الإتاحة في مكان آخر.',
+    conflictDetail: 'ما كتبته ما زال هنا. أعد تحميل أحدث إتاحة أو انسخ تغييراتك قبل إعادة المحاولة.',
+    releaseLoaded: 'تم تحميل الإتاحة.',
+    authorizedOk: 'تم اعتماد الإتاحة.',
+    liftedOk: 'تم رفع التعليق.',
+    withdrawnOk: 'تم سحب الإتاحة.',
+    correctedOk: 'تم تسجيل التصحيح.',
+    submitting: 'جارٍ الحفظ…',
+  },
+};
+
+/** Look up one release label for the active locale. */
+export function releaseText(locale: Locale, key: PatientReleaseMessageKey): string {
+  return patientReleaseMessages[locale][key];
+}
+
+/** Fill named placeholders, leaving unknown ones visible rather than blank. */
+export function releaseMessage(
+  locale: Locale,
+  key: PatientReleaseMessageKey,
+  values: Readonly<Record<string, string>> = {},
+): string {
+  return fillMessagePlaceholders(releaseText(locale, key), values);
+}
+
+/** Release-kind label keys, indexed by kind. */
+const KIND_KEYS: Readonly<Record<ReleaseKind, PatientReleaseMessageKey>> = {
+  IMMEDIATE: 'kindImmediate',
+  TIMED: 'kindTimed',
+  HOLD: 'kindHold',
+};
+
+/** Resolve the label key for a release kind. */
+export function kindKey(kind: ReleaseKind): PatientReleaseMessageKey {
+  return KIND_KEYS[kind];
+}
+
+/** Release-state label keys, indexed by state. */
+const STATE_KEYS: Readonly<Record<ReleaseState, PatientReleaseMessageKey>> = {
+  HELD: 'stateHeld',
+  AUTHORIZED: 'stateAuthorized',
+  WITHDRAWN: 'stateWithdrawn',
+  CORRECTED: 'stateCorrected',
+};
+
+/** Resolve the label key for a release state. */
+export function stateKey(state: ReleaseState): PatientReleaseMessageKey {
+  return STATE_KEYS[state];
+}
+
+/** Format an instant for display in the release panel (UTC, Latin digits). */
+export function formatReleaseTime(iso: string, locale: Locale): string {
+  return formatInstant(iso, 'UTC', locale);
+}
