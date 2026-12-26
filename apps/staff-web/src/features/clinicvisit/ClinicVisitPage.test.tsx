@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ActiveOrganizationProvider } from '../../api/activeOrganization';
 import type { RequestDescriptor } from '../../api/client';
@@ -34,13 +34,20 @@ const sendMock = vi.mocked(send);
 const navigateMock = vi.mocked(navigate);
 const useRoleMock = vi.mocked(useRole);
 
-const orgId = 'org-1';
+const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
 
-function wrap(ui: ReactElement, locale: Locale = 'en') {
+function setClipboard(value: unknown) {
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value,
+  });
+}
+
+function wrap(ui: ReactElement, locale: Locale = 'en', organizationId = 'org-1') {
   return render(
     <ThemeProvider>
       <I18nProvider initialLocale={locale}>
-        <ActiveOrganizationProvider value={{ organizationId: orgId }}>{ui}</ActiveOrganizationProvider>
+        <ActiveOrganizationProvider value={{ organizationId }}>{ui}</ActiveOrganizationProvider>
       </I18nProvider>
     </ThemeProvider>,
   );
@@ -62,12 +69,12 @@ function worklistItem(overrides: Partial<Record<string, unknown>> = {}) {
   };
 }
 
-function appointmentView(version = 3) {
+function appointmentView(version = 3, id = 'apt-1', patientId = 'patient-1') {
   return {
     appointment: {
-      id: 'apt-1',
+      id,
       version,
-      patientId: 'patient-1',
+      patientId,
       facilityCode: 'MAIN',
       clinicianCode: 'clin-1',
       roomCode: null,
@@ -79,821 +86,628 @@ function appointmentView(version = 3) {
   };
 }
 
-function transportFailure(kind: ConstructorParameters<typeof TransportError>[0], correlationId = 'corr-1') {
-  return new TransportError(kind, { correlationId, code: undefined, retryAfterSeconds: undefined });
+function transportFailure(
+  kind: ConstructorParameters<typeof TransportError>[0],
+  correlationId = 'corr-1',
+  code?: string,
+) {
+  return new TransportError(kind, { correlationId, code, retryAfterSeconds: undefined });
 }
 
-async function loadFacility(items = [worklistItem()]) {
-  sendMock.mockResolvedValueOnce(items);
-  fireEvent.change(screen.getByLabelText(clinicVisitText('en', 'facilityCode')), { target: { value: 'MAIN' } });
+function mockRoutes(overrides: {
+  worklist?: (descriptor: RequestDescriptor) => Promise<unknown>;
+  appointment?: (descriptor: RequestDescriptor) => Promise<unknown>;
+  post?: (descriptor: RequestDescriptor) => Promise<unknown>;
+} = {}) {
+  sendMock.mockImplementation((descriptor: RequestDescriptor) => {
+    if (descriptor.method === 'POST' && overrides.post !== undefined) {
+      return overrides.post(descriptor);
+    }
+    if (descriptor.url.includes('/api/v1/clinic/worklist') && descriptor.method === 'GET') {
+      return overrides.worklist === undefined ? Promise.resolve([worklistItem()]) : overrides.worklist(descriptor);
+    }
+    if (descriptor.url.includes('/api/v1/appointments/') && descriptor.method === 'GET') {
+      return overrides.appointment === undefined ? Promise.resolve(appointmentView(3)) : overrides.appointment(descriptor);
+    }
+    return Promise.resolve({});
+  });
+}
+
+async function loadFacility(facility = 'MAIN', expectedText = 'patient-1') {
+  fireEvent.change(screen.getByLabelText(clinicVisitText('en', 'facilityCode')), {
+    target: { value: facility },
+  });
   fireEvent.click(screen.getByRole('button', { name: clinicVisitText('en', 'loadWorklist') }));
-  await screen.findByText('patient-1');
+  await screen.findByText(expectedText);
+}
+
+async function selectRow(label = 'Patient apt-1') {
+  fireEvent.click(screen.getByRole('button', { name: label }));
+  await waitFor(() =>
+    expect(sendMock.mock.calls.some((call) => call[0].url.includes('/api/v1/appointments/'))).toBe(true),
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
 }
 
 beforeEach(() => {
   sendMock.mockReset();
-  sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-    if (descriptor.url.includes('/api/v1/appointments/')) {
-      return Promise.resolve(appointmentView(99));
-    }
-    return Promise.resolve([]);
-  });
+  mockRoutes();
   navigateMock.mockReset();
   useRoleMock.mockReset();
   useRoleMock.mockReturnValue('reception');
 });
 
-describe('ClinicVisitPage', () => {
-  it('renders in English and Arabic', () => {
-    sendMock.mockResolvedValue([]);
-    const { unmount } = wrap(<ClinicVisitPage />, 'en');
+afterEach(() => {
+  if (originalClipboard === undefined) {
+    Reflect.deleteProperty(navigator, 'clipboard');
+  } else {
+    Object.defineProperty(navigator, 'clipboard', originalClipboard);
+  }
+});
+
+describe('ClinicVisitPage rendering, i18n, and worklist states', () => {
+  it('renders in English and Arabic RTL', async () => {
+    const first = wrap(<ClinicVisitPage />, 'en');
     expect(screen.getByRole('heading', { name: 'Clinic visit worklist' })).toBeTruthy();
-    unmount();
-    wrap(<ClinicVisitPage />, 'ar');
+    await act(async () => { await Promise.resolve(); });
+    first.unmount();
+
+    const second = wrap(<ClinicVisitPage />, 'ar');
     expect(screen.getByRole('heading', { name: 'قائمة زيارات العيادة' })).toBeTruthy();
+    expect(document.documentElement.dir).toBe('rtl');
+    await act(async () => { await Promise.resolve(); });
+    second.unmount();
   });
 
-  it('shows loading, empty and error states for the worklist', async () => {
-    // loading
-    let resolve!: (v: unknown) => void;
-    sendMock.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+  it('shows loading, empty, error, and session-expired states for the worklist', async () => {
+    let resolveLoad!: (value: unknown) => void;
+    mockRoutes({ worklist: () => new Promise((resolve) => { resolveLoad = resolve; }) });
     wrap(<ClinicVisitPage />);
     fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'MAIN' } });
     fireEvent.click(screen.getByRole('button', { name: 'Load worklist' }));
     expect(screen.getByRole('heading', { name: 'Loading…' })).toBeTruthy();
-    resolve([]);
+    resolveLoad([]);
     await screen.findByRole('heading', { name: 'Nothing to show' });
 
-    // error
-    sendMock.mockReset();
-    sendMock.mockRejectedValueOnce(transportFailure('offline'));
-    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'OTHER' } });
+    mockRoutes({ worklist: () => Promise.reject(transportFailure('offline')) });
+    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'ERR1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Load worklist' }));
     await screen.findByTestId('clinic-worklist-error');
+
+    mockRoutes({ worklist: () => Promise.reject(transportFailure('session-expired')) });
+    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'ERR2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load worklist' }));
+    const errBox = await screen.findByTestId('clinic-worklist-error');
+    fireEvent.click(within(errBox).getByRole('button', { name: 'Sign in' }));
+    expect(navigateMock).toHaveBeenCalledWith('/signed-out');
   });
 
-  it('loads facility worklist and selects a row', async () => {
-    wrap(<ClinicVisitPage />);
+  it('renders accessible table-region with aria-pressed and BiDi isolation', async () => {
+    mockRoutes({
+      worklist: () =>
+        Promise.resolve([
+          worklistItem({
+            id: 'wl-1',
+            assigneeSubject: 'nurse-1',
+            assignedAt: '2026-01-02T09:05:00Z',
+          }),
+          worklistItem({
+            id: 'wl-2',
+            appointmentId: null,
+            intakeReason: 'زيارة طارئة',
+            patientId: 'patient-2',
+            startsAt: null,
+          }),
+          worklistItem({
+            id: 'wl-3',
+            appointmentId: null,
+            intakeReason: null,
+            patientId: 'patient-3',
+            startsAt: null,
+          }),
+        ]),
+    });
+    const { container } = wrap(<ClinicVisitPage />);
     await loadFacility();
-    expect(screen.getByText('apt-1')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
+    const region = container.querySelector<HTMLElement>('.table-region[role="region"]');
+    expect(region).toBeTruthy();
+    expect(region?.tabIndex).toBe(0);
+    const btn = screen.getByRole('button', { name: 'Patient apt-1' });
+    expect(btn.getAttribute('aria-pressed')).toBe('false');
+    expect(btn.closest('tr')?.hasAttribute('aria-selected')).toBe(false);
+    expect(btn.querySelector('bdi[dir="ltr"]')).toBeTruthy();
+
+    fireEvent.click(btn);
+    expect(btn.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByTestId('clinic-selection').textContent).toContain('apt-1');
-    expect(sendMock.mock.calls.some((c) => c[0].url.includes('/api/v1/clinic/worklist?facilityCode=MAIN'))).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Patient patient-2' }));
+    expect(screen.getByTestId('clinic-selection').textContent).toContain('patient-2');
+    expect(screen.getByText('زيارة طارئة').tagName).toBe('BDI');
   });
+});
 
-  it('requires two identifiers for verification and submits verification', async () => {
+describe('ClinicVisitPage verification, check-in, and intake', () => {
+  it('validates bounded identifier categories and documented alternate', async () => {
     wrap(<ClinicVisitPage />);
     await loadFacility();
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-
-    // missing identifiers
-    fireEvent.change(screen.getByLabelText('Appointment ID'), { target: { value: 'apt-1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
-    expect(await screen.findByText('Enter two identifiers.')).toBeTruthy();
+    expect(await screen.findByText('This field is required.')).toBeTruthy();
 
-    // alternate missing code/reason
+    fireEvent.change(screen.getByLabelText('Appointment ID'), { target: { value: 'apt-9' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    expect(await screen.findByText('Select at least two identifier categories.')).toBeTruthy();
+
+    const dob = screen.getByLabelText('Date of birth (DOB)');
+    const visitDate = screen.getByLabelText('Visit date (VISIT_DATE)');
+    fireEvent.click(dob);
+    fireEvent.click(visitDate);
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    expect(
+      await screen.findByText('Include at least one strong identifier (MRN, GOV_ID, or PATIENT_ACCOUNT).'),
+    ).toBeTruthy();
+
+    fireEvent.click(visitDate);
+    const mrn = screen.getByLabelText('Medical record number (MRN)');
+    fireEvent.click(mrn);
+    mockRoutes({ post: () => Promise.resolve({ id: 'v-1' }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    await screen.findByText('Identity verified.');
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Verify' }).disabled).toBe(false),
+    );
+    const verifyCall = sendMock.mock.calls.find((c) => c[0].url === '/api/v1/clinic/verifications');
+    expect(verifyCall?.[0].body).toEqual({
+      appointmentId: 'apt-9',
+      identifiers: ['DOB', 'MRN'],
+      method: 'two_identifiers',
+      alternateCode: null,
+      alternateReason: null,
+    });
+
     fireEvent.change(screen.getByLabelText('Method'), { target: { value: 'documented_alternate' } });
     fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
     expect(await screen.findByText('Alternate code and reason are required.')).toBeTruthy();
-
-    // alternate success
-    sendMock.mockResolvedValueOnce({ id: 'v1' });
-    sendMock.mockResolvedValueOnce([worklistItem()]); // reload worklist
-    fireEvent.change(screen.getByLabelText('Alternate code'), { target: { value: 'ALT-1' } });
-    fireEvent.change(screen.getByLabelText('Alternate reason'), { target: { value: 'Document missing' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
-    await screen.findByText('Identity verified.');
-    const verifyCall = sendMock.mock.calls.find((c) => c[0].url === '/api/v1/clinic/verifications');
-    expect(verifyCall).toBeTruthy();
-    expect(verifyCall?.[0].headers['Idempotency-Key']).toBeTruthy();
-  });
-
-  it('submits two-identifier verification', async () => {
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-    fireEvent.change(screen.getByLabelText('Appointment ID'), { target: { value: 'apt-1' } });
-    fireEvent.change(screen.getByLabelText('Identifier 1'), { target: { value: 'MRN' } });
-    fireEvent.change(screen.getByLabelText('Identifier 2'), { target: { value: 'DOB' } });
-    sendMock.mockResolvedValueOnce({ id: 'v1' });
-    sendMock.mockResolvedValueOnce([worklistItem()]);
+    fireEvent.change(screen.getByLabelText('Alternate code'), { target: { value: 'ALT_1' } });
+    fireEvent.change(screen.getByLabelText('Alternate reason'), { target: { value: 'No card' } });
     fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
     await screen.findByText('Identity verified.');
   });
 
-});
-
-describe('ClinicVisitPage check-in and intake', () => {
-  it('checks in using appointment version', async () => {
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-    // select row -> loads appointment
-    sendMock.mockResolvedValueOnce(appointmentView(5));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
-
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/check-in')) {return Promise.resolve(worklistItem({ version: 2 }));}
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem({ version: 2 })]);}
-      if (descriptor.url.includes('/api/v1/appointments/')) {return Promise.resolve(appointmentView(6));}
-      return Promise.resolve([]);
+  it('checks in a verified appointment before it appears on the worklist', async () => {
+    mockRoutes({
+      appointment: () => Promise.resolve(appointmentView(5, 'apt-new')),
+      post: (d) =>
+        d.url.includes('/check-in')
+          ? Promise.resolve(worklistItem({ appointmentId: 'apt-new', version: 2 }))
+          : Promise.resolve({}),
     });
+    wrap(<ClinicVisitPage />);
+    fireEvent.change(screen.getByLabelText('Appointment ID'), { target: { value: 'apt-new' } });
     fireEvent.click(screen.getByRole('button', { name: 'Check in' }));
     await screen.findByText('Patient checked in.');
-    await waitFor(() =>
-      expect(sendMock.mock.calls.filter((c) => c[0].url.includes('/api/v1/appointments/apt-1')).length).toBeGreaterThanOrEqual(2),
-    );
-    const checkInCall = sendMock.mock.calls.find((c) => c[0].url.includes('/check-in') && c[0].url.includes('/clinic/appointments/'));
-    expect(checkInCall?.[0].headers['If-Match']).toBe('5');
+    const checkIn = sendMock.mock.calls.find((c) => c[0].url.includes('/apt-new/check-in'));
+    expect(checkIn?.[0].headers['If-Match']).toBe('5');
   });
 
-  it('registers walk-in intake', async () => {
+  it('validates and creates walk-in intake using facilityCode fallback and loadedFacility', async () => {
     wrap(<ClinicVisitPage />);
-    await loadFacility();
+    fireEvent.click(screen.getByRole('button', { name: 'Register walk-in' }));
+    expect(await screen.findByText('This field is required.')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'FALLBACK' } });
     fireEvent.change(screen.getByLabelText('Patient ID'), { target: { value: 'p-walk' } });
-    fireEvent.change(screen.getByLabelText('Intake reason'), { target: { value: 'walk in' } });
-    sendMock.mockResolvedValueOnce(worklistItem({ id: 'wl-2', appointmentId: null, intakeReason: 'walk in', patientId: 'p-walk' }));
-    sendMock.mockResolvedValueOnce([worklistItem()]);
+    fireEvent.change(screen.getByLabelText('Intake reason'), { target: { value: 'Walk in' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Register walk-in' }));
+    await screen.findByText('Walk-in intake recorded.');
+    const intake = sendMock.mock.calls.find((c) => c[0].url === '/api/v1/clinic/worklist/intake');
+    expect(intake?.[0].body).toEqual({
+      facilityCode: 'FALLBACK',
+      patientId: 'p-walk',
+      reason: 'Walk in',
+    });
+
+    await loadFacility('MAIN');
+    fireEvent.change(screen.getByLabelText('Patient ID'), { target: { value: 'p-walk-2' } });
+    fireEvent.change(screen.getByLabelText('Intake reason'), { target: { value: 'Urgent' } });
     fireEvent.click(screen.getByRole('button', { name: 'Register walk-in' }));
     await screen.findByText('Walk-in intake recorded.');
   });
-
-  it('shows intake validation', async () => {
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-    fireEvent.click(screen.getByRole('button', { name: 'Register walk-in' }));
-    expect(await screen.findByText('This field is required.')).toBeTruthy();
-  });
-
 });
 
-describe('ClinicVisitPage assignment and handoff', () => {
-  it('assigns and hands off a worklist item', async () => {
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-    sendMock.mockResolvedValueOnce(appointmentView(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
-
-    // assign
-    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-1' } });
-    sendMock.mockResolvedValueOnce({ ...worklistItem(), assigneeSubject: 'nurse-1', version: 2 });
-    sendMock.mockResolvedValueOnce([{ ...worklistItem(), assigneeSubject: 'nurse-1', version: 2 }]);
-    fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
-    await screen.findByText('Worklist item assigned.');
-    const assignCall = sendMock.mock.calls.find((c) => c[0].url.includes('/assign'));
-    expect(assignCall?.[0].headers['If-Match']).toBe('1');
-  });
-
-  it('blocks handoff when there is no active assignee', async () => {
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-    sendMock.mockResolvedValueOnce(appointmentView(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(screen.getByText('Handoff requires an active assignee.')).toBeTruthy());
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Transfer' }).disabled).toBe(true);
-  });
-
-  it('hands off when assignee exists', async () => {
-    sendMock.mockResolvedValueOnce([{ ...worklistItem(), assigneeSubject: 'nurse-1', assignedAt: '2026-01-02T09:05:00Z', version: 2 }]);
-    wrap(<ClinicVisitPage />);
-    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'MAIN' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Load worklist' }));
-    await screen.findByText('patient-1');
-    sendMock.mockResolvedValueOnce(appointmentView(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
-
-    fireEvent.change(screen.getByLabelText('Hand off to'), { target: { value: 'nurse-2' } });
-    fireEvent.change(screen.getByLabelText('Handoff reason'), { target: { value: 'shift change' } });
-    sendMock.mockResolvedValueOnce({ ...worklistItem(), assigneeSubject: 'nurse-2', version: 3 });
-    sendMock.mockResolvedValueOnce([{ ...worklistItem(), assigneeSubject: 'nurse-2', version: 3 }]);
-    fireEvent.click(screen.getByRole('button', { name: 'Transfer' }));
-    await screen.findByText('Worklist item handed off.');
-  });
-
-  it('shows conflict when two users act on one row (stale version)', async () => {
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-    sendMock.mockResolvedValueOnce(appointmentView(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
-
-    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-1' } });
-    sendMock.mockRejectedValueOnce(transportFailure('conflict', 'corr-conflict'));
-    fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
-    await screen.findByTestId('clinic-command-error');
-    expect(screen.getByText('This record changed')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
-  });
-
-  it('reception cannot record vitals but clinician can', async () => {
-    // reception
+describe('ClinicVisitPage role gating, assignment, and handoff', () => {
+  it('enforces backend-aligned role gating for reception and clinician', async () => {
     useRoleMock.mockReturnValue('reception');
     const first = wrap(<ClinicVisitPage />);
     await loadFacility();
-    sendMock.mockResolvedValueOnce(appointmentView(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(screen.getByText('Reception cannot record vitals.')).toBeTruthy());
+    await selectRow();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Open encounter' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Complete' }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Record vitals' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Check in' }).disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Assign' }).disabled).toBe(false);
     first.unmount();
 
-    // clinician can record
-    useRoleMock.mockReturnValue('clinician');
-    sendMock.mockReset();
-    navigateMock.mockReset();
-    // render fresh
-    const view = render(
-      <ThemeProvider>
-        <I18nProvider initialLocale="en">
-          <ActiveOrganizationProvider value={{ organizationId: orgId }}><ClinicVisitPage /></ActiveOrganizationProvider>
-        </I18nProvider>
-      </ThemeProvider>,
-    );
-    await loadFacility();
-    sendMock.mockResolvedValueOnce(appointmentView(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Record vitals' }).disabled).toBe(false);
-    fireEvent.change(screen.getByLabelText('Value'), { target: { value: '72' } });
-    fireEvent.change(screen.getByLabelText('Measured at'), { target: { value: '2026-01-02T09:00:00Z' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Record vitals' }));
-    await screen.findByText(/Vitals recorded\./);
-    view.unmount();
-  });
-
-});
-
-describe('ClinicVisitPage encounter and actions', () => {
-  it('opens encounter and navigates to chart', async () => {
     useRoleMock.mockReturnValue('clinician');
     wrap(<ClinicVisitPage />);
-    await loadFacility();
-    sendMock.mockResolvedValueOnce(appointmentView(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
-
-    sendMock.mockResolvedValueOnce({ id: 'apt-1', version: 4, patientId: 'patient-1', facilityCode: 'MAIN', clinicianCode: null, roomCode: null, visitType: 'follow-up', startsAt: '2026-01-02T09:00:00Z', endsAt: '2026-01-02T09:30:00Z', state: 'in_progress' });
-    fireEvent.click(screen.getByRole('button', { name: 'Open encounter' }));
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/patients/patient-1/chart'));
-  });
-
-  it('requires reason for no-show and reschedule and completes without reason', async () => {
-    useRoleMock.mockReturnValue('clinician');
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-    sendMock.mockResolvedValueOnce(appointmentView(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
-
-    fireEvent.click(screen.getByRole('button', { name: 'No-show' }));
-    expect(await screen.findByText('A reason is required.')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Reschedule' }));
-    expect(await screen.findByText('A reason is required.')).toBeTruthy();
-
-    // complete has no reason
-    sendMock.mockResolvedValueOnce({ ...appointmentView(3).appointment, version: 4, state: 'completed' });
-    sendMock.mockResolvedValueOnce([worklistItem()]);
-    fireEvent.click(screen.getByRole('button', { name: 'Complete' }));
-    await screen.findByText('Appointment updated.');
-  });
-
-  it('submits no-show and reschedule with reasons', async () => {
-    useRoleMock.mockReturnValue('clinician');
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-    sendMock.mockResolvedValueOnce(appointmentView(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
-
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'patient missed' } });
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.endsWith('/no-show')) {return Promise.resolve({ ...appointmentView(3).appointment, version: 4, state: 'no_show' });}
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-      if (descriptor.url.includes('/api/v1/appointments/apt-1')) {return Promise.resolve(appointmentView(4));}
-      return Promise.resolve([]);
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'No-show' }));
-    await screen.findByText('Appointment updated.');
-
-    // reschedule uses cached/loaded appointment
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'needs later slot' } });
-    fireEvent.change(screen.getByLabelText('New start time'), { target: { value: '2026-01-02T10:00' } });
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.endsWith('/reschedule')) {return Promise.resolve({ ...appointmentView(4).appointment, version: 5, state: 'booked' });}
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-      if (descriptor.url.includes('/api/v1/appointments/apt-1')) {return Promise.resolve(appointmentView(4));}
-      return Promise.resolve([]);
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Reschedule' }));
-    await screen.findByText('Appointment updated.');
-  });
-
-  it('starts appointment and handles start/open/checkin/complete/no-show/reschedule guards', async () => {
-    useRoleMock.mockReturnValue('clinician');
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-    // select row
-    sendMock.mockResolvedValueOnce(appointmentView(5));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
-
-    // start
-    sendMock.mockResolvedValueOnce({ ...appointmentView(5).appointment, version: 6, state: 'in_progress' });
-    sendMock.mockResolvedValueOnce([worklistItem()]);
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
-    await screen.findByText('Appointment updated.');
-    const startCall = sendMock.mock.calls.find((c) => c[0].url.includes('/start'));
-    expect(startCall?.[0].headers['If-Match']).toBe('5');
-
-    // reschedule missing time
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'reason' } });
-    fireEvent.change(screen.getByLabelText('New start time'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Reschedule' }));
-    expect(await screen.findByText('A reason is required.')).toBeTruthy();
-  });
-
-});
-
-describe('ClinicVisitPage guards and errors', () => {
-  it('shows validation errors for vitals and handles non-TransportError failures', async () => {
-    useRoleMock.mockReturnValue('clinician');
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-    sendMock.mockResolvedValueOnce(appointmentView(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
-
-    // missing value
-    fireEvent.change(screen.getByLabelText('Value'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Measured at'), { target: { value: '2026-01-02T09:00:00Z' } });
     fireEvent.click(screen.getByRole('button', { name: 'Record vitals' }));
     expect(await screen.findByText('This field is required.')).toBeTruthy();
+    await loadFacility();
+    await selectRow();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Open encounter' }).disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start' }).disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Complete' }).disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Record vitals' }).disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Verify' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Check in' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Assign' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'No-show' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Reschedule' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Register walk-in' }).disabled).toBe(true);
+  });
 
-    // invalid number
-    fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'abc' } });
+  it('renders assign validation error inside AssignSection and executes assign and handoff', async () => {
+    mockRoutes({
+      worklist: () => Promise.resolve([worklistItem({ assigneeSubject: null, version: 1 })]),
+      post: () => Promise.resolve(worklistItem({ assigneeSubject: 'nurse-1', version: 2 })),
+    });
+    wrap(<ClinicVisitPage />);
+    await loadFacility();
+    await selectRow();
+    const assignSection = screen.getByRole('region', { name: 'Assign' });
+    const handoffSection = screen.getByRole('region', { name: 'Handoff' });
+    fireEvent.click(within(assignSection).getByRole('button', { name: 'Assign' }));
+    expect(within(assignSection).getByRole('alert').textContent).toBe('This field is required.');
+    expect(within(handoffSection).queryByRole('alert')).toBeNull();
+    expect(within(handoffSection).getByText('Handoff requires an active assignee.')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-1' } });
+    fireEvent.click(within(assignSection).getByRole('button', { name: 'Assign' }));
+    await screen.findByText('Worklist item assigned.');
+
+    mockRoutes({
+      worklist: () =>
+        Promise.resolve([worklistItem({ assigneeSubject: 'nurse-1', assignedAt: '2026-01-02T09:05:00Z', version: 2 })]),
+      post: () => Promise.resolve(worklistItem({ assigneeSubject: 'nurse-2', version: 3 })),
+    });
+    await loadFacility('MAIN2');
+    await selectRow();
+    fireEvent.click(within(handoffSection).getByRole('button', { name: 'Transfer' }));
+    expect(within(handoffSection).getByRole('alert').textContent).toBe('This field is required.');
+    fireEvent.change(screen.getByLabelText('Hand off to'), { target: { value: 'nurse-2' } });
+    fireEvent.change(screen.getByLabelText('Handoff reason'), { target: { value: 'Shift change' } });
+    fireEvent.click(within(handoffSection).getByRole('button', { name: 'Transfer' }));
+    await screen.findByText('Worklist item handed off.');
+  });
+});
+
+describe('ClinicVisitPage vitals, encounter, and appointment lifecycle', () => {
+  it('blocks reception vitals submit and persists clinician vitals to chart entries', async () => {
+    useRoleMock.mockReturnValue('reception');
+    const first = wrap(<ClinicVisitPage />);
+    const vitalsForm = screen.getByRole('button', { name: 'Record vitals' }).closest('form');
+    if (vitalsForm === null) { throw new Error('missing vitals form'); }
+    fireEvent.submit(vitalsForm);
+    expect(screen.getAllByText('Reception cannot record vitals.').length).toBeGreaterThan(0);
+    first.unmount();
+
+    useRoleMock.mockReturnValue('clinician');
+    wrap(<ClinicVisitPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Record vitals' }));
+    expect(await screen.findByText('This field is required.')).toBeTruthy();
+    await loadFacility();
+    await selectRow();
+    fireEvent.click(screen.getByRole('button', { name: 'Record vitals' }));
+    expect(await screen.findByText('This field is required.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'bad' } });
+    fireEvent.change(screen.getByLabelText('Measured at'), { target: { value: '2026-01-02T09:00:00Z' } });
     fireEvent.click(screen.getByRole('button', { name: 'Record vitals' }));
     expect(await screen.findByText('Enter a valid number.')).toBeTruthy();
-
-    // invalid time
     fireEvent.change(screen.getByLabelText('Value'), { target: { value: '72' } });
     fireEvent.change(screen.getByLabelText('Measured at'), { target: { value: 'nope' } });
     fireEvent.click(screen.getByRole('button', { name: 'Record vitals' }));
     expect(await screen.findByText('Enter a valid date and time.')).toBeTruthy();
 
-    // non-TransportError command failure -> mapped to server
-    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-1' } });
-    sendMock.mockRejectedValueOnce(new Error('boom'));
-    fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
-    await screen.findByTestId('clinic-command-error');
+    fireEvent.change(screen.getByLabelText('Measurement'), { target: { value: 'heart rate' } });
+    fireEvent.change(screen.getByLabelText('Unit'), { target: { value: 'bpm' } });
+    fireEvent.change(screen.getByLabelText('Measured at'), { target: { value: '2026-01-02T09:00:00Z' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record vitals' }));
+    await screen.findByText(/Vitals recorded\./);
+    const vitalsCall = sendMock.mock.calls.find((c) => c[0].url === '/api/v1/chart/records/entries');
+    expect(vitalsCall?.[0].headers['Idempotency-Key']).toBeTruthy();
+    expect(vitalsCall?.[0].body).toEqual({
+      patientId: 'patient-1', encounterId: 'apt-1', type: 'VITAL', originalText: 'heart rate',
+      originalCode: null, codeSystem: null, source: 'CLINICIAN_OBSERVED', presence: 'PRESENT',
+      unknownReason: null, effectiveFrom: null, effectiveTo: null,
+      measuredAt: '2026-01-02T09:00:00.000Z', value: '72', unit: 'bpm', clinicalAuthor: null,
+    });
   });
 
-  it('shows appointment load error and reloads after command error', async () => {
+  it('persists vitals with null encounterId for walk-in rows and opens encounter/start/complete', async () => {
     useRoleMock.mockReturnValue('clinician');
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-    // appointment load fails
-    sendMock.mockRejectedValueOnce(new Error('boom'));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await screen.findByTestId('clinic-appointment-error');
-
-    // command error then reload
-    sendMock.mockReset();
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-      if (descriptor.url.includes('/api/v1/appointments/')) {return Promise.resolve(appointmentView(3));}
-      return Promise.resolve([]);
+    mockRoutes({
+      worklist: () => Promise.resolve([worklistItem({ appointmentId: null, intakeReason: 'walk', patientId: 'pw' })]),
     });
-    // trigger command error via assign
-    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-1' } });
-    // make next assign fail as TransportError
-    sendMock.mockImplementationOnce(() => Promise.reject(transportFailure('conflict', 'corr-2')));
-    fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
-    await screen.findByTestId('clinic-command-error');
-
-    // reload
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-      if (descriptor.url.includes('/api/v1/appointments/')) {return Promise.resolve(appointmentView(3));}
-      return Promise.resolve([]);
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url.includes('/api/v1/clinic/worklist'))).toBe(true));
-  });
-
-  it('covers handoff/assign validation and disabled-action guards', async () => {
-    useRoleMock.mockReturnValue('reception');
     wrap(<ClinicVisitPage />);
-    await loadFacility();
-    // select row with no assignee
-    sendMock.mockResolvedValueOnce(appointmentView(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
+    await loadFacility('W1', 'pw');
+    fireEvent.click(screen.getByRole('button', { name: 'Patient pw' }));
+    fireEvent.change(screen.getByLabelText('Value'), { target: { value: '98' } });
+    fireEvent.change(screen.getByLabelText('Measured at'), { target: { value: '2026-01-02T09:00:00Z' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record vitals' }));
+    await screen.findByText(/Vitals recorded\./);
+    const walkVital = sendMock.mock.calls.find((c) => c[0].url === '/api/v1/chart/records/entries');
+    expect(walkVital?.[0].body?.encounterId).toBeNull();
 
-    // assign empty
-    fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
-    expect(await screen.findByText('This field is required.')).toBeTruthy();
-
-    // handoff guard when no assignee (force click by enabling)
-    const transfer = screen.getByRole<HTMLButtonElement>('button', { name: 'Transfer' });
-    transfer.disabled = false;
-    fireEvent.click(transfer);
-    expect(await screen.findByText('Handoff requires an active assignee.')).toBeTruthy();
-
-    // now load an assigned row
-    sendMock.mockReset();
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([{ ...worklistItem(), assigneeSubject: 'nurse-1', assignedAt: '2026-01-02T09:05:00Z', version: 2 }]);}
-      if (descriptor.url.includes('/api/v1/appointments/')) {return Promise.resolve(appointmentView(3));}
-      return Promise.resolve([]);
+    mockRoutes({
+      worklist: () => Promise.resolve([worklistItem()]),
+      post: () => Promise.resolve(appointmentView(4).appointment),
     });
-    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'MAIN2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Load worklist' }));
-    await screen.findByText('patient-1');
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
-
-    // handoff missing fields
-    fireEvent.click(screen.getByRole('button', { name: 'Transfer' }));
-    expect(await screen.findByText('This field is required.')).toBeTruthy();
-  });
-
-  it('covers reception vitals handler guard via form submit', async () => {
-    useRoleMock.mockReturnValue('reception');
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-
-    const vitalsForm = screen.getByRole('button', { name: 'Record vitals' }).closest('form');
-    expect(vitalsForm).toBeTruthy();
-    if (!vitalsForm) { throw new Error('missing vitals form'); }
-    fireEvent.submit(vitalsForm);
-    expect((await screen.findAllByText('Reception cannot record vitals.')).length).toBeGreaterThan(0);
-  });
-
-});
-
-describe('ClinicVisitPage on-demand loads', () => {
-  it('loads appointment on demand when cache is missing for actions', async () => {
-    useRoleMock.mockReturnValue('clinician');
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-    // select row but make appointment load fail initially, so cache stays null
-    sendMock.mockRejectedValueOnce(new Error('temporary'));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await screen.findByTestId('clinic-appointment-error');
-
-    // now start should load appointment on demand
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.endsWith('/start')) {return Promise.resolve({ ...appointmentView(7).appointment, version: 8, state: 'in_progress' });}
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-      if (descriptor.url.includes('/api/v1/appointments/apt-1')) {return Promise.resolve(appointmentView(7));}
-      return Promise.resolve([]);
-    });
+    await loadFacility('MAIN', 'patient-1');
+    await selectRow();
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await screen.findByText('Appointment updated.');
-  });
-
-  it('covers on-demand appointment load for open encounter', async () => {
-    useRoleMock.mockReturnValue('clinician');
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-    // select row but appointment load fails -> cache null
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.reject(new Error('temporary'));}
-      return Promise.resolve([]);
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await screen.findByTestId('clinic-appointment-error');
-
-    // open encounter loads appointment on demand
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/open-encounter')) {return Promise.resolve({ ...appointmentView(5).appointment, version: 6, state: 'in_progress', patientId: 'patient-1' });}
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(5));}
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-      return Promise.resolve([]);
-    });
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Complete' }).disabled).toBe(false),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Complete' }));
+    await screen.findByText('Appointment updated.');
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Open encounter' }).disabled).toBe(false),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Open encounter' }));
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/patients/patient-1/chart'));
   });
 
-  it('covers on-demand appointment load for check-in complete no-show and reschedule', async () => {
-    useRoleMock.mockReturnValue('clinician');
+  it('validates no-show and reschedule safely and handles OUTSIDE_AVAILABILITY', async () => {
+    useRoleMock.mockReturnValue('reception');
+    mockRoutes({ post: () => Promise.resolve(appointmentView(4).appointment) });
     wrap(<ClinicVisitPage />);
     await loadFacility();
+    await selectRow();
 
-    let n = 0;
-    const selectWithMiss = async () => {
-      n += 1;
-      // reload worklist to clear selection
-      sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-        if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-        if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(5));}
-        return Promise.resolve([]);
-      });
-      fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: `MAIN${n}` } });
-      fireEvent.click(screen.getByRole('button', { name: 'Load worklist' }));
-      await screen.findByText('patient-1');
-      // now select with appointment load failure
-      sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-        if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-        if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.reject(new Error('temporary'));}
-        return Promise.resolve([]);
-      });
-      fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-      await screen.findByTestId('clinic-appointment-error');
-    };
-
-    await selectWithMiss();
-    // check-in
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/check-in')) {return Promise.resolve(worklistItem({ version: 2 }));}
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(5));}
-      return Promise.resolve([]);
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Check in' }));
-    await screen.findByText('Patient checked in.');
-
-    await selectWithMiss();
-    // complete
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.endsWith('/complete')) {return Promise.resolve({ ...appointmentView(5).appointment, version: 6, state: 'completed' });}
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(5));}
-      return Promise.resolve([]);
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Complete' }));
-    await screen.findByText('Appointment updated.');
-
-    await selectWithMiss();
-    // no-show
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.endsWith('/no-show')) {return Promise.resolve({ ...appointmentView(5).appointment, version: 7, state: 'no_show' });}
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(5));}
-      return Promise.resolve([]);
-    });
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'missed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'No-show' }));
+    expect(await screen.findByText('A reason is required.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Missed visit' } });
     fireEvent.click(screen.getByRole('button', { name: 'No-show' }));
     await screen.findByText('Appointment updated.');
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Reschedule' }).disabled).toBe(false),
+    );
 
-    await selectWithMiss();
-    // reschedule
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.endsWith('/reschedule')) {return Promise.resolve({ ...appointmentView(5).appointment, version: 8, state: 'booked' });}
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(5));}
-      return Promise.resolve([]);
-    });
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'later' } });
-    fireEvent.change(screen.getByLabelText('New start time'), { target: { value: '2026-01-02T10:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reschedule' }));
+    expect(await screen.findByText('This field is required.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('New start time'), { target: { value: 'not-a-date' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reschedule' }));
+    expect(await screen.findByText('Enter a valid date and time.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('New start time'), { target: { value: '2026-01-02T10:00:00Z' } });
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'x'.repeat(201) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reschedule' }));
+    expect(await screen.findByText('Reason must be 200 characters or fewer.')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Reschedule' }));
     await screen.findByText('Appointment updated.');
-  });
+    const rescheduleCall = sendMock.mock.calls.find((c) => c[0].url.endsWith('/reschedule'));
+    expect(rescheduleCall?.[0].body?.overrideReason).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Reschedule' }).disabled).toBe(false),
+    );
 
+    mockRoutes({
+      post: () => Promise.reject(transportFailure('invalid', 'corr-out', 'OUTSIDE_AVAILABILITY')),
+    });
+    fireEvent.change(screen.getByLabelText('New start time'), { target: { value: '2026-01-02T12:00:00Z' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reschedule' }));
+    expect(
+      await screen.findByText('Slot is outside availability; enter an override reason.'),
+    ).toBeTruthy();
+  });
 });
 
-describe('ClinicVisitPage reloads', () => {
-  it('reloadAll reloads selected appointment and vitals unit change is tracked', async () => {
-    useRoleMock.mockReturnValue('clinician');
+describe('ClinicVisitPage WEB-09 conflicts, copy, and leave guard', () => {
+  it('preserves draft on 409 conflict and supports Compare, Reload, and Copy branches', async () => {
+    setClipboard({ writeText: vi.fn().mockResolvedValue(undefined) });
+    mockRoutes({ post: () => Promise.reject(transportFailure('conflict', 'corr-c')) });
     wrap(<ClinicVisitPage />);
     await loadFacility();
-    sendMock.mockResolvedValueOnce(appointmentView(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
-
-    // change vitals unit (covers onChange)
-    fireEvent.change(screen.getByLabelText('Unit'), { target: { value: 'bpm' } });
-    expect(screen.getByLabelText<HTMLInputElement>('Unit').value).toBe('bpm');
-
-    // trigger command error
-    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-1' } });
-    sendMock.mockImplementationOnce(() => Promise.reject(transportFailure('conflict', 'corr-x')));
+    await selectRow();
+    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-keep' } });
     fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
-    await screen.findByTestId('clinic-command-error');
+    const errBox = await screen.findByTestId('clinic-command-error');
+    expect(screen.getByLabelText<HTMLInputElement>('Assign to').value).toBe('nurse-keep');
 
-    // Reload button is present in conflict error view
-    const reloadBtns = screen.getAllByRole('button', { name: 'Reload' });
-    expect(reloadBtns.length).toBeGreaterThan(0);
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(4));}
-      return Promise.resolve([]);
-    });
-    const firstReload = reloadBtns[0];
-    if (!firstReload) { throw new Error('missing reload button'); }
-    fireEvent.click(firstReload);
-    // command error remains visible until reload resolves; worklist reload was triggered
-    await waitFor(() => expect(sendMock.mock.calls.length).toBeGreaterThan(0));
-  });
+    fireEvent.click(within(errBox).getByRole('button', { name: 'Compare' }));
+    expect(screen.getByTestId('clinic-compare-panel').textContent).toContain('nurse-keep');
+    fireEvent.click(screen.getByRole('button', { name: 'Close comparison' }));
+    expect(screen.queryByTestId('clinic-compare-panel')).toBeNull();
 
-  it('reloadAll reloads worklist and selected appointment, and swallows appointment reload failure', async () => {
-    useRoleMock.mockReturnValue('clinician');
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-    sendMock.mockResolvedValueOnce(appointmentView(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
+    fireEvent.click(within(errBox).getByRole('button', { name: 'Copy my changes' }));
+    expect(await screen.findByText('Draft copied to clipboard.')).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-1' } });
-    sendMock.mockRejectedValueOnce(transportFailure('conflict', 'corr-reload'));
-    fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
-    const commandError = await screen.findByTestId('clinic-command-error');
-    // conflict state exposes Reload action wired to onReload
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(9));}
-      return Promise.resolve([]);
-    });
-    fireEvent.click(within(commandError).getByRole('button', { name: 'Reload' }));
-    await waitFor(() => expect(sendMock.mock.calls.filter((c) => c[0].url.includes('/api/v1/appointments/apt-1') && c[0].method === 'GET').length).toBeGreaterThanOrEqual(2));
+    setClipboard({ writeText: vi.fn().mockRejectedValue(new Error('denied')) });
+    fireEvent.click(within(errBox).getByRole('button', { name: 'Copy my changes' }));
+    expect(await screen.findByText('Select and copy your saved draft below.')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Copy your draft text below').value).toContain('nurse-keep');
 
-    // appointment reload failure is swallowed by reloadAll
-    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-2' } });
-    sendMock.mockRejectedValueOnce(transportFailure('conflict', 'corr-reload2'));
-    fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
-    const commandError2 = await screen.findByTestId('clinic-command-error');
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.reject(new Error('boom'));}
-      return Promise.resolve([]);
-    });
-    fireEvent.click(within(commandError2).getByRole('button', { name: 'Reload' }));
+    setClipboard(undefined);
+    fireEvent.click(within(errBox).getByRole('button', { name: 'Copy my changes' }));
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Copy your draft text below').value).toContain('nurse-keep');
+
+    mockRoutes({ appointment: () => Promise.reject(new Error('reload boom')) });
+    fireEvent.click(within(errBox).getByRole('button', { name: 'Reload' }));
     await screen.findByTestId('clinic-appointment-error');
+    expect(screen.getByLabelText<HTMLInputElement>('Assign to').value).toBe('nurse-keep');
   });
 
+  it('activates beforeunload only while unsaved edits exist and clears after submit', async () => {
+    mockRoutes({ post: () => Promise.resolve(worklistItem({ assigneeSubject: 'nurse-1', version: 2 })) });
+    wrap(<ClinicVisitPage />);
+    await loadFacility();
+    await selectRow();
+
+    const clean = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-1' } });
+    const dirty = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirty);
+    expect(dirty.defaultPrevented).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
+    await screen.findByText('Worklist item assigned.');
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Assign' }).disabled).toBe(false),
+    );
+    const saved = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(saved);
+    expect(saved.defaultPrevented).toBe(false);
+  });
+
+  it('prevents double submission while a mutation is in flight', async () => {
+    let resolveAssign!: (value: unknown) => void;
+    mockRoutes({ post: () => new Promise((resolve) => { resolveAssign = resolve; }) });
+    const { container } = wrap(<ClinicVisitPage />);
+    await loadFacility();
+    await selectRow();
+    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-1' } });
+    const assignBtn = screen.getByRole<HTMLButtonElement>('button', { name: 'Assign' });
+    fireEvent.click(assignBtn);
+    expect(assignBtn.disabled).toBe(true);
+    expect(container.querySelector('[aria-busy="true"]')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Appointment ID'), { target: { value: 'apt-1' } });
+    fireEvent.click(screen.getByLabelText('Medical record number (MRN)'));
+    fireEvent.click(screen.getByLabelText('Date of birth (DOB)'));
+    const verifyForm = screen.getByRole('button', { name: 'Verify' }).closest('form');
+    if (verifyForm === null) { throw new Error('missing verify form'); }
+    fireEvent.submit(verifyForm);
+    expect(sendMock.mock.calls.filter((c) => c[0].method === 'POST')).toHaveLength(1);
+    resolveAssign(worklistItem({ assigneeSubject: 'nurse-1', version: 2 }));
+    await screen.findByText('Worklist item assigned.');
+    await waitFor(() => expect(container.querySelector('[aria-busy="true"]')).toBeNull());
+  });
 });
 
-describe('ClinicVisitPage extra guards', () => {
-  it('covers walk-in row, onChange handlers, verify required appointment, and intake facility fallback', async () => {
-    useRoleMock.mockReturnValue('clinician');
-    wrap(<ClinicVisitPage />);
+describe('ClinicVisitPage concurrency, abort, and org-switch safety', () => {
+  it('aborts superseded appointment loads and ignores stale resolve and reject', async () => {
+    const signals: AbortSignal[] = [];
+    let resolveFirst!: (value: unknown) => void;
+    let rejectThird!: (reason: unknown) => void;
+    let callNum = 0;
+    mockRoutes({
+      worklist: () => Promise.resolve([worklistItem({ id: 'wl-1', appointmentId: 'apt-1' }), worklistItem({ id: 'wl-2', appointmentId: 'apt-2', patientId: 'patient-2' })]),
+      appointment: (descriptor) => {
+        callNum += 1;
+        if (callNum === 1) {
+          return new Promise((resolve) => { resolveFirst = resolve; });
+        }
+        if (callNum === 3) {
+          return new Promise((_resolve, reject) => { rejectThird = reject; });
+        }
+        const id = descriptor.url.endsWith('apt-2') ? 'apt-2' : 'apt-1';
+        return Promise.resolve(appointmentView(7, id));
+      },
+    });
+    const origSend = sendMock.getMockImplementation();
+    sendMock.mockImplementation((descriptor, options) => {
+      if (descriptor.url.includes('/api/v1/appointments/') && options?.signal !== undefined) {
+        signals.push(options.signal);
+      }
+      return origSend === undefined ? Promise.resolve({}) : origSend(descriptor, options);
+    });
 
-    // intake uses facilityCode fallback when loadedFacility is empty
-    // worklist.reload() after intake is a no-op send when loadedFacility is empty, so only createIntake consumes a mock.
-    sendMock.mockResolvedValueOnce(worklistItem({ id: 'wl-walk', appointmentId: null, intakeReason: 'walk in', patientId: 'p-walk' }));
-    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'FALLBACK' } });
-    fireEvent.change(screen.getByLabelText('Patient ID'), { target: { value: 'p-walk' } });
-    fireEvent.change(screen.getByLabelText('Intake reason'), { target: { value: 'walk in' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Register walk-in' }));
-    await screen.findByText('Walk-in intake recorded.');
-
-    // load worklist containing walk-in rows (null appointmentId; one with null intakeReason/startsAt)
-    sendMock.mockResolvedValueOnce([
-      worklistItem({ id: 'wl-null', appointmentId: null, intakeReason: null, patientId: 'p-null', startsAt: null }),
-      worklistItem(),
-    ]);
-    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'MAIN' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Load worklist' }));
-    await screen.findByText('p-null');
-
-    // clicking walk-in row covers null appointmentId branch and null fallbacks in cells
-    fireEvent.click(screen.getByRole('button', { name: 'Patient p-null' }));
-    expect(screen.getByTestId('clinic-selection').textContent).toContain('p-null');
-
-    // verify missing appointment id
-    fireEvent.change(screen.getByLabelText('Appointment ID'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Identifier 1'), { target: { value: 'A' } });
-    fireEvent.change(screen.getByLabelText('Identifier 2'), { target: { value: 'B' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
-    expect(await screen.findByText('This field is required.')).toBeTruthy();
-
-    // vitals kind onChange
-    fireEvent.change(screen.getByLabelText('Measurement'), { target: { value: 'temperature' } });
-    expect(screen.getByLabelText<HTMLInputElement>('Measurement').value).toBe('temperature');
-  });
-
-  it('covers disabled-guard handlers for no-selection and no-appointment fallbacks', async () => {
-    useRoleMock.mockReturnValue('clinician');
     wrap(<ClinicVisitPage />);
     await loadFacility();
-
-    // assign/handoff with no selection (force click disabled buttons)
-    const assignBtn = screen.getByRole<HTMLButtonElement>('button', { name: 'Assign' });
-    expect(assignBtn.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-x' } });
-    assignBtn.disabled = false;
-    fireEvent.click(assignBtn);
-    const transferBtn0 = screen.getByRole<HTMLButtonElement>('button', { name: 'Transfer' });
-    transferBtn0.disabled = false;
-    fireEvent.click(transferBtn0);
-    // no command error / no crash; handlers return early
-    expect(screen.queryByTestId('clinic-command-error')).toBeNull();
-
-    // select row with no assignee then force handoff click -> guard
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem({ assigneeSubject: null })]);}
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(3));}
-      return Promise.resolve([]);
-    });
-    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'MAIN2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Load worklist' }));
-    await screen.findByText('patient-1');
     fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
-    const transfer = screen.getByRole<HTMLButtonElement>('button', { name: 'Transfer' });
-    transfer.disabled = false;
-    fireEvent.click(transfer);
-    expect((await screen.findAllByText('Handoff requires an active assignee.')).length).toBeGreaterThan(0);
-
-    // select walk-in row (no appointmentId) and force action buttons to hit '' fallback
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem({ id: 'wl-w', appointmentId: null, intakeReason: 'walk', startsAt: null, patientId: 'pw' })]);}
-      if (descriptor.url.includes('/api/v1/appointments/') && descriptor.method === 'GET') {return Promise.reject(new Error('nope'));}
-      return Promise.resolve([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-2' }));
+    expect(signals[0]?.aborted).toBe(true);
+    await act(async () => {
+      resolveFirst(appointmentView(1, 'apt-1'));
+      await Promise.resolve();
     });
-    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'W1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Load worklist' }));
-    await screen.findByText('pw');
-    fireEvent.click(screen.getByRole('button', { name: 'Patient pw' }));
+    expect(screen.queryByTestId('clinic-appointment-error')).toBeNull();
 
-    // Buttons are disabled for walk-in rows (no appointmentId). Force native click covers onClick false branches.
-    for (const name of ['Start', 'Complete', 'No-show', 'Reschedule', 'Open encounter', 'Check in']) {
-      if (name === 'No-show') {
-        fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'r' } });
-      }
-      if (name === 'Reschedule') {
-        fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'r2' } });
-        fireEvent.change(screen.getByLabelText('New start time'), { target: { value: '2026-01-02T10:00' } });
-      }
-      const btn = screen.getByRole<HTMLButtonElement>('button', { name });
-      btn.disabled = false;
-      fireEvent.click(btn);
-    }
-    // no command error expected; handlers not called when appointmentId is missing
-    expect(screen.queryByTestId('clinic-command-error')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-2' }));
+    await act(async () => {
+      rejectThird(new Error('late stale reject'));
+      await Promise.resolve();
+    });
+    expect(screen.queryByTestId('clinic-appointment-error')).toBeNull();
   });
 
-  it('vitals validation uses empty patient when no row selected', async () => {
-    useRoleMock.mockReturnValue('clinician');
+  it('skips mutation when server returns mismatched appointment id and swallows check-in reload error', async () => {
+    mockRoutes({
+      appointment: () => Promise.resolve(appointmentView(3, 'apt-other')),
+    });
     wrap(<ClinicVisitPage />);
-    fireEvent.change(screen.getByLabelText('Value'), { target: { value: '72' } });
-    fireEvent.change(screen.getByLabelText('Measured at'), { target: { value: '2026-01-02T09:00:00Z' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Record vitals' }));
-    expect(await screen.findByText('This field is required.')).toBeTruthy();
-  });
+    fireEvent.change(screen.getByLabelText('Appointment ID'), { target: { value: 'apt-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check in' }));
+    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url.includes('/appointments/apt-1'))).toBe(true));
+    expect(sendMock.mock.calls.some((c) => c[0].url.includes('/check-in'))).toBe(false);
 
-  it('check-in post-refresh failure is swallowed and reloadAll skips when selected row has no appointment', async () => {
-    useRoleMock.mockReturnValue('clinician');
-    wrap(<ClinicVisitPage />);
-    await loadFacility();
-    // select row and load appointment
-    sendMock.mockResolvedValueOnce(appointmentView(5));
-    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
-    await act(async () => { await Promise.resolve(); });
-
-    // check-in succeeds but post-checkin appointment reload fails (covers catch)
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/check-in')) {return Promise.resolve(worklistItem({ version: 2 }));}
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.reject(new Error('refresh failed'));}
-      return Promise.resolve([]);
+    let gets = 0;
+    mockRoutes({
+      appointment: () => {
+        gets += 1;
+        return gets === 1 ? Promise.resolve(appointmentView(3, 'apt-1')) : Promise.reject(new Error('refresh failed'));
+      },
+      post: () => Promise.resolve(worklistItem({ version: 2 })),
     });
     fireEvent.click(screen.getByRole('button', { name: 'Check in' }));
     await screen.findByText('Patient checked in.');
+  });
 
-    // now load walk-in row and select it (no appointmentId) then cause conflict and reloadAll
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem({ id: 'wl-w', appointmentId: null, intakeReason: 'walk', startsAt: null, patientId: 'pw', assigneeSubject: 'nurse-1', assignedAt: '2026-01-02T09:05:00Z' })]);}
-      return Promise.resolve([]);
+  it('clears state and drafts on organization switch and skips appointment reload on walk-in conflict', async () => {
+    const view = wrap(<ClinicVisitPage />, 'en', 'org-1');
+    await loadFacility();
+    await selectRow();
+    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-org1' } });
+    view.rerender(
+      <ThemeProvider>
+        <I18nProvider initialLocale="en">
+          <ActiveOrganizationProvider value={{ organizationId: 'org-2' }}>
+            <ClinicVisitPage />
+          </ActiveOrganizationProvider>
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+    expect(screen.getByLabelText<HTMLInputElement>('Assign to').value).toBe('');
+    expect(screen.getByTestId('clinic-selection').textContent).toBe('Select a worklist row to act on it.');
+
+    mockRoutes({
+      worklist: () => Promise.resolve([worklistItem({ appointmentId: null, intakeReason: 'walk', patientId: 'pw' })]),
+      post: () => Promise.reject(transportFailure('conflict', 'corr-w')),
     });
-    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'W2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Load worklist' }));
-    await screen.findByText('pw');
+    await loadFacility('W2', 'pw');
     fireEvent.click(screen.getByRole('button', { name: 'Patient pw' }));
-
-    // assign triggers command error (conflict) - button enabled because selected exists
-    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-2' } });
-    sendMock.mockRejectedValueOnce(transportFailure('conflict', 'corr-walk'));
+    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-w' } });
     fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
-    const commandError = await screen.findByTestId('clinic-command-error');
+    const errBox = await screen.findByTestId('clinic-command-error');
+    const priorGets = sendMock.mock.calls.filter((c) => c[0].url.includes('/api/v1/appointments/')).length;
+    fireEvent.click(within(errBox).getByRole('button', { name: 'Reload' }));
+    await waitFor(() =>
+      expect(sendMock.mock.calls.filter((c) => c[0].url.includes('/api/v1/clinic/worklist')).length).toBeGreaterThan(1),
+    );
+    expect(sendMock.mock.calls.filter((c) => c[0].url.includes('/api/v1/appointments/')).length).toBe(priorGets);
+  });
 
-    // reloadAll should reload worklist but skip appointment reload (no appointmentId)
-    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem({ id: 'wl-w', appointmentId: null, intakeReason: 'walk', startsAt: null, patientId: 'pw' })]);}
-      if (descriptor.url.includes('/api/v1/appointments/')) {return Promise.resolve(appointmentView(9));}
-      return Promise.resolve([]);
-    });
-    fireEvent.click(within(commandError).getByRole('button', { name: 'Reload' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url.includes('/api/v1/clinic/worklist?facilityCode=W2'))).toBe(true));
-    // reloadAll ran (worklist reloaded) but skipped appointment reload because selected row has no appointmentId
-    // (prior GET in this test was the post-checkin refresh above)
+  it('normalizes non-TransportError failures and unmounts cleanly during pending load', async () => {
+    mockRoutes({ appointment: () => Promise.reject(new Error('network boom')) });
+    const first = wrap(<ClinicVisitPage />);
+    await loadFacility();
+    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
+    await screen.findByTestId('clinic-appointment-error');
+    first.unmount();
+
+    let resolvePending!: (value: unknown) => void;
+    mockRoutes({ appointment: () => new Promise((resolve) => { resolvePending = resolve; }) });
+    const second = wrap(<ClinicVisitPage />);
+    await loadFacility('MAIN3');
+    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
+    second.unmount();
+    resolvePending(appointmentView(2));
   });
 });
