@@ -87,21 +87,44 @@ describe('radreport API requests', () => {
     expect(d.method).toBe('GET');
     expect(d.url).toBe('/api/v1/radiology/reports/ord%2F1');
     expect(d.headers['X-Active-Organization']).toBe(org);
+    expect(sendMock.mock.calls[0]?.[1]).toBeUndefined();
+  });
+
+  it('forwards AbortSignal on GET requests when provided', async () => {
+    const controller = new AbortController();
+    sendMock.mockResolvedValueOnce(reportWire());
+    await getReport('ord-1', org, controller.signal);
+    expect(sendMock.mock.calls[0]?.[1]).toEqual({ signal: controller.signal });
+
+    sendMock.mockResolvedValueOnce([]);
+    await listRevisions('ord-1', org, controller.signal);
+    expect(sendMock.mock.calls[1]?.[1]).toEqual({ signal: controller.signal });
+
+    sendMock.mockResolvedValueOnce([]);
+    await listOpenAddenda(org, controller.signal);
+    expect(sendMock.mock.calls[2]?.[1]).toEqual({ signal: controller.signal });
+
+    sendMock.mockResolvedValueOnce([]);
+    await listOverdueAddenda(org, controller.signal);
+    expect(sendMock.mock.calls[3]?.[1]).toEqual({ signal: controller.signal });
   });
 
   it('lists revisions', async () => {
     sendMock.mockResolvedValueOnce([]);
     await listRevisions('ord-1', org);
     expect(descriptorAt(0).url).toBe('/api/v1/radiology/reports/ord-1/revisions');
+    expect(sendMock.mock.calls[0]?.[1]).toBeUndefined();
   });
 
   it('lists open and overdue addenda', async () => {
     sendMock.mockResolvedValueOnce([]);
     await listOpenAddenda(org);
     expect(descriptorAt(0).url).toBe('/api/v1/radiology/reports/addenda/open');
+    expect(sendMock.mock.calls[0]?.[1]).toBeUndefined();
     sendMock.mockResolvedValueOnce([]);
     await listOverdueAddenda(org);
     expect(descriptorAt(1).url).toBe('/api/v1/radiology/reports/addenda/overdue');
+    expect(sendMock.mock.calls[1]?.[1]).toBeUndefined();
   });
 
   it('publishes a signed report with idempotency key', async () => {
