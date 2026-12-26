@@ -1,5 +1,6 @@
-- [-] CHART-ENTRIES-WEB · Staff web: record and verify problems, allergies, medications and vitals
-  - agent: swarm-6
+- [x] CHART-ENTRIES-WEB · Staff web: record and verify problems, allergies, medications and vitals
+  - pr: #2140
+  - evidence: PR #2140; integrator ran scripts/integrator-gate.sh on the merge result (tool evidence); Delivery re-verifies main after the push; notes in docs/swarm/CHART-ENTRIES-WEB.md; simulated review only
   - attempts: 2
   - priority: high
   - requirements: CLN-03, WEB-09

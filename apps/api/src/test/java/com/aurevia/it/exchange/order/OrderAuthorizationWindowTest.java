@@ -60,7 +60,7 @@ class OrderAuthorizationWindowTest {
         repository = mock(OrderRepository.class);
         AuditAppender audit = mock(AuditAppender.class);
         transactions = mock(TransactionTemplate.class);
-        service = new OrderService(repository, audit, transactions, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new OrderService(repository, mock(com.aurevia.exchange.response.ExchangeResponseRepository.class), audit, transactions, Clock.fixed(NOW, ZoneOffset.UTC));
         doAnswer(invocation -> {
             TransactionCallback<?> callback = invocation.getArgument(0);
             return callback.doInTransaction(mock(TransactionStatus.class));
@@ -154,7 +154,7 @@ class OrderAuthorizationWindowTest {
             }
         };
         OrderService advancingService =
-                new OrderService(repository, mock(AuditAppender.class), transactions, advancing);
+                new OrderService(repository, mock(com.aurevia.exchange.response.ExchangeResponseRepository.class), mock(AuditAppender.class), transactions, advancing);
         when(repository.authorization(GRANT)).thenReturn(Optional.of(grantExpiringAt(NOW.plusSeconds(300))));
 
         OrderView released = advancingService.create(request(5));

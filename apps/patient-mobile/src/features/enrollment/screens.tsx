@@ -323,6 +323,10 @@ export interface StepUpStrings {
   confirm: string;
   /** Label for the cancel action. */
   cancel: string;
+  /** Localized success outcome shown after a completed sensitive change. */
+  success: string;
+  /** Localized error outcome shown when a sensitive change fails. */
+  error: string;
 }
 
 /** Props for {@link StepUpPrompt}. */
