@@ -55,7 +55,7 @@ function commandMessageKey(error: TransportError): AvailabilityMessageKey {
 }
 
 /** Build field error summary links from a field->key map. */
-function errorLinks(
+export function errorLinks(
   prefix: string,
   errors: Record<string, AvailabilityMessageKey | undefined>,
   labels: Record<string, string>,

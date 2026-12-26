@@ -44,7 +44,11 @@ Tested revision: 98b18ff64b0ad010fd4b0469acd7280f82ef50cf
 
 ## Coverage
 
-- `npx vitest run src/features/availability` passed (5 files / 41 tests) after reviewer-requested fixes. Full `check.sh` coverage report not completed because it failed on out-of-scope `tests/messageParity.test.ts` after tests.
+- Repair attempt 1 (this run): fixed the blocking messageParity test failure by registering the new availability bundle in `apps/staff-web/tests/messageParity.test.ts` (import + `BUNDLE_SOURCES` + `fromKeysAndText('availability', availabilityKeys, availabilityText)`). Fixed the real coverage gap in `AvailabilityAdminPage.tsx` (`errorLinks` uncovered branches at former 66-68: undefined error value and missing label) by exporting `errorLinks` and adding a deterministic unit test.
+- Targeted coverage command: `cd /__w/Aurevia-Care/Aurevia-Care/apps/staff-web && npx vitest run --coverage --coverage.reporter=text --coverage.include='src/features/availability/**' src/features/availability`
+- Coverage result: `Test Files 5 passed (5)`, `Tests 42 passed (42)`. `Statements 100% (208/208)`, `Branches 100% (140/140)`, `Functions 100% (57/57)`, `Lines 100% (203/203)`. `No files with missing coverage. 5 files fully covered.`
+- Message parity test: `cd /__w/Aurevia-Care/Aurevia-Care/apps/staff-web && npx vitest run tests/messageParity.test.ts` -> `Test Files 1 passed (1)`, `Tests 12 passed (12)`.
+- Frontend typecheck: `cd /__w/Aurevia-Care/Aurevia-Care && bash scripts/frontend-typecheck-check.sh` -> `frontend typecheck: passed (or no frontend files changed)`.
 - New/changed branches (all in new files) and covering tests:
   - `messages.ts` key lookup / parity: `messages.test.ts` "carries every declared key..." / "keeps every label non-empty..." / "looks up a label".
   - `domain.ts normalizeCode/isValidCode`: `domain.test.ts` "normalizes codes..." / "validates facility/resource/visit codes..." (empty, short, long, lowercase, bad chars, valid).
@@ -74,6 +78,7 @@ Tested revision: 98b18ff64b0ad010fd4b0469acd7280f82ef50cf
   - `AvailabilityAdminPage.tsx` invalid 422 resource keeps draft: "keeps invalid 422 response for create resource...".
   - `AvailabilityAdminPage.tsx` non-TransportError -> server error: "handles unexpected non-TransportError rejection...".
   - `AvailabilityAdminPage.tsx` missing optional fields render safely: "renders resources with missing optional fields safely".
+  - `AvailabilityAdminPage.tsx` errorLinks undefined error value / missing label branches: "skips undefined error values and missing labels" (AvailabilityAdminPage.test.tsx, coverage edges).
   - `routes.ts`: `routes.test.ts` exports `/admin/scheduling`.
 
 ## Review verdicts
@@ -98,7 +103,7 @@ Tested revision: 98b18ff64b0ad010fd4b0469acd7280f82ef50cf
 
 ## Why this is not finished
 
-- `bash apps/staff-web/check.sh` fails (exit from vitest stage) due to out-of-scope `tests/messageParity.test.ts` hardcoded bundle registry not including `features/availability/messages.ts`. I cannot edit this file (outside `apps/staff-web/src/features/availability` scope). The feature's own tests pass (5 files, 38 tests) and typecheck/lint passed before the test stage.
-- Most likely cause: messageParity test maintains a manual list/expectation that must be updated when new bilingual bundles are added.
-- What I tried: implemented feature and tests in scope; fixed type/lint issues; ran full check; confirmed only that one out-of-scope test fails.
-- Exact next step: an integrator/owner with scope to edit `apps/staff-web/tests/messageParity.test.ts` should add `features/availability/messages.ts` to its expected bundle registry (and import/bundle wiring as that test requires), then rerun `bash apps/staff-web/check.sh`.
+- Repair attempt 1 fixed the original blocker: `tests/messageParity.test.ts` now registers `features/availability/messages.ts`, and the availability feature has 100% targeted coverage (statements/branches/functions/lines) with the previously uncovered `errorLinks` branches covered.
+- I did not rerun full `bash apps/staff-web/check.sh` end-to-end in this repair (it is long-running in this environment). Targeted evidence is green: availability coverage 100%, messageParity test passes, frontend typecheck passes.
+- Prior reviewer NO-GOs (plan-reviewer, code-reviewer, coverage-auditor) were addressed per earlier notes but not formally re-run; devsecops was GO.
+- Exact next step: run `bash apps/staff-web/check.sh` from a clean state to confirm full green, then re-run required reviewers if the gate requires fresh GO verdicts.

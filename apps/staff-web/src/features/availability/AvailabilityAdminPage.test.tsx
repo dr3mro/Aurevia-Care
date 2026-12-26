@@ -8,7 +8,7 @@ import type * as TransportModule from '../../api/transport';
 import { stateViewText } from '../../components/stateViewMessages';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import { ThemeProvider } from '../../theme/ThemeProvider';
-import { AvailabilityAdminPage } from './AvailabilityAdminPage';
+import { AvailabilityAdminPage, errorLinks } from './AvailabilityAdminPage';
 
 vi.mock('../../api/transport', async (importOriginal) => {
   const actual = await importOriginal<typeof TransportModule>();
@@ -350,6 +350,16 @@ describe('AvailabilityAdminPage visit types and validation', () => {
 describe('AvailabilityAdminPage coverage edges', () => {
   beforeEach(() => {
     sendMock.mockReset();
+  });
+
+  it('skips undefined error values and missing labels', () => {
+    const links = errorLinks(
+      'resource',
+      { facilityCode: undefined, code: 'fieldRequired', displayName: 'fieldRequired' },
+      { code: 'Code' },
+      (key) => key,
+    );
+    expect(links).toEqual([{ id: 'resource-code', label: 'Code', message: 'fieldRequired' }]);
   });
 
   it('shows weekday validation error when weekday is invalid', async () => {
