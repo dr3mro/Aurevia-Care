@@ -148,10 +148,18 @@ describe('patient release API', () => {
     sendMock.mockResolvedValueOnce(release());
     const result = await getRelease('rel-1', 'org-1');
     expect(result.id).toBe('rel-1');
+    expect(sendMock.mock.calls[0]).toHaveLength(1);
     const request = descriptorAt(0);
     expect(request.method).toBe('GET');
     expect(request.url).toBe('/api/v1/releases/rel-1');
     expect(request.headers['X-Active-Organization']).toBe('org-1');
+  });
+
+  it('forwards AbortSignal to getRelease when supplied', async () => {
+    sendMock.mockResolvedValueOnce(release());
+    const controller = new AbortController();
+    await getRelease('rel-1', 'org-1', controller.signal);
+    expect(sendMock.mock.calls[0]?.[1]).toEqual({ signal: controller.signal });
   });
 
   it('reads release history', async () => {
@@ -159,15 +167,26 @@ describe('patient release API', () => {
     const result = await getReleaseHistory('rel-1', 'org-1');
     expect(result).toHaveLength(2);
     expect(result[1]?.action).toBe('LIFT_HOLD');
+    expect(sendMock.mock.calls[0]).toHaveLength(1);
     const request = descriptorAt(0);
     expect(request.method).toBe('GET');
     expect(request.url).toBe('/api/v1/releases/rel-1/history');
   });
 
-  it('returns empty history for malformed history payload', async () => {
+  it('forwards AbortSignal to getReleaseHistory when supplied', async () => {
+    sendMock.mockResolvedValueOnce([event()]);
+    const controller = new AbortController();
+    await getReleaseHistory('rel-1', 'org-1', controller.signal);
+    expect(sendMock.mock.calls[0]?.[1]).toEqual({ signal: controller.signal });
+  });
+
+  it('throws INVALID_RESPONSE for malformed non-array history payload', async () => {
     sendMock.mockResolvedValueOnce({ nope: true });
-    const result = await getReleaseHistory('rel-1', 'org-1');
-    expect(result).toEqual([]);
+    await expect(getReleaseHistory('rel-1', 'org-1')).rejects.toMatchObject({
+      name: 'TransportError',
+      kind: 'server',
+      code: 'INVALID_RESPONSE',
+    });
   });
 
   it('rejects malformed release payloads', async () => {

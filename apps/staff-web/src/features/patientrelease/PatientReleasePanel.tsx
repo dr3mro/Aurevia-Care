@@ -305,7 +305,7 @@ export function PatientReleasePanel(props: PatientReleasePanelProps) {
   }
   async function handleAuthorize(): Promise<void> {
     setAuthorizeError('');
-    const validation = validateAuthorizeDraft(kind, effectiveFrom, holdReason, holdExpiresAt);
+    const validation = validateAuthorizeDraft({ kind, effectiveFrom, holdReason, holdExpiresAt }, now());
     if (!validation.ok) { setAuthorizeError(releaseText(locale, validation.error)); return; }
     await runAction(async () => {
       // Only send fields relevant to the selected kind so a hidden stale value cannot leak.

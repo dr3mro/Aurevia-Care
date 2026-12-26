@@ -201,7 +201,7 @@ describe('PatientReleasePanel', () => {
   });
 
   it('authorizes a held release with reason and review date', async () => {
-    const created = makeRelease({ kind: 'HOLD', state: 'HELD', holdReason: 'Review', holdExpiresAt: '2026-06-01' });
+    const created = makeRelease({ kind: 'HOLD', state: 'HELD', holdReason: 'Review', holdExpiresAt: '2026-06-01T00:00:00Z' });
     const api = makeApi({
       authorizeRelease: vi.fn().mockResolvedValue(created),
       getReleaseHistory: vi.fn().mockResolvedValue([]),
@@ -209,11 +209,11 @@ describe('PatientReleasePanel', () => {
     wrap(<PatientReleasePanel {...baseProps} releaseApi={api} />);
     fireEvent.change(screen.getByLabelText(/Release timing/i), { target: { value: 'HOLD' } });
     fireEvent.change(screen.getByLabelText(/Hold reason/i), { target: { value: 'Review' } });
-    fireEvent.change(screen.getByLabelText(/Hold review date/i), { target: { value: '2026-06-01' } });
+    fireEvent.change(screen.getByLabelText(/Hold review date/i), { target: { value: '2026-06-01T00:00:00Z' } });
     fireEvent.click(screen.getByRole('button', { name: /Authorize release/i }));
     await screen.findByTestId('current-release');
     expect(api.authorizeRelease).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'HOLD', holdReason: 'Review', holdExpiresAt: '2026-06-01' }),
+      expect.objectContaining({ kind: 'HOLD', holdReason: 'Review', holdExpiresAt: '2026-06-01T00:00:00Z' }),
       'org-1',
       'idem-fixed',
     );

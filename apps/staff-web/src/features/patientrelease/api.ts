@@ -198,15 +198,19 @@ export async function correctRelease(
  *
  * @param id - release identifier
  * @param organizationId - active tenant
+ * @param signal - optional abort signal to cancel the request
  * @returns the release projection
  * @throws TransportError on network/server failure or invalid response shape
  */
-export async function getRelease(id: string, organizationId: string): Promise<PatientRelease> {
-  const payload = await send(
-    descriptor('GET', `/api/v1/releases/${encodeURIComponent(id)}`, {
-      activeOrganization: organizationId,
-    }),
-  );
+export async function getRelease(
+  id: string,
+  organizationId: string,
+  signal?: AbortSignal,
+): Promise<PatientRelease> {
+  const desc = descriptor('GET', `/api/v1/releases/${encodeURIComponent(id)}`, {
+    activeOrganization: organizationId,
+  });
+  const payload = await (signal === undefined ? send(desc) : send(desc, { signal }));
   const parsed = parsePatientRelease(payload);
   if (parsed === null) {
     throw invalidShape();
@@ -219,17 +223,21 @@ export async function getRelease(id: string, organizationId: string): Promise<Pa
  *
  * @param id - release identifier
  * @param organizationId - active tenant
+ * @param signal - optional abort signal to cancel the request
  * @returns decision events in commit order (invalid entries dropped defensively)
- * @throws TransportError on network/server failure
+ * @throws TransportError on network/server failure or non-array response shape
  */
 export async function getReleaseHistory(
   id: string,
   organizationId: string,
+  signal?: AbortSignal,
 ): Promise<ReleaseEvent[]> {
-  const payload = await send(
-    descriptor('GET', `/api/v1/releases/${encodeURIComponent(id)}/history`, {
-      activeOrganization: organizationId,
-    }),
-  );
+  const desc = descriptor('GET', `/api/v1/releases/${encodeURIComponent(id)}/history`, {
+    activeOrganization: organizationId,
+  });
+  const payload = await (signal === undefined ? send(desc) : send(desc, { signal }));
+  if (!Array.isArray(payload)) {
+    throw invalidShape();
+  }
   return parseReleaseHistory(payload);
 }

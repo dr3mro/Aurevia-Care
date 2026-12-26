@@ -276,34 +276,97 @@ export function visibleNow(release: PatientRelease, now: number): boolean {
   return effective <= now;
 }
 
+/** Revision identifier syntax enforced by `ReleaseService.java`. */
+const REVISION_ID_PATTERN = /^[A-Za-z0-9._:-]{3,128}$/;
+
+/** Strict ISO-8601 UTC instant syntax matching Java `Instant.parse`. */
+const UTC_INSTANT_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?Z$/;
+
+/** Whether a calendar date exists in UTC without silent month/day rollover. */
+function isValidUtcDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const check = new Date(0);
+  check.setUTCFullYear(year, month - 1, day);
+  return (
+    check.getUTCFullYear() === year &&
+    check.getUTCMonth() === month - 1 &&
+    check.getUTCDate() === day
+  );
+}
+
+/** Parse a trimmed ISO-8601 UTC instant string, or return null when invalid. */
+function parseUtcInstant(raw: string): number | null {
+  const trimmed = raw.trim();
+  const match = UTC_INSTANT_PATTERN.exec(trimmed);
+  if (match === null) {
+    return null;
+  }
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  if (hour > 23 || minute > 59 || second > 59) {
+    return null;
+  }
+  if (!isValidUtcDate(Number(match[1]), Number(match[2]), Number(match[3]))) {
+    return null;
+  }
+  return Date.parse(trimmed);
+}
+
+/** Draft fields collected when authorizing a release. */
+export interface AuthorizeDraft {
+  kind: ReleaseKind;
+  effectiveFrom: string;
+  holdReason: string;
+  holdExpiresAt: string;
+}
+
 /** Validation result for an authorize form. */
 export type AuthorizeValidation =
   | { ok: true }
-  | { ok: false; error: 'missingEffectiveFrom' | 'missingHoldReason' | 'missingHoldExpiresAt' };
+  | {
+      ok: false;
+      error:
+        | 'missingEffectiveFrom'
+        | 'invalidEffectiveFrom'
+        | 'missingHoldReason'
+        | 'missingHoldExpiresAt'
+        | 'invalidHoldExpiresAt'
+        | 'holdExpiresInPast';
+    };
 
 /**
- * Validate an authorize-release draft against XCH-06 kind rules.
+ * Validate an authorize-release draft against XCH-06 kind and backend instant rules.
  *
- * @param kind - selected release kind
- * @param effectiveFrom - ISO-8601 instant string for timed releases
- * @param holdReason - reason for hold
- * @param holdExpiresAt - review deadline for hold
+ * @param draft - authorize form values (trimmed before validation)
+ * @param now - current instant as milliseconds since epoch
  * @returns ok or a specific validation error key
  */
-export function validateAuthorizeDraft(
-  kind: ReleaseKind,
-  effectiveFrom: string,
-  holdReason: string,
-  holdExpiresAt: string,
-): AuthorizeValidation {
-  if (kind === 'TIMED' && !hasReason(effectiveFrom)) {
-    return { ok: false, error: 'missingEffectiveFrom' };
+export function validateAuthorizeDraft(draft: AuthorizeDraft, now: number): AuthorizeValidation {
+  if (draft.kind === 'TIMED') {
+    if (!hasReason(draft.effectiveFrom)) {
+      return { ok: false, error: 'missingEffectiveFrom' };
+    }
+    if (parseUtcInstant(draft.effectiveFrom) === null) {
+      return { ok: false, error: 'invalidEffectiveFrom' };
+    }
   }
-  if (kind === 'HOLD' && !hasReason(holdReason)) {
-    return { ok: false, error: 'missingHoldReason' };
-  }
-  if (kind === 'HOLD' && !hasReason(holdExpiresAt)) {
-    return { ok: false, error: 'missingHoldExpiresAt' };
+  if (draft.kind === 'HOLD') {
+    if (!hasReason(draft.holdReason)) {
+      return { ok: false, error: 'missingHoldReason' };
+    }
+    if (!hasReason(draft.holdExpiresAt)) {
+      return { ok: false, error: 'missingHoldExpiresAt' };
+    }
+    const expiry = parseUtcInstant(draft.holdExpiresAt);
+    if (expiry === null) {
+      return { ok: false, error: 'invalidHoldExpiresAt' };
+    }
+    if (expiry <= now) {
+      return { ok: false, error: 'holdExpiresInPast' };
+    }
   }
   return { ok: true };
 }
@@ -311,23 +374,40 @@ export function validateAuthorizeDraft(
 /** Validation result for a correction form. */
 export type CorrectValidation =
   | { ok: true }
-  | { ok: false; error: 'missingCorrectedRevisionId' | 'missingCorrectedRevisionVersion' | 'missingCorrectionReason' };
+  | {
+      ok: false;
+      error:
+        | 'missingCorrectedRevisionId'
+        | 'invalidCorrectedRevisionId'
+        | 'sameCorrectedRevisionId'
+        | 'missingCorrectedRevisionVersion'
+        | 'missingCorrectionReason';
+    };
 
 /**
- * Validate a correction draft.
+ * Validate a correction draft against backend format and distinctness rules.
  *
  * @param correctedRevisionId - replacement revision identifier
  * @param correctedRevisionVersion - replacement revision version (positive integer)
  * @param reason - non-sensitive correction reason
+ * @param currentRevisionId - current release revision identifier to prevent self-correction
  * @returns ok or a specific validation error key
  */
 export function validateCorrectDraft(
   correctedRevisionId: string,
   correctedRevisionVersion: number,
   reason: string,
+  currentRevisionId?: string,
 ): CorrectValidation {
-  if (!hasReason(correctedRevisionId)) {
+  const trimmedId = correctedRevisionId.trim();
+  if (trimmedId === '') {
     return { ok: false, error: 'missingCorrectedRevisionId' };
+  }
+  if (!REVISION_ID_PATTERN.test(trimmedId)) {
+    return { ok: false, error: 'invalidCorrectedRevisionId' };
+  }
+  if (trimmedId === currentRevisionId?.trim()) {
+    return { ok: false, error: 'sameCorrectedRevisionId' };
   }
   if (!Number.isInteger(correctedRevisionVersion) || correctedRevisionVersion < 1) {
     return { ok: false, error: 'missingCorrectedRevisionVersion' };

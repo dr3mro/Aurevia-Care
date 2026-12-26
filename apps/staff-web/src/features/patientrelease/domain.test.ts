@@ -327,39 +327,132 @@ describe('visibleNow', () => {
 });
 
 describe('validateAuthorizeDraft', () => {
+  const now = Date.parse('2026-02-01T00:00:00Z');
+
   it('accepts a valid immediate release', () => {
-    expect(validateAuthorizeDraft('IMMEDIATE', '', '', '')).toEqual({ ok: true });
+    expect(
+      validateAuthorizeDraft(
+        { kind: 'IMMEDIATE', effectiveFrom: '', holdReason: '', holdExpiresAt: '' },
+        now,
+      ),
+    ).toEqual({ ok: true });
   });
 
   it('requires effectiveFrom for timed releases', () => {
-    expect(validateAuthorizeDraft('TIMED', '', '', '')).toEqual({
+    expect(
+      validateAuthorizeDraft(
+        { kind: 'TIMED', effectiveFrom: '', holdReason: '', holdExpiresAt: '' },
+        now,
+      ),
+    ).toEqual({
       ok: false,
       error: 'missingEffectiveFrom',
     });
-    expect(validateAuthorizeDraft('TIMED', '   ', '', '')).toEqual({
+    expect(
+      validateAuthorizeDraft(
+        { kind: 'TIMED', effectiveFrom: '   ', holdReason: '', holdExpiresAt: '' },
+        now,
+      ),
+    ).toEqual({
       ok: false,
       error: 'missingEffectiveFrom',
     });
   });
 
-  it('accepts a timed release with an effective time', () => {
-    expect(validateAuthorizeDraft('TIMED', '2026-06-01T00:00:00Z', '', '')).toEqual({ ok: true });
+  it('rejects non-UTC or malformed effectiveFrom for timed releases', () => {
+    const bad = [
+      '2026-06-01',
+      '2026-06-01T00:00:00+02:00',
+      '2026-02-30T00:00:00Z',
+      '2026-00-01T00:00:00Z',
+      '2026-13-01T00:00:00Z',
+      '2026-06-01T24:00:00Z',
+      '2026-06-01T00:60:00Z',
+      '2026-06-01T00:00:60Z',
+      '2026-06-00T00:00:00Z',
+      '2026-06-32T00:00:00Z',
+      '2026-04-31T00:00:00Z',
+      'not-a-date',
+    ];
+    for (const effectiveFrom of bad) {
+      expect(
+        validateAuthorizeDraft(
+          { kind: 'TIMED', effectiveFrom, holdReason: '', holdExpiresAt: '' },
+          now,
+        ),
+      ).toEqual({ ok: false, error: 'invalidEffectiveFrom' });
+    }
+  });
+
+  it('accepts a timed release with a trimmed UTC instant including fractional seconds', () => {
+    expect(
+      validateAuthorizeDraft(
+        { kind: 'TIMED', effectiveFrom: '  2026-06-01T00:00:00.123Z  ', holdReason: '', holdExpiresAt: '' },
+        now,
+      ),
+    ).toEqual({ ok: true });
+    expect(
+      validateAuthorizeDraft(
+        { kind: 'TIMED', effectiveFrom: '2024-02-29T12:30:45Z', holdReason: '', holdExpiresAt: '' },
+        now,
+      ),
+    ).toEqual({ ok: true });
+    expect(
+      validateAuthorizeDraft(
+        { kind: 'TIMED', effectiveFrom: '2026-02-29T12:30:45Z', holdReason: '', holdExpiresAt: '' },
+        now,
+      ),
+    ).toEqual({ ok: false, error: 'invalidEffectiveFrom' });
   });
 
   it('requires a reason and review date for holds', () => {
-    expect(validateAuthorizeDraft('HOLD', '', '', '2026-06-01T00:00:00Z')).toEqual({
+    expect(
+      validateAuthorizeDraft(
+        { kind: 'HOLD', effectiveFrom: '', holdReason: '', holdExpiresAt: '2026-06-01T00:00:00Z' },
+        now,
+      ),
+    ).toEqual({
       ok: false,
       error: 'missingHoldReason',
     });
-    expect(validateAuthorizeDraft('HOLD', '', 'Need review', '')).toEqual({
+    expect(
+      validateAuthorizeDraft(
+        { kind: 'HOLD', effectiveFrom: '', holdReason: 'Need review', holdExpiresAt: '' },
+        now,
+      ),
+    ).toEqual({
       ok: false,
       error: 'missingHoldExpiresAt',
     });
   });
 
-  it('accepts a hold with reason and review date', () => {
+  it('rejects malformed or non-future holdExpiresAt values', () => {
     expect(
-      validateAuthorizeDraft('HOLD', '', 'Need clinician review', '2026-06-01T00:00:00Z'),
+      validateAuthorizeDraft(
+        { kind: 'HOLD', effectiveFrom: '', holdReason: 'Need review', holdExpiresAt: '2026-06-01' },
+        now,
+      ),
+    ).toEqual({ ok: false, error: 'invalidHoldExpiresAt' });
+    expect(
+      validateAuthorizeDraft(
+        { kind: 'HOLD', effectiveFrom: '', holdReason: 'Need review', holdExpiresAt: '2026-02-01T00:00:00Z' },
+        now,
+      ),
+    ).toEqual({ ok: false, error: 'holdExpiresInPast' });
+    expect(
+      validateAuthorizeDraft(
+        { kind: 'HOLD', effectiveFrom: '', holdReason: 'Need review', holdExpiresAt: '2026-01-31T23:59:59Z' },
+        now,
+      ),
+    ).toEqual({ ok: false, error: 'holdExpiresInPast' });
+  });
+
+  it('accepts a hold with reason and future UTC review instant', () => {
+    expect(
+      validateAuthorizeDraft(
+        { kind: 'HOLD', effectiveFrom: '', holdReason: '  Need clinician review  ', holdExpiresAt: '  2026-06-01T00:00:00Z  ' },
+        now,
+      ),
     ).toEqual({ ok: true });
   });
 });
@@ -370,6 +463,38 @@ describe('validateCorrectDraft', () => {
       ok: false,
       error: 'missingCorrectedRevisionId',
     });
+    expect(validateCorrectDraft('   ', 2, 'fix')).toEqual({
+      ok: false,
+      error: 'missingCorrectedRevisionId',
+    });
+  });
+
+  it('validates corrected revision id characters and length against backend contract', () => {
+    expect(validateCorrectDraft('ab', 2, 'fix')).toEqual({
+      ok: false,
+      error: 'invalidCorrectedRevisionId',
+    });
+    expect(validateCorrectDraft('a'.repeat(129), 2, 'fix')).toEqual({
+      ok: false,
+      error: 'invalidCorrectedRevisionId',
+    });
+    expect(validateCorrectDraft('rev 2!', 2, 'fix')).toEqual({
+      ok: false,
+      error: 'invalidCorrectedRevisionId',
+    });
+    expect(validateCorrectDraft('  rev-2._:9  ', 2, 'fix')).toEqual({ ok: true });
+  });
+
+  it('rejects a corrected revision id equal to the current revision id', () => {
+    expect(validateCorrectDraft('rev-1', 2, 'fix', 'rev-1')).toEqual({
+      ok: false,
+      error: 'sameCorrectedRevisionId',
+    });
+    expect(validateCorrectDraft('  rev-1  ', 2, 'fix', 'rev-1')).toEqual({
+      ok: false,
+      error: 'sameCorrectedRevisionId',
+    });
+    expect(validateCorrectDraft('rev-2', 2, 'fix', 'rev-1')).toEqual({ ok: true });
   });
 
   it('requires a positive integer revision version', () => {

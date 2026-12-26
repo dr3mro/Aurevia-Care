@@ -31,6 +31,7 @@ export {
   visibleNow,
 } from './domain';
 export type {
+  AuthorizeDraft,
   AuthorizeValidation,
   CorrectValidation,
   PatientRelease,
