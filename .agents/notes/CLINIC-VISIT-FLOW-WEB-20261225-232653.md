@@ -28,6 +28,17 @@ Tested revision: 575f7ad8b13addd1ef4e02dbb79d6a24fdd5ea38 (working tree on this 
 - `bash apps/staff-web/check.sh` (from repo root) -> FAILED at lint with 102 errors initially; after fixes reduced to 2 structural lint errors (`max-lines-per-function`, `complexity`) in `ClinicVisitPage.tsx`. Full check.sh not green.
 - Repair (2026-12-26): `cd apps/staff-web && npx vitest run tests/messageParity.test.ts` -> `Test Files  1 passed (1)`, `Tests  12 passed (12)`. Fix: registered `features/clinicvisit/messages.ts` in `tests/messageParity.test.ts` (BUNDLE_SOURCES + import + bundle entry) and exported `clinicVisitKeys` from `src/features/clinicvisit/messages.ts` to match the key/text bundle pattern.
 
+- Frontend typecheck/lint gate repair (2026-12-26): fixed ClinicVisitPage.tsx typecheck/lint errors (removed unused `openEncounterBlocked`, fixed null narrowing for appointmentId handlers, replaced `!=` with `!==`, extracted `Field`/`WorklistSection`/section components to satisfy max-lines-per-function/complexity) and fixed ClinicVisitPage.test.tsx lint errors (split oversized describe blocks, removed unnecessary `String()` conversions, removed unnecessary type assertions, removed non-null assertions, removed async-without-await). Commands/output:
+  - `cd apps/patient-mobile && npm ci --no-audit --no-fund && npx eslint . --fix` (exit 0)
+  - `cd apps/staff-web && npm ci --no-audit --no-fund && npx eslint . --fix` (reported remaining issues, then fixed manually)
+  - `cd apps/staff-web && npx tsc --noEmit -p tsconfig.json` (exit 0)
+  - `cd apps/staff-web && npx eslint . --max-warnings 0` (exit 0)
+  - `bash scripts/frontend-typecheck-check.sh` (exit 0) final lines:
+    - `frontend typecheck: apps/staff-web`
+    - `> aurevia-staff-web@0.1.0 typecheck` / `> tsc --noEmit -p tsconfig.json`
+    - `> aurevia-staff-web@0.1.0 lint` / `> eslint . --max-warnings 0`
+    - `frontend typecheck: passed (or no frontend files changed)`
+
 ## Coverage
 
 - Targeted (2026-12-26 repair, this run): `cd apps/staff-web && npx vitest run src/features/clinicvisit --coverage --coverage.reporter=text --coverage.include='src/features/clinicvisit/**'` -> `Test Files 4 passed (4)`, `Tests 36 passed (36)`. ClinicVisitPage.tsx: **100% statements / 100% branches / 100% functions / 100% lines**. Other clinicvisit files 100% in the same scoped run.

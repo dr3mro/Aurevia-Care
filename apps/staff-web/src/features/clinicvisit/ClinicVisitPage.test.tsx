@@ -104,7 +104,7 @@ beforeEach(() => {
 });
 
 describe('ClinicVisitPage', () => {
-  it('renders in English and Arabic', async () => {
+  it('renders in English and Arabic', () => {
     sendMock.mockResolvedValue([]);
     const { unmount } = wrap(<ClinicVisitPage />, 'en');
     expect(screen.getByRole('heading', { name: 'Clinic visit worklist' })).toBeTruthy();
@@ -180,6 +180,9 @@ describe('ClinicVisitPage', () => {
     await screen.findByText('Identity verified.');
   });
 
+});
+
+describe('ClinicVisitPage check-in and intake', () => {
   it('checks in using appointment version', async () => {
     wrap(<ClinicVisitPage />);
     await loadFacility();
@@ -190,15 +193,15 @@ describe('ClinicVisitPage', () => {
     await act(async () => { await Promise.resolve(); });
 
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/check-in')) return Promise.resolve(worklistItem({ version: 2 }));
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem({ version: 2 })]);
-      if (descriptor.url.includes('/api/v1/appointments/')) return Promise.resolve(appointmentView(6));
+      if (descriptor.url.includes('/check-in')) {return Promise.resolve(worklistItem({ version: 2 }));}
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem({ version: 2 })]);}
+      if (descriptor.url.includes('/api/v1/appointments/')) {return Promise.resolve(appointmentView(6));}
       return Promise.resolve([]);
     });
     fireEvent.click(screen.getByRole('button', { name: 'Check in' }));
     await screen.findByText('Patient checked in.');
     await waitFor(() =>
-      expect(sendMock.mock.calls.filter((c) => String(c[0].url).includes('/api/v1/appointments/apt-1')).length).toBeGreaterThanOrEqual(2),
+      expect(sendMock.mock.calls.filter((c) => c[0].url.includes('/api/v1/appointments/apt-1')).length).toBeGreaterThanOrEqual(2),
     );
     const checkInCall = sendMock.mock.calls.find((c) => c[0].url.includes('/check-in') && c[0].url.includes('/clinic/appointments/'));
     expect(checkInCall?.[0].headers['If-Match']).toBe('5');
@@ -222,6 +225,9 @@ describe('ClinicVisitPage', () => {
     expect(await screen.findByText('This field is required.')).toBeTruthy();
   });
 
+});
+
+describe('ClinicVisitPage assignment and handoff', () => {
   it('assigns and hands off a worklist item', async () => {
     wrap(<ClinicVisitPage />);
     await loadFacility();
@@ -246,7 +252,7 @@ describe('ClinicVisitPage', () => {
     sendMock.mockResolvedValueOnce(appointmentView(3));
     fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
     await waitFor(() => expect(screen.getByText('Handoff requires an active assignee.')).toBeTruthy());
-    expect((screen.getByRole('button', { name: 'Transfer' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Transfer' }).disabled).toBe(true);
   });
 
   it('hands off when assignee exists', async () => {
@@ -292,7 +298,7 @@ describe('ClinicVisitPage', () => {
     sendMock.mockResolvedValueOnce(appointmentView(3));
     fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
     await waitFor(() => expect(screen.getByText('Reception cannot record vitals.')).toBeTruthy());
-    expect((screen.getByRole('button', { name: 'Record vitals' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Record vitals' }).disabled).toBe(true);
     first.unmount();
 
     // clinician can record
@@ -312,7 +318,7 @@ describe('ClinicVisitPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
     await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
     await act(async () => { await Promise.resolve(); });
-    expect((screen.getByRole('button', { name: 'Record vitals' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Record vitals' }).disabled).toBe(false);
     fireEvent.change(screen.getByLabelText('Value'), { target: { value: '72' } });
     fireEvent.change(screen.getByLabelText('Measured at'), { target: { value: '2026-01-02T09:00:00Z' } });
     fireEvent.click(screen.getByRole('button', { name: 'Record vitals' }));
@@ -320,6 +326,9 @@ describe('ClinicVisitPage', () => {
     view.unmount();
   });
 
+});
+
+describe('ClinicVisitPage encounter and actions', () => {
   it('opens encounter and navigates to chart', async () => {
     useRoleMock.mockReturnValue('clinician');
     wrap(<ClinicVisitPage />);
@@ -367,9 +376,9 @@ describe('ClinicVisitPage', () => {
 
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'patient missed' } });
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.endsWith('/no-show')) return Promise.resolve({ ...appointmentView(3).appointment, version: 4, state: 'no_show' });
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-      if (descriptor.url.includes('/api/v1/appointments/apt-1')) return Promise.resolve(appointmentView(4));
+      if (descriptor.url.endsWith('/no-show')) {return Promise.resolve({ ...appointmentView(3).appointment, version: 4, state: 'no_show' });}
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+      if (descriptor.url.includes('/api/v1/appointments/apt-1')) {return Promise.resolve(appointmentView(4));}
       return Promise.resolve([]);
     });
     fireEvent.click(screen.getByRole('button', { name: 'No-show' }));
@@ -379,9 +388,9 @@ describe('ClinicVisitPage', () => {
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'needs later slot' } });
     fireEvent.change(screen.getByLabelText('New start time'), { target: { value: '2026-01-02T10:00' } });
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.endsWith('/reschedule')) return Promise.resolve({ ...appointmentView(4).appointment, version: 5, state: 'booked' });
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-      if (descriptor.url.includes('/api/v1/appointments/apt-1')) return Promise.resolve(appointmentView(4));
+      if (descriptor.url.endsWith('/reschedule')) {return Promise.resolve({ ...appointmentView(4).appointment, version: 5, state: 'booked' });}
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+      if (descriptor.url.includes('/api/v1/appointments/apt-1')) {return Promise.resolve(appointmentView(4));}
       return Promise.resolve([]);
     });
     fireEvent.click(screen.getByRole('button', { name: 'Reschedule' }));
@@ -403,7 +412,7 @@ describe('ClinicVisitPage', () => {
     sendMock.mockResolvedValueOnce([worklistItem()]);
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await screen.findByText('Appointment updated.');
-    const startCall = sendMock.mock.calls.find((c) => String(c[0].url).includes('/start'));
+    const startCall = sendMock.mock.calls.find((c) => c[0].url.includes('/start'));
     expect(startCall?.[0].headers['If-Match']).toBe('5');
 
     // reschedule missing time
@@ -413,6 +422,9 @@ describe('ClinicVisitPage', () => {
     expect(await screen.findByText('A reason is required.')).toBeTruthy();
   });
 
+});
+
+describe('ClinicVisitPage guards and errors', () => {
   it('shows validation errors for vitals and handles non-TransportError failures', async () => {
     useRoleMock.mockReturnValue('clinician');
     wrap(<ClinicVisitPage />);
@@ -458,8 +470,8 @@ describe('ClinicVisitPage', () => {
     // command error then reload
     sendMock.mockReset();
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-      if (descriptor.url.includes('/api/v1/appointments/')) return Promise.resolve(appointmentView(3));
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+      if (descriptor.url.includes('/api/v1/appointments/')) {return Promise.resolve(appointmentView(3));}
       return Promise.resolve([]);
     });
     // trigger command error via assign
@@ -471,12 +483,12 @@ describe('ClinicVisitPage', () => {
 
     // reload
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-      if (descriptor.url.includes('/api/v1/appointments/')) return Promise.resolve(appointmentView(3));
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+      if (descriptor.url.includes('/api/v1/appointments/')) {return Promise.resolve(appointmentView(3));}
       return Promise.resolve([]);
     });
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => String(c[0].url).includes('/api/v1/clinic/worklist'))).toBe(true));
+    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url.includes('/api/v1/clinic/worklist'))).toBe(true));
   });
 
   it('covers handoff/assign validation and disabled-action guards', async () => {
@@ -494,7 +506,7 @@ describe('ClinicVisitPage', () => {
     expect(await screen.findByText('This field is required.')).toBeTruthy();
 
     // handoff guard when no assignee (force click by enabling)
-    const transfer = screen.getByRole('button', { name: 'Transfer' }) as HTMLButtonElement;
+    const transfer = screen.getByRole<HTMLButtonElement>('button', { name: 'Transfer' });
     transfer.disabled = false;
     fireEvent.click(transfer);
     expect(await screen.findByText('Handoff requires an active assignee.')).toBeTruthy();
@@ -502,8 +514,8 @@ describe('ClinicVisitPage', () => {
     // now load an assigned row
     sendMock.mockReset();
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([{ ...worklistItem(), assigneeSubject: 'nurse-1', assignedAt: '2026-01-02T09:05:00Z', version: 2 }]);
-      if (descriptor.url.includes('/api/v1/appointments/')) return Promise.resolve(appointmentView(3));
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([{ ...worklistItem(), assigneeSubject: 'nurse-1', assignedAt: '2026-01-02T09:05:00Z', version: 2 }]);}
+      if (descriptor.url.includes('/api/v1/appointments/')) {return Promise.resolve(appointmentView(3));}
       return Promise.resolve([]);
     });
     fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'MAIN2' } });
@@ -525,10 +537,14 @@ describe('ClinicVisitPage', () => {
 
     const vitalsForm = screen.getByRole('button', { name: 'Record vitals' }).closest('form');
     expect(vitalsForm).toBeTruthy();
-    fireEvent.submit(vitalsForm!);
+    if (!vitalsForm) { throw new Error('missing vitals form'); }
+    fireEvent.submit(vitalsForm);
     expect((await screen.findAllByText('Reception cannot record vitals.')).length).toBeGreaterThan(0);
   });
 
+});
+
+describe('ClinicVisitPage on-demand loads', () => {
   it('loads appointment on demand when cache is missing for actions', async () => {
     useRoleMock.mockReturnValue('clinician');
     wrap(<ClinicVisitPage />);
@@ -540,9 +556,9 @@ describe('ClinicVisitPage', () => {
 
     // now start should load appointment on demand
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.endsWith('/start')) return Promise.resolve({ ...appointmentView(7).appointment, version: 8, state: 'in_progress' });
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-      if (descriptor.url.includes('/api/v1/appointments/apt-1')) return Promise.resolve(appointmentView(7));
+      if (descriptor.url.endsWith('/start')) {return Promise.resolve({ ...appointmentView(7).appointment, version: 8, state: 'in_progress' });}
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+      if (descriptor.url.includes('/api/v1/appointments/apt-1')) {return Promise.resolve(appointmentView(7));}
       return Promise.resolve([]);
     });
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
@@ -555,8 +571,8 @@ describe('ClinicVisitPage', () => {
     await loadFacility();
     // select row but appointment load fails -> cache null
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.reject(new Error('temporary'));
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.reject(new Error('temporary'));}
       return Promise.resolve([]);
     });
     fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
@@ -564,9 +580,9 @@ describe('ClinicVisitPage', () => {
 
     // open encounter loads appointment on demand
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/open-encounter')) return Promise.resolve({ ...appointmentView(5).appointment, version: 6, state: 'in_progress', patientId: 'patient-1' });
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.resolve(appointmentView(5));
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
+      if (descriptor.url.includes('/open-encounter')) {return Promise.resolve({ ...appointmentView(5).appointment, version: 6, state: 'in_progress', patientId: 'patient-1' });}
+      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(5));}
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
       return Promise.resolve([]);
     });
     fireEvent.click(screen.getByRole('button', { name: 'Open encounter' }));
@@ -583,8 +599,8 @@ describe('ClinicVisitPage', () => {
       n += 1;
       // reload worklist to clear selection
       sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-        if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-        if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.resolve(appointmentView(5));
+        if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+        if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(5));}
         return Promise.resolve([]);
       });
       fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: `MAIN${n}` } });
@@ -592,8 +608,8 @@ describe('ClinicVisitPage', () => {
       await screen.findByText('patient-1');
       // now select with appointment load failure
       sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-        if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-        if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.reject(new Error('temporary'));
+        if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+        if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.reject(new Error('temporary'));}
         return Promise.resolve([]);
       });
       fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
@@ -603,9 +619,9 @@ describe('ClinicVisitPage', () => {
     await selectWithMiss();
     // check-in
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/check-in')) return Promise.resolve(worklistItem({ version: 2 }));
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.resolve(appointmentView(5));
+      if (descriptor.url.includes('/check-in')) {return Promise.resolve(worklistItem({ version: 2 }));}
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(5));}
       return Promise.resolve([]);
     });
     fireEvent.click(screen.getByRole('button', { name: 'Check in' }));
@@ -614,9 +630,9 @@ describe('ClinicVisitPage', () => {
     await selectWithMiss();
     // complete
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.endsWith('/complete')) return Promise.resolve({ ...appointmentView(5).appointment, version: 6, state: 'completed' });
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.resolve(appointmentView(5));
+      if (descriptor.url.endsWith('/complete')) {return Promise.resolve({ ...appointmentView(5).appointment, version: 6, state: 'completed' });}
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(5));}
       return Promise.resolve([]);
     });
     fireEvent.click(screen.getByRole('button', { name: 'Complete' }));
@@ -625,9 +641,9 @@ describe('ClinicVisitPage', () => {
     await selectWithMiss();
     // no-show
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.endsWith('/no-show')) return Promise.resolve({ ...appointmentView(5).appointment, version: 7, state: 'no_show' });
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.resolve(appointmentView(5));
+      if (descriptor.url.endsWith('/no-show')) {return Promise.resolve({ ...appointmentView(5).appointment, version: 7, state: 'no_show' });}
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(5));}
       return Promise.resolve([]);
     });
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'missed' } });
@@ -637,9 +653,9 @@ describe('ClinicVisitPage', () => {
     await selectWithMiss();
     // reschedule
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.endsWith('/reschedule')) return Promise.resolve({ ...appointmentView(5).appointment, version: 8, state: 'booked' });
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.resolve(appointmentView(5));
+      if (descriptor.url.endsWith('/reschedule')) {return Promise.resolve({ ...appointmentView(5).appointment, version: 8, state: 'booked' });}
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(5));}
       return Promise.resolve([]);
     });
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'later' } });
@@ -648,6 +664,9 @@ describe('ClinicVisitPage', () => {
     await screen.findByText('Appointment updated.');
   });
 
+});
+
+describe('ClinicVisitPage reloads', () => {
   it('reloadAll reloads selected appointment and vitals unit change is tracked', async () => {
     useRoleMock.mockReturnValue('clinician');
     wrap(<ClinicVisitPage />);
@@ -659,7 +678,7 @@ describe('ClinicVisitPage', () => {
 
     // change vitals unit (covers onChange)
     fireEvent.change(screen.getByLabelText('Unit'), { target: { value: 'bpm' } });
-    expect((screen.getByLabelText('Unit') as HTMLInputElement).value).toBe('bpm');
+    expect(screen.getByLabelText<HTMLInputElement>('Unit').value).toBe('bpm');
 
     // trigger command error
     fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-1' } });
@@ -671,11 +690,13 @@ describe('ClinicVisitPage', () => {
     const reloadBtns = screen.getAllByRole('button', { name: 'Reload' });
     expect(reloadBtns.length).toBeGreaterThan(0);
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.resolve(appointmentView(4));
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(4));}
       return Promise.resolve([]);
     });
-    fireEvent.click(reloadBtns[0]!);
+    const firstReload = reloadBtns[0];
+    if (!firstReload) { throw new Error('missing reload button'); }
+    fireEvent.click(firstReload);
     // command error remains visible until reload resolves; worklist reload was triggered
     await waitFor(() => expect(sendMock.mock.calls.length).toBeGreaterThan(0));
   });
@@ -695,12 +716,12 @@ describe('ClinicVisitPage', () => {
     const commandError = await screen.findByTestId('clinic-command-error');
     // conflict state exposes Reload action wired to onReload
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.resolve(appointmentView(9));
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(9));}
       return Promise.resolve([]);
     });
     fireEvent.click(within(commandError).getByRole('button', { name: 'Reload' }));
-    await waitFor(() => expect(sendMock.mock.calls.filter((c) => String(c[0].url).includes('/api/v1/appointments/apt-1') && c[0].method === 'GET').length).toBeGreaterThanOrEqual(2));
+    await waitFor(() => expect(sendMock.mock.calls.filter((c) => c[0].url.includes('/api/v1/appointments/apt-1') && c[0].method === 'GET').length).toBeGreaterThanOrEqual(2));
 
     // appointment reload failure is swallowed by reloadAll
     fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-2' } });
@@ -708,14 +729,17 @@ describe('ClinicVisitPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
     const commandError2 = await screen.findByTestId('clinic-command-error');
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.reject(new Error('boom'));
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.reject(new Error('boom'));}
       return Promise.resolve([]);
     });
     fireEvent.click(within(commandError2).getByRole('button', { name: 'Reload' }));
     await screen.findByTestId('clinic-appointment-error');
   });
 
+});
+
+describe('ClinicVisitPage extra guards', () => {
   it('covers walk-in row, onChange handlers, verify required appointment, and intake facility fallback', async () => {
     useRoleMock.mockReturnValue('clinician');
     wrap(<ClinicVisitPage />);
@@ -751,7 +775,7 @@ describe('ClinicVisitPage', () => {
 
     // vitals kind onChange
     fireEvent.change(screen.getByLabelText('Measurement'), { target: { value: 'temperature' } });
-    expect((screen.getByLabelText('Measurement') as HTMLInputElement).value).toBe('temperature');
+    expect(screen.getByLabelText<HTMLInputElement>('Measurement').value).toBe('temperature');
   });
 
   it('covers disabled-guard handlers for no-selection and no-appointment fallbacks', async () => {
@@ -760,12 +784,12 @@ describe('ClinicVisitPage', () => {
     await loadFacility();
 
     // assign/handoff with no selection (force click disabled buttons)
-    const assignBtn = screen.getByRole('button', { name: 'Assign' }) as HTMLButtonElement;
+    const assignBtn = screen.getByRole<HTMLButtonElement>('button', { name: 'Assign' });
     expect(assignBtn.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-x' } });
     assignBtn.disabled = false;
     fireEvent.click(assignBtn);
-    const transferBtn0 = screen.getByRole('button', { name: 'Transfer' }) as HTMLButtonElement;
+    const transferBtn0 = screen.getByRole<HTMLButtonElement>('button', { name: 'Transfer' });
     transferBtn0.disabled = false;
     fireEvent.click(transferBtn0);
     // no command error / no crash; handlers return early
@@ -773,8 +797,8 @@ describe('ClinicVisitPage', () => {
 
     // select row with no assignee then force handoff click -> guard
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem({ assigneeSubject: null })]);
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.resolve(appointmentView(3));
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem({ assigneeSubject: null })]);}
+      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.resolve(appointmentView(3));}
       return Promise.resolve([]);
     });
     fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'MAIN2' } });
@@ -783,15 +807,15 @@ describe('ClinicVisitPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
     await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
     await act(async () => { await Promise.resolve(); });
-    const transfer = screen.getByRole('button', { name: 'Transfer' }) as HTMLButtonElement;
+    const transfer = screen.getByRole<HTMLButtonElement>('button', { name: 'Transfer' });
     transfer.disabled = false;
     fireEvent.click(transfer);
     expect((await screen.findAllByText('Handoff requires an active assignee.')).length).toBeGreaterThan(0);
 
     // select walk-in row (no appointmentId) and force action buttons to hit '' fallback
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem({ id: 'wl-w', appointmentId: null, intakeReason: 'walk', startsAt: null, patientId: 'pw' })]);
-      if (descriptor.url.includes('/api/v1/appointments/') && descriptor.method === 'GET') return Promise.reject(new Error('nope'));
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem({ id: 'wl-w', appointmentId: null, intakeReason: 'walk', startsAt: null, patientId: 'pw' })]);}
+      if (descriptor.url.includes('/api/v1/appointments/') && descriptor.method === 'GET') {return Promise.reject(new Error('nope'));}
       return Promise.resolve([]);
     });
     fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'W1' } });
@@ -808,7 +832,7 @@ describe('ClinicVisitPage', () => {
         fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'r2' } });
         fireEvent.change(screen.getByLabelText('New start time'), { target: { value: '2026-01-02T10:00' } });
       }
-      const btn = screen.getByRole('button', { name }) as HTMLButtonElement;
+      const btn = screen.getByRole<HTMLButtonElement>('button', { name });
       btn.disabled = false;
       fireEvent.click(btn);
     }
@@ -837,9 +861,9 @@ describe('ClinicVisitPage', () => {
 
     // check-in succeeds but post-checkin appointment reload fails (covers catch)
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/check-in')) return Promise.resolve(worklistItem({ version: 2 }));
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
-      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.reject(new Error('refresh failed'));
+      if (descriptor.url.includes('/check-in')) {return Promise.resolve(worklistItem({ version: 2 }));}
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem()]);}
+      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') {return Promise.reject(new Error('refresh failed'));}
       return Promise.resolve([]);
     });
     fireEvent.click(screen.getByRole('button', { name: 'Check in' }));
@@ -847,7 +871,7 @@ describe('ClinicVisitPage', () => {
 
     // now load walk-in row and select it (no appointmentId) then cause conflict and reloadAll
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem({ id: 'wl-w', appointmentId: null, intakeReason: 'walk', startsAt: null, patientId: 'pw', assigneeSubject: 'nurse-1', assignedAt: '2026-01-02T09:05:00Z' })]);
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem({ id: 'wl-w', appointmentId: null, intakeReason: 'walk', startsAt: null, patientId: 'pw', assigneeSubject: 'nurse-1', assignedAt: '2026-01-02T09:05:00Z' })]);}
       return Promise.resolve([]);
     });
     fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'W2' } });
@@ -863,12 +887,12 @@ describe('ClinicVisitPage', () => {
 
     // reloadAll should reload worklist but skip appointment reload (no appointmentId)
     sendMock.mockImplementation((descriptor: RequestDescriptor) => {
-      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem({ id: 'wl-w', appointmentId: null, intakeReason: 'walk', startsAt: null, patientId: 'pw' })]);
-      if (descriptor.url.includes('/api/v1/appointments/')) return Promise.resolve(appointmentView(9));
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) {return Promise.resolve([worklistItem({ id: 'wl-w', appointmentId: null, intakeReason: 'walk', startsAt: null, patientId: 'pw' })]);}
+      if (descriptor.url.includes('/api/v1/appointments/')) {return Promise.resolve(appointmentView(9));}
       return Promise.resolve([]);
     });
     fireEvent.click(within(commandError).getByRole('button', { name: 'Reload' }));
-    await waitFor(() => expect(sendMock.mock.calls.some((c) => String(c[0].url).includes('/api/v1/clinic/worklist?facilityCode=W2'))).toBe(true));
+    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url.includes('/api/v1/clinic/worklist?facilityCode=W2'))).toBe(true));
     // reloadAll ran (worklist reloaded) but skipped appointment reload because selected row has no appointmentId
     // (prior GET in this test was the post-checkin refresh above)
   });
