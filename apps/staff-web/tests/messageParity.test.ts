@@ -4,6 +4,7 @@ import { navigationLabels } from '../src/app/navigation';
 import { shellLabels } from '../src/app/shellText';
 import { stateViewMessages } from '../src/components/stateViewMessages';
 import { adminKeys, adminText } from '../src/features/admin/messages';
+import { chartEntryKeys, chartEntryText } from '../src/features/chartentries/messages';
 import { chartKeys, chartText } from '../src/features/chart/messages';
 import { duplicateMessages } from '../src/features/duplicates/messages';
 import { labKeys, labText } from '../src/features/labcollection/messages';
@@ -154,6 +155,7 @@ const BUNDLE_SOURCES: readonly string[] = [
   'features/duplicates/messages.ts',
   'features/orderentry/entry/messages.ts',
   'features/chart/messages.ts',
+  'features/chartentries/messages.ts',
   'features/labcollection/messages.ts',
   'features/scheduling/messages.ts',
   'features/finance/messages.ts',
@@ -187,6 +189,7 @@ const bundles: readonly MessageBundle[] = [
   fromRecord('system', systemMessages.en, systemMessages.ar),
   fromRecord('duplicates', duplicateMessages.en, duplicateMessages.ar),
   fromKeysAndText('chart', chartKeys, chartText),
+  fromKeysAndText('chartentries', chartEntryKeys, chartEntryText),
   fromKeysAndText('labcollection', labKeys, labText),
   fromKeysAndText('orderEntry', entryKeys, entryText),
   fromKeysAndText('scheduling', schedulingKeys, schedulingText),

@@ -1,5 +1,4 @@
-- [-] DELIVERY-WORKER · Background worker that sends the delivery outbox with retry and dead letters
-  - agent: swarm-1
+- [ ] DELIVERY-WORKER · Background worker that sends the delivery outbox with retry and dead letters
   - attempts: 1
   - priority: high
   - requirements: ARC-05, XCH-02, OPS-05

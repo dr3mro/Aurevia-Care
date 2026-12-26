@@ -106,7 +106,7 @@ class ExchangeNegativePathsTest {
         audit = mock(AuditAppender.class);
         TransactionTemplate transactions = inlineTransactions();
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        OrderService orderService = new OrderService(orderRepository, audit, transactions, clock);
+        OrderService orderService = new OrderService(orderRepository, mock(com.aurevia.exchange.response.ExchangeResponseRepository.class), audit, transactions, clock);
         ExchangeTaskService taskService = new ExchangeTaskService(taskRepository,
                 new ExchangeActionPolicy(), transactions, audit, clock);
         ResultRoutingService resultService = new ResultRoutingService(resultRepository,

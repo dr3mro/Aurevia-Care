@@ -1,5 +1,6 @@
-- [ ] RESTORE-PRESCRIPTIONS-WEB · Staff web: restore prescribing (draft, drug search, allergy check, attest, send or print)
-  - attempts: 0
+- [-] RESTORE-PRESCRIPTIONS-WEB · Staff web: restore prescribing (draft, drug search, allergy check, attest, send or print)
+  - agent: swarm-5
+  - attempts: 1
   - priority: high
   - requirements: RX-01, RX-02, WEB-09
   - scope: apps/staff-web/src/features/prescriptions
