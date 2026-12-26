@@ -38,7 +38,7 @@ function toTransportError(failure: unknown): TransportError {
 
 /** Renders a command error notice, or nothing when there is no error. */
 function commandErrorNotice(error: TransportError | undefined, onRetry: () => void): ReactNode {
-  return error === undefined ? null : <div data-testid="clinic-command-error">{StateView.forTransportError(error, { onRetry })}</div>;
+  return error === undefined ? null : <div data-testid="clinic-command-error">{StateView.forTransportError(error, { onRetry, onReload: onRetry })}</div>;
 }
 
 /**
@@ -171,8 +171,7 @@ export function ClinicVisitPage() {
     });
   };
 
-  const onCheckIn = async () => {
-    const appointmentId = selected?.appointmentId ?? '';
+  const onCheckIn = async (appointmentId: string) => {
     await runCommand(async () => {
       const appt = appointment ?? (await loadAppointment(appointmentId));
       await checkInAppointment(appt.id, appt.version, organizationId);
@@ -201,13 +200,11 @@ export function ClinicVisitPage() {
     });
   };
 
-  const onAssign = async () => {
+  const onAssign = async (item: WorklistItem) => {
     if (assigneeSubject.trim().length === 0) {
       setHandoffError(t('fieldRequired'));
       return;
     }
-    const item = selected;
-    if (!item) {return;}
     setHandoffError('');
     await runCommand(async () => {
       await assignWorklistItem(item.id, item.version, assigneeSubject.trim(), organizationId);
@@ -217,12 +214,7 @@ export function ClinicVisitPage() {
     });
   };
 
-  const onHandoff = async () => {
-    const item = selected;
-    if (item === null || !canHandoff(item)) {
-      setHandoffError(t('handoffNeedsAssignee'));
-      return;
-    }
+  const onHandoff = async (item: WorklistItem) => {
     if (handoffTo.trim().length === 0 || handoffReason.trim().length === 0) {
       setHandoffError(t('fieldRequired'));
       return;
@@ -263,8 +255,7 @@ export function ClinicVisitPage() {
     setVitalValue('');
   };
 
-  const onOpenEncounter = async () => {
-    const appointmentId = selected?.appointmentId ?? '';
+  const onOpenEncounter = async (appointmentId: string) => {
     await runCommand(async () => {
       const appt = appointment ?? await loadAppointment(appointmentId);
       const opened = await openEncounter(appt.id, appt.version, organizationId);
@@ -274,8 +265,7 @@ export function ClinicVisitPage() {
     });
   };
 
-  const onStart = async () => {
-    const appointmentId = selected?.appointmentId ?? '';
+  const onStart = async (appointmentId: string) => {
     await runCommand(async () => {
       const appt = appointment ?? await loadAppointment(appointmentId);
       const updated = await startAppointment(appt.id, appt.version, organizationId);
@@ -285,8 +275,7 @@ export function ClinicVisitPage() {
     });
   };
 
-  const onComplete = async () => {
-    const appointmentId = selected?.appointmentId ?? '';
+  const onComplete = async (appointmentId: string) => {
     await runCommand(async () => {
       const appt = appointment ?? await loadAppointment(appointmentId);
       const updated = await completeAppointment(appt.id, appt.version, organizationId);
@@ -296,8 +285,7 @@ export function ClinicVisitPage() {
     });
   };
 
-  const onNoShow = async () => {
-    const appointmentId = selected?.appointmentId ?? '';
+  const onNoShow = async (appointmentId: string) => {
     if (actionReason.trim().length === 0) {
       setActionError(t('reasonRequired'));
       return;
@@ -313,8 +301,7 @@ export function ClinicVisitPage() {
     });
   };
 
-  const onReschedule = async () => {
-    const appointmentId = selected?.appointmentId ?? '';
+  const onReschedule = async (appointmentId: string) => {
     if (actionReason.trim().length === 0 || rescheduleTime.trim().length === 0) {
       setActionError(t('reasonRequired'));
       return;
@@ -347,7 +334,7 @@ export function ClinicVisitPage() {
       </h1>
 
       {commandErrorNotice(commandError, reloadAll)}
-      {appointmentError !== undefined ? <div data-testid="clinic-appointment-error">{StateView.forTransportError(appointmentError, { onRetry: reloadAll })}</div> : null}
+      {appointmentError !== undefined ? <div data-testid="clinic-appointment-error">{StateView.forTransportError(appointmentError, { onRetry: reloadAll, onReload: reloadAll })}</div> : null}
 
       <form aria-label={t('loadWorklist')} onSubmit={onLoadWorklist} style={{ display: 'flex', gap: tokens.spacing.sm, flexWrap: 'wrap', alignItems: 'end' }}>
         <label style={{ display: 'grid', gap: tokens.spacing.sm }}>
@@ -447,9 +434,9 @@ export function ClinicVisitPage() {
       <section aria-labelledby="clinic-checkin-heading" style={{ display: 'grid', gap: tokens.spacing.sm }}>
         <h2 id="clinic-checkin-heading" style={{ margin: 0 }}>{t('checkIn')}</h2>
         <div style={{ display: 'flex', gap: tokens.spacing.sm, flexWrap: 'wrap' }}>
-          <Button type="button" onClick={() => { void onCheckIn(); }} disabled={selected?.appointmentId === undefined || selected.appointmentId === null}>{t('checkIn')}</Button>
-          <Button type="button" onClick={() => { void onOpenEncounter(); }} disabled={openEncounterBlocked}>{t('openEncounter')}</Button>
-          <Button type="button" onClick={() => { void onStart(); }} disabled={selected?.appointmentId === undefined || selected.appointmentId === null}>{t('start')}</Button>
+          {selected?.appointmentId != null ? <Button type="button" onClick={() => { void onCheckIn(selected.appointmentId); }}>{t('checkIn')}</Button> : <Button type="button" disabled>{t('checkIn')}</Button>}
+          {selected?.appointmentId != null && canOpenEncounter(role) ? <Button type="button" onClick={() => { void onOpenEncounter(selected.appointmentId); }}>{t('openEncounter')}</Button> : <Button type="button" disabled>{t('openEncounter')}</Button>}
+          {selected?.appointmentId != null ? <Button type="button" onClick={() => { void onStart(selected.appointmentId); }}>{t('start')}</Button> : <Button type="button" disabled>{t('start')}</Button>}
         </div>
       </section>
 
@@ -475,7 +462,7 @@ export function ClinicVisitPage() {
           <span>{t('assignTo')}</span>
           <input value={assigneeSubject} onChange={(event) => setAssigneeSubject(event.target.value)} name="assigneeSubject" />
         </label>
-        <div><Button type="button" onClick={() => { void onAssign(); }} disabled={selected === null}>{t('assign')}</Button></div>
+        <div>{selected !== null ? <Button type="button" onClick={() => { void onAssign(selected); }}>{t('assign')}</Button> : <Button type="button" disabled>{t('assign')}</Button>}</div>
       </section>
 
       <section aria-labelledby="clinic-handoff-heading" style={{ display: 'grid', gap: tokens.spacing.sm }}>
@@ -490,7 +477,7 @@ export function ClinicVisitPage() {
           <input value={handoffReason} onChange={(event) => setHandoffReason(event.target.value)} name="handoffReason" />
         </label>
         {handoffError.length > 0 ? <p role="alert">{handoffError}</p> : null}
-        <div><Button type="button" onClick={() => { void onHandoff(); }} disabled={selected === null || !canHandoff(selected)}>{t('handoffSubmit')}</Button></div>
+        <div>{selected !== null && canHandoff(selected) ? <Button type="button" onClick={() => { void onHandoff(selected); }}>{t('handoffSubmit')}</Button> : <Button type="button" disabled>{t('handoffSubmit')}</Button>}</div>
       </section>
 
       <section aria-labelledby="clinic-vitals-heading" style={{ display: 'grid', gap: tokens.spacing.sm }}>
@@ -530,9 +517,9 @@ export function ClinicVisitPage() {
         </label>
         {actionError.length > 0 ? <p role="alert">{actionError}</p> : null}
         <div style={{ display: 'flex', gap: tokens.spacing.sm, flexWrap: 'wrap' }}>
-          <Button type="button" onClick={() => { void onComplete(); }} disabled={selected?.appointmentId === undefined || selected.appointmentId === null}>{t('complete')}</Button>
-          <Button type="button" onClick={() => { void onNoShow(); }} disabled={selected?.appointmentId === undefined || selected.appointmentId === null}>{t('noShow')}</Button>
-          <Button type="button" onClick={() => { void onReschedule(); }} disabled={selected?.appointmentId === undefined || selected.appointmentId === null}>{t('reschedule')}</Button>
+          {selected?.appointmentId != null ? <Button type="button" onClick={() => { void onComplete(selected.appointmentId); }}>{t('complete')}</Button> : <Button type="button" disabled>{t('complete')}</Button>}
+          {selected?.appointmentId != null ? <Button type="button" onClick={() => { void onNoShow(selected.appointmentId); }}>{t('noShow')}</Button> : <Button type="button" disabled>{t('noShow')}</Button>}
+          {selected?.appointmentId != null ? <Button type="button" onClick={() => { void onReschedule(selected.appointmentId); }}>{t('reschedule')}</Button> : <Button type="button" disabled>{t('reschedule')}</Button>}
         </div>
       </section>
 

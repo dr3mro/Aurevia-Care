@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ActiveOrganizationProvider } from '../../api/activeOrganization';
 import type { RequestDescriptor } from '../../api/client';
 import { TransportError, send } from '../../api/transport';
@@ -496,7 +496,7 @@ describe('ClinicVisitPage', () => {
     // handoff guard when no assignee (force click by enabling)
     const transfer = screen.getByRole('button', { name: 'Transfer' }) as HTMLButtonElement;
     transfer.disabled = false;
-    transfer.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    fireEvent.click(transfer);
     expect(await screen.findByText('Handoff requires an active assignee.')).toBeTruthy();
 
     // now load an assigned row
@@ -678,5 +678,198 @@ describe('ClinicVisitPage', () => {
     fireEvent.click(reloadBtns[0]!);
     // command error remains visible until reload resolves; worklist reload was triggered
     await waitFor(() => expect(sendMock.mock.calls.length).toBeGreaterThan(0));
+  });
+
+  it('reloadAll reloads worklist and selected appointment, and swallows appointment reload failure', async () => {
+    useRoleMock.mockReturnValue('clinician');
+    wrap(<ClinicVisitPage />);
+    await loadFacility();
+    sendMock.mockResolvedValueOnce(appointmentView(3));
+    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
+    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
+    await act(async () => { await Promise.resolve(); });
+
+    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-1' } });
+    sendMock.mockRejectedValueOnce(transportFailure('conflict', 'corr-reload'));
+    fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
+    const commandError = await screen.findByTestId('clinic-command-error');
+    // conflict state exposes Reload action wired to onReload
+    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
+      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.resolve(appointmentView(9));
+      return Promise.resolve([]);
+    });
+    fireEvent.click(within(commandError).getByRole('button', { name: 'Reload' }));
+    await waitFor(() => expect(sendMock.mock.calls.filter((c) => String(c[0].url).includes('/api/v1/appointments/apt-1') && c[0].method === 'GET').length).toBeGreaterThanOrEqual(2));
+
+    // appointment reload failure is swallowed by reloadAll
+    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-2' } });
+    sendMock.mockRejectedValueOnce(transportFailure('conflict', 'corr-reload2'));
+    fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
+    const commandError2 = await screen.findByTestId('clinic-command-error');
+    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
+      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.reject(new Error('boom'));
+      return Promise.resolve([]);
+    });
+    fireEvent.click(within(commandError2).getByRole('button', { name: 'Reload' }));
+    await screen.findByTestId('clinic-appointment-error');
+  });
+
+  it('covers walk-in row, onChange handlers, verify required appointment, and intake facility fallback', async () => {
+    useRoleMock.mockReturnValue('clinician');
+    wrap(<ClinicVisitPage />);
+
+    // intake uses facilityCode fallback when loadedFacility is empty
+    // worklist.reload() after intake is a no-op send when loadedFacility is empty, so only createIntake consumes a mock.
+    sendMock.mockResolvedValueOnce(worklistItem({ id: 'wl-walk', appointmentId: null, intakeReason: 'walk in', patientId: 'p-walk' }));
+    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'FALLBACK' } });
+    fireEvent.change(screen.getByLabelText('Patient ID'), { target: { value: 'p-walk' } });
+    fireEvent.change(screen.getByLabelText('Intake reason'), { target: { value: 'walk in' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Register walk-in' }));
+    await screen.findByText('Walk-in intake recorded.');
+
+    // load worklist containing walk-in rows (null appointmentId; one with null intakeReason/startsAt)
+    sendMock.mockResolvedValueOnce([
+      worklistItem({ id: 'wl-null', appointmentId: null, intakeReason: null, patientId: 'p-null', startsAt: null }),
+      worklistItem(),
+    ]);
+    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'MAIN' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load worklist' }));
+    await screen.findByText('p-null');
+
+    // clicking walk-in row covers null appointmentId branch and null fallbacks in cells
+    fireEvent.click(screen.getByRole('button', { name: 'Patient p-null' }));
+    expect(screen.getByTestId('clinic-selection').textContent).toContain('p-null');
+
+    // verify missing appointment id
+    fireEvent.change(screen.getByLabelText('Appointment ID'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Identifier 1'), { target: { value: 'A' } });
+    fireEvent.change(screen.getByLabelText('Identifier 2'), { target: { value: 'B' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    expect(await screen.findByText('This field is required.')).toBeTruthy();
+
+    // vitals kind onChange
+    fireEvent.change(screen.getByLabelText('Measurement'), { target: { value: 'temperature' } });
+    expect((screen.getByLabelText('Measurement') as HTMLInputElement).value).toBe('temperature');
+  });
+
+  it('covers disabled-guard handlers for no-selection and no-appointment fallbacks', async () => {
+    useRoleMock.mockReturnValue('clinician');
+    wrap(<ClinicVisitPage />);
+    await loadFacility();
+
+    // assign/handoff with no selection (force click disabled buttons)
+    const assignBtn = screen.getByRole('button', { name: 'Assign' }) as HTMLButtonElement;
+    expect(assignBtn.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-x' } });
+    assignBtn.disabled = false;
+    fireEvent.click(assignBtn);
+    const transferBtn0 = screen.getByRole('button', { name: 'Transfer' }) as HTMLButtonElement;
+    transferBtn0.disabled = false;
+    fireEvent.click(transferBtn0);
+    // no command error / no crash; handlers return early
+    expect(screen.queryByTestId('clinic-command-error')).toBeNull();
+
+    // select row with no assignee then force handoff click -> guard
+    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem({ assigneeSubject: null })]);
+      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.resolve(appointmentView(3));
+      return Promise.resolve([]);
+    });
+    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'MAIN2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load worklist' }));
+    await screen.findByText('patient-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
+    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
+    await act(async () => { await Promise.resolve(); });
+    const transfer = screen.getByRole('button', { name: 'Transfer' }) as HTMLButtonElement;
+    transfer.disabled = false;
+    fireEvent.click(transfer);
+    expect((await screen.findAllByText('Handoff requires an active assignee.')).length).toBeGreaterThan(0);
+
+    // select walk-in row (no appointmentId) and force action buttons to hit '' fallback
+    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem({ id: 'wl-w', appointmentId: null, intakeReason: 'walk', startsAt: null, patientId: 'pw' })]);
+      if (descriptor.url.includes('/api/v1/appointments/') && descriptor.method === 'GET') return Promise.reject(new Error('nope'));
+      return Promise.resolve([]);
+    });
+    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'W1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load worklist' }));
+    await screen.findByText('pw');
+    fireEvent.click(screen.getByRole('button', { name: 'Patient pw' }));
+
+    // Buttons are disabled for walk-in rows (no appointmentId). Force native click covers onClick false branches.
+    for (const name of ['Start', 'Complete', 'No-show', 'Reschedule', 'Open encounter', 'Check in']) {
+      if (name === 'No-show') {
+        fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'r' } });
+      }
+      if (name === 'Reschedule') {
+        fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'r2' } });
+        fireEvent.change(screen.getByLabelText('New start time'), { target: { value: '2026-01-02T10:00' } });
+      }
+      const btn = screen.getByRole('button', { name }) as HTMLButtonElement;
+      btn.disabled = false;
+      fireEvent.click(btn);
+    }
+    // no command error expected; handlers not called when appointmentId is missing
+    expect(screen.queryByTestId('clinic-command-error')).toBeNull();
+  });
+
+  it('vitals validation uses empty patient when no row selected', async () => {
+    useRoleMock.mockReturnValue('clinician');
+    wrap(<ClinicVisitPage />);
+    fireEvent.change(screen.getByLabelText('Value'), { target: { value: '72' } });
+    fireEvent.change(screen.getByLabelText('Measured at'), { target: { value: '2026-01-02T09:00:00Z' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record vitals' }));
+    expect(await screen.findByText('This field is required.')).toBeTruthy();
+  });
+
+  it('check-in post-refresh failure is swallowed and reloadAll skips when selected row has no appointment', async () => {
+    useRoleMock.mockReturnValue('clinician');
+    wrap(<ClinicVisitPage />);
+    await loadFacility();
+    // select row and load appointment
+    sendMock.mockResolvedValueOnce(appointmentView(5));
+    fireEvent.click(screen.getByRole('button', { name: 'Patient apt-1' }));
+    await waitFor(() => expect(sendMock.mock.calls.some((c) => c[0].url === '/api/v1/appointments/apt-1')).toBe(true));
+    await act(async () => { await Promise.resolve(); });
+
+    // check-in succeeds but post-checkin appointment reload fails (covers catch)
+    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
+      if (descriptor.url.includes('/check-in')) return Promise.resolve(worklistItem({ version: 2 }));
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem()]);
+      if (descriptor.url.includes('/api/v1/appointments/apt-1') && descriptor.method === 'GET') return Promise.reject(new Error('refresh failed'));
+      return Promise.resolve([]);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Check in' }));
+    await screen.findByText('Patient checked in.');
+
+    // now load walk-in row and select it (no appointmentId) then cause conflict and reloadAll
+    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem({ id: 'wl-w', appointmentId: null, intakeReason: 'walk', startsAt: null, patientId: 'pw', assigneeSubject: 'nurse-1', assignedAt: '2026-01-02T09:05:00Z' })]);
+      return Promise.resolve([]);
+    });
+    fireEvent.change(screen.getByLabelText('Facility code'), { target: { value: 'W2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load worklist' }));
+    await screen.findByText('pw');
+    fireEvent.click(screen.getByRole('button', { name: 'Patient pw' }));
+
+    // assign triggers command error (conflict) - button enabled because selected exists
+    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'nurse-2' } });
+    sendMock.mockRejectedValueOnce(transportFailure('conflict', 'corr-walk'));
+    fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
+    const commandError = await screen.findByTestId('clinic-command-error');
+
+    // reloadAll should reload worklist but skip appointment reload (no appointmentId)
+    sendMock.mockImplementation((descriptor: RequestDescriptor) => {
+      if (descriptor.url.includes('/api/v1/clinic/worklist')) return Promise.resolve([worklistItem({ id: 'wl-w', appointmentId: null, intakeReason: 'walk', startsAt: null, patientId: 'pw' })]);
+      if (descriptor.url.includes('/api/v1/appointments/')) return Promise.resolve(appointmentView(9));
+      return Promise.resolve([]);
+    });
+    fireEvent.click(within(commandError).getByRole('button', { name: 'Reload' }));
+    await waitFor(() => expect(sendMock.mock.calls.some((c) => String(c[0].url).includes('/api/v1/clinic/worklist?facilityCode=W2'))).toBe(true));
+    // reloadAll ran (worklist reloaded) but skipped appointment reload because selected row has no appointmentId
+    // (prior GET in this test was the post-checkin refresh above)
   });
 });

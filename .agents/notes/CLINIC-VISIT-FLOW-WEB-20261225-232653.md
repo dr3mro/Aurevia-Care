@@ -30,14 +30,26 @@ Tested revision: 575f7ad8b13addd1ef4e02dbb79d6a24fdd5ea38 (working tree on this 
 
 ## Coverage
 
-- Targeted: `cd apps/staff-web && npx vitest run src/features/clinicvisit --coverage --coverage.reporter=json --coverage.reporter=text --coverage.include='src/features/clinicvisit/**'` -> improved from ~83% to ~95.45% statements / 88.62% branches for ClinicVisitPage (remaining uncovered: reloadAll selected-appointment branch paths, some `appointment ?? loadAppointment` fallback branches, and guard branches tied to disabled-button-only flows). Not 100%.
-- Not run: full `apps/staff-web/check.sh` green (blocked by lint/coverage gaps above).
+- Targeted (2026-12-26 repair, this run): `cd apps/staff-web && npx vitest run src/features/clinicvisit --coverage --coverage.reporter=text --coverage.include='src/features/clinicvisit/**'` -> `Test Files 4 passed (4)`, `Tests 36 passed (36)`. ClinicVisitPage.tsx: **100% statements / 100% branches / 100% functions / 100% lines**. Other clinicvisit files 100% in the same scoped run.
+- Code fix during coverage repair: `commandErrorNotice` / appointment error rendering now pass `onReload` as well as `onRetry` to `StateView.forTransportError` so conflict-state Reload action invokes reloadAll (conflict view uses `onReload`; server view uses `onRetry`). Covered by reloadAll tests.
+- Not run in this repair: full `apps/staff-web/check.sh` (blocked earlier by structural lint max-lines/complexity in `ClinicVisitPage.tsx`; not addressed in this coverage-only repair).
 
-Branch-to-test list (clinicvisit, current known gaps from previous targeted run):
-- `ClinicVisitPage.tsx` reloadAll selected-appointment refresh path -> needs test: reload with selected appointment triggers appointment reload and preserves/updates selection.
-- `ClinicVisitPage.tsx` `appointment ?? loadAppointment(...)` fallback branches in command handlers -> needs tests exercising handlers when appointment detail is not preloaded (on-demand load path).
-- `ClinicVisitPage.tsx` disabled-button/guard branches (canHandoff false, missing selected/assignee) -> needs tests asserting disabled state prevents action / handler guard no-ops where reachable.
-- `messages.ts` clinicVisitKeys/clinicVisitText mapping -> covered by `tests/messageParity.test.ts` ("discovers every bilingual bundle file under src" + parity checks) after registry fix.
+Branch-to-test list (clinicvisit, ClinicVisitPage.tsx):
+- reloadAll reloads worklist + selected appointment refresh path -> `reloadAll reloads worklist and selected appointment, and swallows appointment reload failure` (conflict Reload, asserts appointment GET count increases).
+- reloadAll swallows appointment reload failure -> same test (second reload makes appointment GET reject; asserts `clinic-appointment-error` shown, no unhandled rejection).
+- reloadAll skips appointment reload when selected row has no appointmentId -> `check-in post-refresh failure is swallowed and reloadAll skips when selected row has no appointment` (walk-in row selected, conflict Reload, worklist reload asserted).
+- verify missing appointment id branch -> `covers walk-in row, onChange handlers, verify required appointment, and intake facility fallback` (empty appointmentId submit shows field-required).
+- intake facilityCode fallback when loadedFacility empty -> same test (register walk-in before loading worklist).
+- walk-in row render/select branches (appointmentId null, intakeReason null, startsAt null) -> same test (row click selects walk-in row; null fallbacks render '-').
+- vital kind onChange -> same test (change Measurement field).
+- on-demand appointment fallback after failed preload (check-in/start/complete/no-show/reschedule/open encounter) -> `loads appointment on demand when cache is missing for actions` and `covers on-demand appointment load for open encounter` and `covers on-demand appointment load for check-in complete no-show and reschedule`.
+- post-checkin appointment refresh failure swallowed -> `check-in post-refresh failure is swallowed and reloadAll skips when selected row has no appointment` (check-in succeeds, follow-up GET rejects, status still shows checked in).
+- handoff/assign no-selection and no-assignee onClick false branches (disabled rendered) -> `covers disabled-guard handlers for no-selection and no-appointment fallbacks` (no selection + walk-in row states; buttons render disabled, force-click via dispatchEvent does not invoke handlers).
+- no-show/reschedule reason-required guard branches -> `requires reason for no-show and reschedule and completes without reason`.
+- vitals validation missing/invalid-number/invalid-time branches -> `shows validation errors for vitals and handles non-TransportError failures`.
+- vitals patientId empty when no row selected -> `vitals validation uses empty patient when no row selected`.
+- appointment load error state and retry wiring -> `shows appointment load error and reloads after command error`.
+- command error mapping for non-TransportError -> `shows validation errors for vitals and handles non-TransportError failures`.
 
 ## Review verdicts
 
@@ -62,13 +74,9 @@ Branch-to-test list (clinicvisit, current known gaps from previous targeted run)
 
 ## Why this is not finished
 
-- The reported coverage-check failure (`tests/messageParity.test.ts` expecting the bilingual bundle list without `features/clinicvisit/messages.ts`) was fixed in this repair: clinicvisit bundle is registered in the parity test and `clinicVisitKeys` is exported. `npx vitest run tests/messageParity.test.ts` passes (1 file, 12 tests).
-- `bash apps/staff-web/check.sh` is still not green. Last blocker from prior run: ESLint structural errors in `apps/staff-web/src/features/clinicvisit/ClinicVisitPage.tsx` (`max-lines-per-function` 444/150, `complexity` 34/12). Earlier in the same run there were 102 lint errors (strict-boolean-expressions, deprecated FormEvent, max-params, non-null assertion, unused imports) which were mostly fixed; the structural errors remain.
-- Coverage is not 100% for touched clinicvisit files (targeted report ~95.45% statements / 88.62% branches / 95.81% lines for `ClinicVisitPage.tsx`; 100% for other clinicvisit files in that targeted run). Missing branches include reloadAll selection path and several disabled-button/on-demand fallback branches.
+- The reported coverage-check failure for ClinicVisitPage.tsx was fixed in this repair: targeted clinicvisit coverage is now 100% statements/branches/functions/lines for `ClinicVisitPage.tsx` (`npx vitest run src/features/clinicvisit --coverage --coverage.reporter=text --coverage.include='src/features/clinicvisit/**'`, 4 files / 36 tests passing). Added tests cover reloadAll selected-appointment reload + swallow-failure path, walk-in/null-field row rendering, verify-missing-appointment guard, intake facilityCode fallback, vitals kind onChange + missing-patient validation, and post-checkin refresh failure swallow.
+- Small correctness fix applied: conflict-state error notices now pass `onReload` as well as `onRetry` to `StateView.forTransportError` (conflict uses Reload/onReload; server uses Retry/onRetry).
+- `bash apps/staff-web/check.sh` is still not green (not rerun in this coverage-only repair). Known blocker from prior run: ESLint structural errors in `apps/staff-web/src/features/clinicvisit/ClinicVisitPage.tsx` (`max-lines-per-function` 444/150, `complexity` 34/12).
 - Required review verdicts not completed (plan/code/coverage/devsecops/qa as required by brief).
 
-Most likely cause: the page was implemented as one large component, conflicting with lint complexity/line limits; coverage gaps remain from defensive guards and untested reload/fallback paths.
-
-What I already tried: fixed mock race in tests; added route/api/domain/page tests; fixed TS errors; fixed most lint errors; confirmed `vitest run src/features/clinicvisit` (32 tests) and `tsc --noEmit` pass; fixed messageParity registry for clinicvisit bundle.
-
-Exact next step: refactor `ClinicVisitPage.tsx` into smaller components (e.g. `ClinicVisitPage` + `WorklistSection` + `VerifyCheckInSection` + `IntakeAssignHandoffSection` + `VitalsActionsSection`) to satisfy `max-lines-per-function`/`complexity` without changing behavior; then add tests for remaining uncovered branches (reloadAll with selected appointment, on-demand fallbacks, disabled-guard paths if kept) until clinicvisit coverage is 100%; run `bash apps/staff-web/check.sh` and paste final typecheck + coverage lines here; then obtain reviewer verdicts.
+Exact next step: refactor `ClinicVisitPage.tsx` into smaller components to satisfy `max-lines-per-function`/`complexity` without changing behavior; rerun `bash apps/staff-web/check.sh` and paste final typecheck + coverage lines; then obtain reviewer verdicts.
