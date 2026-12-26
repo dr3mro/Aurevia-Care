@@ -3,11 +3,18 @@
  *
  * Renders authorize/hold/lift/correct/withdraw controls and decision history.
  * Release is a separate decision from signing and from acknowledging a result.
- * The panel keeps typed work on conflict and exposes WEB-09 recovery states.
+ * The panel resets cleanly on scope changes, cancels superseded loads, guards
+ * concurrent actions, keeps typed work on conflict, and exposes WEB-09 recovery.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { MixedScriptText } from '../../components/MixedScriptText';
-import { ConflictState, ErrorState, ForbiddenState, LoadingState, SessionExpiredState } from '../../components/StateViews';
+import {
+  ConflictState,
+  ErrorState,
+  ForbiddenState,
+  LoadingState,
+  SessionExpiredState,
+} from '../../components/StateViews';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { Locale } from '../../i18n/messages';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -25,10 +32,27 @@ import {
   type WithdrawBody,
 } from './api';
 import {
-  canCorrect, canLiftHold, canWithdraw, hasReason, validateAuthorizeDraft, validateCorrectDraft, visibleNow,
-  type PatientRelease, type ReleaseEvent, type ReleaseKind,
+  canCorrect,
+  canLiftHold,
+  canWithdraw,
+  hasReason,
+  validateAuthorizeDraft,
+  validateCorrectDraft,
+  visibleNow,
+  type PatientRelease,
+  type ReleaseEvent,
+  type ReleaseKind,
 } from './domain';
-import { kindKey, releaseText, stateKey, formatReleaseTime } from './releaseMessages';
+import {
+  actionLabel,
+  formatReleaseTime,
+  kindKey,
+  releaseMessage,
+  releaseText,
+  stateKey,
+  stateLabel,
+  type PatientReleaseMessageKey,
+} from './releaseMessages';
 
 /** Injected API surface so tests can supply deterministic transport behavior. */
 export interface PatientReleaseApi {
@@ -41,8 +65,12 @@ export interface PatientReleaseApi {
 }
 
 const defaultApi: PatientReleaseApi = {
-  authorizeRelease: authorizeReleaseApi, liftReleaseHold: liftReleaseHoldApi, withdrawRelease: withdrawReleaseApi,
-  correctRelease: correctReleaseApi, getRelease: getReleaseApi, getReleaseHistory: getReleaseHistoryApi,
+  authorizeRelease: authorizeReleaseApi,
+  liftReleaseHold: liftReleaseHoldApi,
+  withdrawRelease: withdrawReleaseApi,
+  correctRelease: correctReleaseApi,
+  getRelease: getReleaseApi,
+  getReleaseHistory: getReleaseHistoryApi,
 };
 
 /** Props for {@link PatientReleasePanel}. */
@@ -60,55 +88,236 @@ export interface PatientReleasePanelProps {
   generateIdempotencyKey?: () => string;
 }
 
-function toTransportError(value: unknown): TransportError {
-  if (value instanceof TransportError) { return value; }
-  return new TransportError('server', { correlationId: undefined, code: undefined, retryAfterSeconds: undefined });
+type ActionKey = 'authorize' | 'lift' | 'withdraw' | 'correct';
+type IdempotencyKeys = Record<ActionKey, string>;
+
+interface DraftFields {
+  kind: ReleaseKind;
+  effectiveFrom: string;
+  holdReason: string;
+  holdExpiresAt: string;
+  liftNote: string;
+  withdrawReason: string;
+  correctedRevisionId: string;
+  correctedRevisionVersion: string;
+  correctionReason: string;
 }
-function defaultIdempotencyKey(): string { return crypto.randomUUID(); }
-function draftSnapshot(fields: Record<string, string>): string {
-  return Object.entries(fields).filter(([, v]) => v.trim() !== '').map(([k, v]) => `${k}: ${v}`).join('\n');
+
+type TextDraftField = Exclude<keyof DraftFields, 'kind'>;
+
+const EMPTY_DRAFT: DraftFields = {
+  kind: 'IMMEDIATE',
+  effectiveFrom: '',
+  holdReason: '',
+  holdExpiresAt: '',
+  liftNote: '',
+  withdrawReason: '',
+  correctedRevisionId: '',
+  correctedRevisionVersion: '',
+  correctionReason: '',
+};
+
+const ACTION_FOR_FIELD: Readonly<Record<TextDraftField, ActionKey>> = {
+  effectiveFrom: 'authorize',
+  holdReason: 'authorize',
+  holdExpiresAt: 'authorize',
+  liftNote: 'lift',
+  withdrawReason: 'withdraw',
+  correctedRevisionId: 'correct',
+  correctedRevisionVersion: 'correct',
+  correctionReason: 'correct',
+};
+
+type StatusNotice =
+  | { kind: 'none' }
+  | { kind: 'message'; key: PatientReleaseMessageKey }
+  | { kind: 'compare'; release: PatientRelease | null; snapshot: DraftFields };
+
+function isConflictError(error: TransportError): boolean {
+  return error.kind === 'conflict' || error.kind === 'precondition-required';
+}
+
+function toTransportError(value: unknown): TransportError {
+  if (value instanceof TransportError) {
+    return value;
+  }
+  return new TransportError('server', {
+    correlationId: undefined,
+    code: undefined,
+    retryAfterSeconds: undefined,
+  });
+}
+
+function defaultIdempotencyKey(): string {
+  return crypto.randomUUID();
+}
+
+function formatDraftSnapshot(locale: Locale, fields: DraftFields): string {
+  const entries: [PatientReleaseMessageKey, string][] = [
+    ['kindLabel', releaseText(locale, kindKey(fields.kind))],
+    ['effectiveFromValueLabel', fields.effectiveFrom],
+    ['holdReasonValueLabel', fields.holdReason],
+    ['holdExpiresAtValueLabel', fields.holdExpiresAt],
+    ['liftNoteLabel', fields.liftNote],
+    ['withdrawReasonLabel', fields.withdrawReason],
+    ['correctedRevisionIdLabel', fields.correctedRevisionId],
+    ['correctedRevisionVersionLabel', fields.correctedRevisionVersion],
+    ['correctionReasonLabel', fields.correctionReason],
+  ];
+  return entries
+    .filter(([, value]) => value.trim() !== '')
+    .map(([key, value]) => `${releaseText(locale, key)}: ${value}`)
+    .join('\n');
+}
+
+function formatCompareStatus(
+  locale: Locale,
+  release: PatientRelease | null,
+  fields: DraftFields,
+): string {
+  const server =
+    release === null
+      ? releaseText(locale, 'compareNoRelease')
+      : releaseMessage(locale, 'compareServerSummary', {
+          state: releaseText(locale, stateKey(release.state)),
+          kind: releaseText(locale, kindKey(release.kind)),
+          version: String(release.version),
+          effectiveFrom: release.effectiveFrom,
+        });
+  return releaseMessage(locale, 'compareSummary', {
+    server,
+    local: formatDraftSnapshot(locale, fields),
+  });
+}
+
+function resolveStatusText(locale: Locale, notice: StatusNotice): string {
+  if (notice.kind === 'none') {
+    return '';
+  }
+  if (notice.kind === 'message') {
+    return releaseText(locale, notice.key);
+  }
+  return formatCompareStatus(locale, notice.release, notice.snapshot);
 }
 
 /** Render the mapped action error state (WEB-09). */
 function ActionErrorView({ error, onRetry }: { error: TransportError | null; onRetry: () => void }) {
-  if (error === null || error.kind === 'conflict') { return null; }
-  if (error.kind === 'session-expired') { return <SessionExpiredState onSignIn={onRetry} />; }
-  if (error.kind === 'forbidden') { return <ForbiddenState />; }
+  if (error === null || isConflictError(error)) {
+    return null;
+  }
+  if (error.kind === 'session-expired') {
+    return <SessionExpiredState onSignIn={onRetry} />;
+  }
+  if (error.kind === 'forbidden') {
+    return <ForbiddenState />;
+  }
   return <ErrorState correlationId={error.correlationId} onRetry={onRetry} />;
 }
 
 interface AuthorizeFormProps {
-  locale: Locale; spacing: string; pending: boolean; kind: ReleaseKind; onKindChange: (kind: ReleaseKind) => void;
-  effectiveFrom: string; onEffectiveFromChange: (v: string) => void; holdReason: string; onHoldReasonChange: (v: string) => void;
-  holdExpiresAt: string; onHoldExpiresAtChange: (v: string) => void; error: string; onSubmit: () => void;
+  locale: Locale;
+  spacing: string;
+  pending: boolean;
+  fields: DraftFields;
+  onKindChange: (kind: ReleaseKind) => void;
+  onFieldChange: (field: TextDraftField, value: string) => void;
+  error: string;
+  onSubmit: () => void;
 }
-function AuthorizeForm(props: AuthorizeFormProps) {
-  const { locale } = props;
+
+function AuthorizeForm({ locale, spacing, pending, fields, onKindChange, onFieldChange, error, onSubmit }: AuthorizeFormProps) {
+  const idPrefix = useId();
+  const kindId = `${idPrefix}-release-kind`;
+  const effectiveId = `${idPrefix}-release-effective-from`;
+  const holdReasonId = `${idPrefix}-release-hold-reason`;
+  const holdExpiresId = `${idPrefix}-release-hold-expires`;
+
   return (
-    <div style={{ display: 'grid', gap: props.spacing }}>
+    <div style={{ display: 'grid', gap: spacing }}>
       <p>{releaseText(locale, 'noRelease')}</p>
-      <form aria-label={releaseText(locale, 'title')} style={{ display: 'grid', gap: props.spacing }} onSubmit={(e) => { e.preventDefault(); props.onSubmit(); }}>
-        <label htmlFor="release-kind">{releaseText(locale, 'kindLabel')}</label>
-        <select id="release-kind" value={props.kind} disabled={props.pending} onChange={(e) => {
-          const v = e.target.value; if (v === 'IMMEDIATE' || v === 'TIMED' || v === 'HOLD') { props.onKindChange(v); }
-        }}>
+      <form
+        aria-label={releaseText(locale, 'title')}
+        style={{ display: 'grid', gap: spacing }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit();
+        }}
+      >
+        <label htmlFor={kindId}>{releaseText(locale, 'kindLabel')}</label>
+        <select
+          id={kindId}
+          value={fields.kind}
+          disabled={pending}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === 'IMMEDIATE' || v === 'TIMED' || v === 'HOLD') {
+              onKindChange(v);
+            }
+          }}
+        >
           <option value="IMMEDIATE">{releaseText(locale, 'kindImmediate')}</option>
           <option value="TIMED">{releaseText(locale, 'kindTimed')}</option>
           <option value="HOLD">{releaseText(locale, 'kindHold')}</option>
         </select>
-        {props.kind === 'TIMED' ? (<>
-          <label htmlFor="release-effective-from">{releaseText(locale, 'effectiveFromLabel')}</label>
-          <input id="release-effective-from" value={props.effectiveFrom} disabled={props.pending} onChange={(e) => props.onEffectiveFromChange(e.target.value)} />
-        </>) : null}
-        {props.kind === 'HOLD' ? (<>
-          <label htmlFor="release-hold-reason">{releaseText(locale, 'holdReasonLabel')}</label>
-          <textarea id="release-hold-reason" value={props.holdReason} disabled={props.pending} onChange={(e) => props.onHoldReasonChange(e.target.value)} />
-          <label htmlFor="release-hold-expires">{releaseText(locale, 'holdExpiresAtLabel')}</label>
-          <input id="release-hold-expires" value={props.holdExpiresAt} disabled={props.pending} onChange={(e) => props.onHoldExpiresAtChange(e.target.value)} />
-        </>) : null}
-        {props.error !== '' ? <p role="alert" data-testid="authorize-error">{props.error}</p> : null}
-        <button type="submit" disabled={props.pending}>{props.pending ? releaseText(locale, 'submitting') : releaseText(locale, 'authorizeButton')}</button>
+        {fields.kind === 'TIMED' ? (
+          <>
+            <label htmlFor={effectiveId}>{releaseText(locale, 'effectiveFromLabel')}</label>
+            <input
+              id={effectiveId}
+              value={fields.effectiveFrom}
+              disabled={pending}
+              onChange={(e) => onFieldChange('effectiveFrom', e.target.value)}
+            />
+          </>
+        ) : null}
+        {fields.kind === 'HOLD' ? (
+          <>
+            <label htmlFor={holdReasonId}>{releaseText(locale, 'holdReasonLabel')}</label>
+            <textarea
+              id={holdReasonId}
+              value={fields.holdReason}
+              disabled={pending}
+              onChange={(e) => onFieldChange('holdReason', e.target.value)}
+            />
+            <label htmlFor={holdExpiresId}>{releaseText(locale, 'holdExpiresAtLabel')}</label>
+            <input
+              id={holdExpiresId}
+              value={fields.holdExpiresAt}
+              disabled={pending}
+              onChange={(e) => onFieldChange('holdExpiresAt', e.target.value)}
+            />
+          </>
+        ) : null}
+        {error !== '' ? <p role="alert" data-testid="authorize-error">{error}</p> : null}
+        <button type="submit" disabled={pending}>
+          {pending ? releaseText(locale, 'submitting') : releaseText(locale, 'authorizeButton')}
+        </button>
       </form>
+    </div>
+  );
+}
+
+/** Render the XCH-06/PAT-02 metadata for the active release. */
+function ReleaseDetails({ release, locale, now, spacing }: { release: PatientRelease; locale: Locale; now: () => number; spacing: string }) {
+  const releaseVisible = visibleNow(release, now());
+  return (
+    <div data-testid="current-release" style={{ display: 'grid', gap: spacing }}>
+      <h4>{releaseText(locale, 'currentRelease')}</h4>
+      <p>{releaseText(locale, 'stateLabel')}: {releaseText(locale, stateKey(release.state))}</p>
+      <p>{releaseText(locale, 'kindValueLabel')}: {releaseText(locale, kindKey(release.kind))}</p>
+      <p data-testid="release-visibility">
+        {releaseText(locale, 'visibilityLabel')}: {releaseVisible ? releaseText(locale, 'visibleNow') : releaseText(locale, 'notVisible')}
+      </p>
+      <p><code dir="ltr">{release.id}</code> v{release.version}</p>
+      <p>{releaseText(locale, 'revisionLabel')}: <code dir="ltr">{release.revisionId}</code> v{release.revisionVersion}</p>
+      <p>{releaseText(locale, 'policyVersionLabel')}: <code dir="ltr">v{release.policyVersion}</code></p>
+      <p>{releaseText(locale, 'issuingOrganizationLabel')}: <code dir="ltr">{release.issuingOrganizationId}</code></p>
+      <p>{releaseText(locale, 'effectiveFromValueLabel')}: <time dateTime={release.effectiveFrom}>{formatReleaseTime(release.effectiveFrom, locale)}</time></p>
+      {release.holdReason !== null ? <p>{releaseText(locale, 'holdReasonValueLabel')}: <MixedScriptText text={release.holdReason} lang={locale} /></p> : null}
+      {release.holdExpiresAt !== null ? <p>{releaseText(locale, 'holdExpiresAtValueLabel')}: <time dateTime={release.holdExpiresAt}>{formatReleaseTime(release.holdExpiresAt, locale)}</time></p> : null}
+      {release.reviewedBy !== null ? <p>{releaseText(locale, 'reviewedByLabel')}: <code dir="ltr">{release.reviewedBy}</code></p> : null}
+      {release.reviewedAt !== null ? <p>{releaseText(locale, 'reviewedAtLabel')}: <time dateTime={release.reviewedAt}>{formatReleaseTime(release.reviewedAt, locale)}</time></p> : null}
+      {release.supersedesId !== null ? <p>{releaseText(locale, 'supersedesLabel')}: <code dir="ltr">{release.supersedesId}</code></p> : null}
     </div>
   );
 }
@@ -118,12 +327,14 @@ function HistoryList({ history, locale, border, spacing }: { history: ReleaseEve
   return (
     <div style={{ display: 'grid', gap: spacing }}>
       <h4>{releaseText(locale, 'historyTitle')}</h4>
-      {history.length === 0 ? <p data-testid="no-history">{releaseText(locale, 'noHistory')}</p> : (
+      {history.length === 0 ? (
+        <p data-testid="no-history">{releaseText(locale, 'noHistory')}</p>
+      ) : (
         <ul data-testid="release-history" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: spacing }}>
           {history.map((event) => (
             <li key={event.id} data-testid={`history-${event.id}`} style={{ borderBlockEnd: `1px solid ${border}`, paddingBlock: spacing }}>
-              <p><strong>{event.action}</strong> {event.fromState ?? '—'} → {event.toState}</p>
-              {event.reason !== null ? <p>{releaseText(locale, 'historyReason')}: <MixedScriptText text={event.reason} lang="en" /></p> : null}
+              <p><strong>{actionLabel(locale, event.action)}</strong> {event.fromState === null ? '—' : stateLabel(locale, event.fromState)} → {stateLabel(locale, event.toState)}</p>
+              {event.reason !== null ? <p>{releaseText(locale, 'historyReason')}: <MixedScriptText text={event.reason} lang={locale} /></p> : null}
               <p>{releaseText(locale, 'historyActor')}: <code dir="ltr">{event.actorId}</code></p>
               <p>{releaseText(locale, 'historyAt')}: <time dateTime={event.occurredAt}>{formatReleaseTime(event.occurredAt, locale)}</time></p>
             </li>
@@ -135,252 +346,632 @@ function HistoryList({ history, locale, border, spacing }: { history: ReleaseEve
 }
 
 interface ActiveReleaseViewProps {
-  locale: Locale; tokens: { border: string; spacing: { sm: string; md: string } }; release: PatientRelease; history: ReleaseEvent[]; now: () => number; pending: boolean;
-  liftNote: string; onLiftNoteChange: (v: string) => void; liftError: string; onLift: () => void;
-  withdrawReason: string; onWithdrawReasonChange: (v: string) => void; withdrawError: string; onWithdraw: () => void;
-  correctedRevisionId: string; onCorrectedRevisionIdChange: (v: string) => void; correctedRevisionVersion: string; onCorrectedRevisionVersionChange: (v: string) => void;
-  correctionReason: string; onCorrectionReasonChange: (v: string) => void; correctError: string; onCorrect: () => void;
+  locale: Locale;
+  tokens: { border: string; spacing: { sm: string; md: string } };
+  release: PatientRelease;
+  history: ReleaseEvent[];
+  now: () => number;
+  pending: boolean;
+  fields: DraftFields;
+  onFieldChange: (field: TextDraftField, value: string) => void;
+  errors: { lift: string; withdraw: string; correct: string };
+  onLift: () => void;
+  onWithdraw: () => void;
+  onCorrect: () => void;
 }
+
 function ActiveReleaseView(props: ActiveReleaseViewProps) {
-  const { locale, release } = props;
-  const releaseVisible = visibleNow(release, props.now());
+  const { locale, release, fields, pending, tokens, onFieldChange, errors } = props;
+  const idPrefix = useId();
+  const liftNoteId = `${idPrefix}-release-lift-note`;
+  const withdrawReasonId = `${idPrefix}-release-withdraw-reason`;
+  const correctedId = `${idPrefix}-release-corrected-revision-id`;
+  const correctedVersionId = `${idPrefix}-release-corrected-revision-version`;
+  const correctionReasonId = `${idPrefix}-release-correction-reason`;
+
   return (
-    <div style={{ display: 'grid', gap: props.tokens.spacing.md }}>
-      <div data-testid="current-release" style={{ display: 'grid', gap: props.tokens.spacing.sm }}>
-        <h4>{releaseText(locale, 'currentRelease')}</h4>
-        <p>{releaseText(locale, 'stateLabel')}: {releaseText(locale, stateKey(release.state))}</p>
-        <p>{releaseText(locale, 'kindValueLabel')}: {releaseText(locale, kindKey(release.kind))}</p>
-        <p data-testid="release-visibility">{releaseText(locale, 'visibilityLabel')}: {releaseVisible ? releaseText(locale, 'visibleNow') : releaseText(locale, 'notVisible')}</p>
-        <p><code dir="ltr">{release.id}</code> v{release.version}</p>
-      </div>
+    <div style={{ display: 'grid', gap: tokens.spacing.md }}>
+      <ReleaseDetails release={release} locale={locale} now={props.now} spacing={tokens.spacing.sm} />
       {canLiftHold(release.state) ? (
-        <form aria-label={releaseText(locale, 'liftSection')} style={{ display: 'grid', gap: props.tokens.spacing.sm }} onSubmit={(e) => { e.preventDefault(); props.onLift(); }}>
+        <form aria-label={releaseText(locale, 'liftSection')} style={{ display: 'grid', gap: tokens.spacing.sm }} onSubmit={(e) => { e.preventDefault(); props.onLift(); }}>
           <h4>{releaseText(locale, 'liftSection')}</h4>
-          <label htmlFor="release-lift-note">{releaseText(locale, 'liftNoteLabel')}</label>
-          <textarea id="release-lift-note" value={props.liftNote} disabled={props.pending} onChange={(e) => props.onLiftNoteChange(e.target.value)} />
-          {props.liftError !== '' ? <p role="alert" data-testid="lift-error">{props.liftError}</p> : null}
-          <button type="submit" disabled={props.pending}>{props.pending ? releaseText(locale, 'submitting') : releaseText(locale, 'liftButton')}</button>
+          <label htmlFor={liftNoteId}>{releaseText(locale, 'liftNoteLabel')}</label>
+          <textarea id={liftNoteId} value={fields.liftNote} disabled={pending} onChange={(e) => onFieldChange('liftNote', e.target.value)} />
+          {errors.lift !== '' ? <p role="alert" data-testid="lift-error">{errors.lift}</p> : null}
+          <button type="submit" disabled={pending}>{pending ? releaseText(locale, 'submitting') : releaseText(locale, 'liftButton')}</button>
         </form>
       ) : null}
       {canWithdraw(release.state) ? (
-        <form aria-label={releaseText(locale, 'withdrawSection')} style={{ display: 'grid', gap: props.tokens.spacing.sm }} onSubmit={(e) => { e.preventDefault(); props.onWithdraw(); }}>
+        <form aria-label={releaseText(locale, 'withdrawSection')} style={{ display: 'grid', gap: tokens.spacing.sm }} onSubmit={(e) => { e.preventDefault(); props.onWithdraw(); }}>
           <h4>{releaseText(locale, 'withdrawSection')}</h4>
-          <label htmlFor="release-withdraw-reason">{releaseText(locale, 'withdrawReasonLabel')}</label>
-          <textarea id="release-withdraw-reason" value={props.withdrawReason} disabled={props.pending} onChange={(e) => props.onWithdrawReasonChange(e.target.value)} />
-          {props.withdrawError !== '' ? <p role="alert" data-testid="withdraw-error">{props.withdrawError}</p> : null}
-          <button type="submit" disabled={props.pending}>{props.pending ? releaseText(locale, 'submitting') : releaseText(locale, 'withdrawButton')}</button>
+          <label htmlFor={withdrawReasonId}>{releaseText(locale, 'withdrawReasonLabel')}</label>
+          <textarea id={withdrawReasonId} value={fields.withdrawReason} disabled={pending} onChange={(e) => onFieldChange('withdrawReason', e.target.value)} />
+          {errors.withdraw !== '' ? <p role="alert" data-testid="withdraw-error">{errors.withdraw}</p> : null}
+          <button type="submit" disabled={pending}>{pending ? releaseText(locale, 'submitting') : releaseText(locale, 'withdrawButton')}</button>
         </form>
       ) : null}
       {canCorrect(release.state) ? (
-        <form aria-label={releaseText(locale, 'correctSection')} style={{ display: 'grid', gap: props.tokens.spacing.sm }} onSubmit={(e) => { e.preventDefault(); props.onCorrect(); }}>
+        <form aria-label={releaseText(locale, 'correctSection')} style={{ display: 'grid', gap: tokens.spacing.sm }} onSubmit={(e) => { e.preventDefault(); props.onCorrect(); }}>
           <h4>{releaseText(locale, 'correctSection')}</h4>
-          <label htmlFor="release-corrected-revision-id">{releaseText(locale, 'correctedRevisionIdLabel')}</label>
-          <input id="release-corrected-revision-id" value={props.correctedRevisionId} disabled={props.pending} onChange={(e) => props.onCorrectedRevisionIdChange(e.target.value)} />
-          <label htmlFor="release-corrected-revision-version">{releaseText(locale, 'correctedRevisionVersionLabel')}</label>
-          <input id="release-corrected-revision-version" value={props.correctedRevisionVersion} disabled={props.pending} onChange={(e) => props.onCorrectedRevisionVersionChange(e.target.value)} />
-          <label htmlFor="release-correction-reason">{releaseText(locale, 'correctionReasonLabel')}</label>
-          <textarea id="release-correction-reason" value={props.correctionReason} disabled={props.pending} onChange={(e) => props.onCorrectionReasonChange(e.target.value)} />
-          {props.correctError !== '' ? <p role="alert" data-testid="correct-error">{props.correctError}</p> : null}
-          <button type="submit" disabled={props.pending}>{props.pending ? releaseText(locale, 'submitting') : releaseText(locale, 'correctButton')}</button>
+          <label htmlFor={correctedId}>{releaseText(locale, 'correctedRevisionIdLabel')}</label>
+          <input id={correctedId} value={fields.correctedRevisionId} disabled={pending} onChange={(e) => onFieldChange('correctedRevisionId', e.target.value)} />
+          <label htmlFor={correctedVersionId}>{releaseText(locale, 'correctedRevisionVersionLabel')}</label>
+          <input id={correctedVersionId} value={fields.correctedRevisionVersion} disabled={pending} onChange={(e) => onFieldChange('correctedRevisionVersion', e.target.value)} />
+          <label htmlFor={correctionReasonId}>{releaseText(locale, 'correctionReasonLabel')}</label>
+          <textarea id={correctionReasonId} value={fields.correctionReason} disabled={pending} onChange={(e) => onFieldChange('correctionReason', e.target.value)} />
+          {errors.correct !== '' ? <p role="alert" data-testid="correct-error">{errors.correct}</p> : null}
+          <button type="submit" disabled={pending}>{pending ? releaseText(locale, 'submitting') : releaseText(locale, 'correctButton')}</button>
         </form>
       ) : null}
-      <HistoryList history={props.history} locale={locale} border={props.tokens.border} spacing={props.tokens.spacing.sm} />
+      <HistoryList history={props.history} locale={locale} border={tokens.border} spacing={tokens.spacing.sm} />
     </div>
   );
 }
 
-function useReleaseLoader(props: PatientReleasePanelProps, api: PatientReleaseApi, locale: Locale) {
+interface ReleaseDraftState {
+  fields: DraftFields;
+  setKind: (next: ReleaseKind) => void;
+  setField: (field: TextDraftField, value: string) => void;
+  resetGroup: (group: ActionKey) => void;
+  actionKeys: IdempotencyKeys;
+  rotateActionKey: (action: ActionKey) => void;
+  copiedSnapshot: DraftFields | null;
+  setCopiedSnapshot: (fields: DraftFields | null) => void;
+}
+
+function isDirtyDraft(fields: DraftFields): boolean {
+  return (
+    fields.kind !== 'IMMEDIATE' ||
+    hasReason(fields.effectiveFrom) ||
+    hasReason(fields.holdReason) ||
+    hasReason(fields.holdExpiresAt) ||
+    hasReason(fields.liftNote) ||
+    hasReason(fields.withdrawReason) ||
+    hasReason(fields.correctedRevisionId) ||
+    hasReason(fields.correctedRevisionVersion) ||
+    hasReason(fields.correctionReason)
+  );
+}
+
+function useReleaseDrafts(generateIdempotencyKey: () => string): ReleaseDraftState {
+  const [fields, setFields] = useState<DraftFields>(EMPTY_DRAFT);
+  const [copiedSnapshot, setCopiedSnapshot] = useState<DraftFields | null>(null);
+  // Scope one idempotency key per action so concurrent forms never overwrite each other's retry key.
+  const [actionKeys, setActionKeys] = useState<IdempotencyKeys>(() => ({
+    authorize: generateIdempotencyKey(),
+    lift: generateIdempotencyKey(),
+    withdraw: generateIdempotencyKey(),
+    correct: generateIdempotencyKey(),
+  }));
+
+  const rotateActionKey = useCallback(
+    (action: ActionKey): void => {
+      setActionKeys((prev) => ({ ...prev, [action]: generateIdempotencyKey() }));
+    },
+    [generateIdempotencyKey],
+  );
+
+  // Clearing irrelevant fields prevents a stale hidden value from leaking into the submitted kind.
+  const setKind = useCallback(
+    (next: ReleaseKind): void => {
+      setFields((prev) => ({
+        ...prev,
+        kind: next,
+        effectiveFrom: next === 'TIMED' ? prev.effectiveFrom : '',
+        holdReason: next === 'HOLD' ? prev.holdReason : '',
+        holdExpiresAt: next === 'HOLD' ? prev.holdExpiresAt : '',
+      }));
+      rotateActionKey('authorize');
+    },
+    [rotateActionKey],
+  );
+
+  const setField = useCallback(
+    (field: TextDraftField, value: string): void => {
+      setFields((prev) => ({ ...prev, [field]: value }));
+      rotateActionKey(ACTION_FOR_FIELD[field]);
+    },
+    [rotateActionKey],
+  );
+
+  const resetGroup = useCallback((group: ActionKey): void => {
+    setFields((prev) => {
+      if (group === 'authorize') {
+        return { ...prev, kind: 'IMMEDIATE', effectiveFrom: '', holdReason: '', holdExpiresAt: '' };
+      }
+      if (group === 'lift') {
+        return { ...prev, liftNote: '' };
+      }
+      if (group === 'withdraw') {
+        return { ...prev, withdrawReason: '' };
+      }
+      return { ...prev, correctedRevisionId: '', correctedRevisionVersion: '', correctionReason: '' };
+    });
+  }, []);
+
+  const dirty = useMemo(() => isDirtyDraft(fields), [fields]);
+  useEffect(() => {
+    if (!dirty) {
+      return;
+    }
+    const handler = (event: BeforeUnloadEvent): void => {
+      event.preventDefault();
+      Reflect.set(event, 'returnValue', '');
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => {
+      window.removeEventListener('beforeunload', handler);
+    };
+  }, [dirty]);
+
+  return { fields, setKind, setField, resetGroup, actionKeys, rotateActionKey, copiedSnapshot, setCopiedSnapshot };
+}
+
+interface LoadRequest {
+  api: PatientReleaseApi;
+  id: string;
+  organizationId: string;
+  controller: AbortController;
+  isStale: (controller: AbortController) => boolean;
+  onSuccess: (release: PatientRelease, history: ReleaseEvent[]) => void;
+  onError: (error: TransportError) => void;
+  onDone: (controller: AbortController) => void;
+}
+
+async function runLoadRequest(req: LoadRequest): Promise<void> {
+  try {
+    const [release, history] = await Promise.all([
+      req.api.getRelease(req.id, req.organizationId, req.controller.signal),
+      req.api.getReleaseHistory(req.id, req.organizationId, req.controller.signal),
+    ]);
+    if (!req.isStale(req.controller)) {
+      req.onSuccess(release, history);
+    }
+  } catch (value) {
+    if (!req.isStale(req.controller)) {
+      req.onError(toTransportError(value));
+    }
+  } finally {
+    req.onDone(req.controller);
+  }
+}
+
+function useAbortScope() {
+  const mountedRef = useRef(true);
+  const mutatingRef = useRef(false);
+  const controllerRef = useRef<AbortController | null>(null);
+  const isStale = useCallback(
+    (c: AbortController): boolean => c.signal.aborted || !mountedRef.current || controllerRef.current !== c,
+    [],
+  );
+  const swap = useCallback((): AbortController => {
+    controllerRef.current?.abort();
+    const next = new AbortController();
+    controllerRef.current = next;
+    return next;
+  }, []);
+  const release = useCallback((c: AbortController): void => {
+    if (controllerRef.current === c) {
+      controllerRef.current = null;
+    }
+  }, []);
+  const beginMutation = useCallback((): boolean => {
+    if (mutatingRef.current) {
+      return false;
+    }
+    mutatingRef.current = true;
+    return true;
+  }, []);
+  const endMutation = useCallback((): void => {
+    mutatingRef.current = false;
+  }, []);
+  const isMutating = useCallback((): boolean => mutatingRef.current, []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+    };
+  }, []);
+  return useMemo(
+    () => ({ mountedRef, controllerRef, isStale, swap, release, beginMutation, endMutation, isMutating }),
+    [isStale, swap, release, beginMutation, endMutation, isMutating],
+  );
+}
+
+interface MutationRunnerDeps {
+  scope: ReturnType<typeof useAbortScope>;
+  api: PatientReleaseApi;
+  organizationId: string;
+  rotateActionKey: (action: ActionKey) => void;
+  clearCopied: () => void;
+  setHistory: (events: ReleaseEvent[]) => void;
+  setPending: (v: boolean) => void;
+  setActionError: (err: TransportError | null) => void;
+  setStatusNotice: (notice: StatusNotice) => void;
+  setConflict: (v: boolean) => void;
+}
+
+function useMutationRunner(deps: MutationRunnerDeps) {
+  const { scope, api, organizationId, rotateActionKey, clearCopied, setHistory, setPending, setActionError, setStatusNotice, setConflict } = deps;
+  const refreshHistory = useCallback(
+    async (id: string): Promise<void> => {
+      const controller = scope.swap();
+      try {
+        const events = await api.getReleaseHistory(id, organizationId, controller.signal);
+        if (!scope.isStale(controller)) {
+          setHistory(events);
+        }
+      } catch (value) {
+        if (!scope.isStale(controller)) {
+          setActionError(toTransportError(value));
+        }
+      } finally {
+        scope.release(controller);
+      }
+    },
+    [api, organizationId, scope, setActionError, setHistory],
+  );
+  return useCallback(
+    async <T,>(actionKey: ActionKey, request: () => Promise<T>, commit: (result: T) => string): Promise<void> => {
+      if (!scope.beginMutation()) {
+        return;
+      }
+      setPending(true);
+      setActionError(null);
+      setStatusNotice({ kind: 'none' });
+      clearCopied();
+      try {
+        const result = await request();
+        if (!scope.mountedRef.current) {
+          return;
+        }
+        const nextReleaseId = commit(result);
+        rotateActionKey(actionKey);
+        await refreshHistory(nextReleaseId);
+      } catch (value) {
+        if (!scope.mountedRef.current) {
+          return;
+        }
+        const err = toTransportError(value);
+        if (isConflictError(err)) {
+          setConflict(true);
+          rotateActionKey(actionKey);
+        }
+        setActionError(err);
+      } finally {
+        scope.endMutation();
+        if (scope.mountedRef.current) {
+          setPending(false);
+        }
+      }
+    },
+    [clearCopied, refreshHistory, rotateActionKey, scope, setActionError, setConflict, setPending, setStatusNotice],
+  );
+}
+
+function useReleaseController(
+  props: PatientReleasePanelProps,
+  api: PatientReleaseApi,
+  rotateActionKey: (action: ActionKey) => void,
+  clearCopied: () => void,
+) {
   const [release, setRelease] = useState<PatientRelease | null>(props.initialRelease ?? null);
   const [history, setHistory] = useState<ReleaseEvent[]>(props.initialHistory ?? []);
   const [loading, setLoading] = useState<boolean>(props.releaseId !== undefined && props.initialRelease === undefined);
   const [loadError, setLoadError] = useState<TransportError | null>(null);
-  const [status, setStatus] = useState<string>('');
+  const [statusNotice, setStatusNotice] = useState<StatusNotice>({ kind: 'none' });
   const [conflict, setConflict] = useState<boolean>(false);
   const [actionError, setActionError] = useState<TransportError | null>(null);
   const [pending, setPending] = useState<boolean>(false);
+  const scope = useAbortScope();
 
-  const load = useCallback(async (id: string, mode: 'initial' | 'refresh'): Promise<void> => {
-    if (mode === 'initial') { setLoading(true); setLoadError(null); } else { setPending(true); setActionError(null); }
-    try {
-      const [nextRelease, nextHistory] = await Promise.all([api.getRelease(id, props.organizationId), api.getReleaseHistory(id, props.organizationId)]);
-      setRelease(nextRelease); setHistory(nextHistory); setConflict(false); setStatus(releaseText(locale, 'releaseLoaded'));
-    } catch (value) {
-      const err = toTransportError(value);
-      if (mode === 'initial') { setLoadError(err); } else { setActionError(err); }
-    } finally {
-      if (mode === 'initial') { setLoading(false); } else { setPending(false); }
-    }
-  }, [api, props.organizationId, locale]);
+  const finishLoad = useCallback(
+    (c: AbortController, mode: 'initial' | 'refresh'): void => {
+      const current = scope.controllerRef.current === c;
+      scope.release(c);
+      if (current && scope.mountedRef.current) {
+        if (mode === 'initial') {
+          setLoading(false);
+        } else {
+          setPending(false);
+        }
+      }
+    },
+    [scope],
+  );
+
+  const load = useCallback(
+    (id: string, mode: 'initial' | 'refresh'): void => {
+      if (scope.isMutating()) {
+        return;
+      }
+      const controller = scope.swap();
+      if (mode === 'initial') {
+        setLoading(true);
+        setLoadError(null);
+      } else {
+        setPending(true);
+        setActionError(null);
+      }
+      void runLoadRequest({
+        api,
+        id,
+        organizationId: props.organizationId,
+        controller,
+        isStale: scope.isStale,
+        onSuccess: (nextRelease, nextHistory) => {
+          setRelease(nextRelease);
+          setHistory(nextHistory);
+          setConflict(false);
+          setStatusNotice({ kind: 'message', key: 'releaseLoaded' });
+        },
+        onError: (err) => {
+          if (mode === 'initial') {
+            setLoadError(err);
+          } else {
+            setActionError(err);
+          }
+        },
+        onDone: (c) => finishLoad(c, mode),
+      });
+    },
+    [api, props.organizationId, scope, finishLoad],
+  );
 
   useEffect(() => {
-    const releaseId = props.releaseId;
-    if (releaseId === undefined || props.initialRelease !== undefined) { return; }
-    let cancelled = false;
-    const run = async (): Promise<void> => {
-      try {
-        const [nextRelease, nextHistory] = await Promise.all([api.getRelease(releaseId, props.organizationId), api.getReleaseHistory(releaseId, props.organizationId)]);
-        if (!cancelled) { setRelease(nextRelease); setHistory(nextHistory); setStatus(releaseText(locale, 'releaseLoaded')); }
-      } catch (value) { if (!cancelled) { setLoadError(toTransportError(value)); } }
-      finally { if (!cancelled) { setLoading(false); } }
+    if (props.releaseId === undefined || props.initialRelease !== undefined) {
+      return;
+    }
+    const controller = scope.swap();
+    void runLoadRequest({
+      api,
+      id: props.releaseId,
+      organizationId: props.organizationId,
+      controller,
+      isStale: scope.isStale,
+      onSuccess: (nextRelease, nextHistory) => {
+        setRelease(nextRelease);
+        setHistory(nextHistory);
+        setStatusNotice({ kind: 'message', key: 'releaseLoaded' });
+      },
+      onError: setLoadError,
+      onDone: (c) => finishLoad(c, 'initial'),
+    });
+    return () => {
+      controller.abort();
+      scope.release(controller);
     };
-    void run();
-    return () => { cancelled = true; };
-  }, [props.releaseId, props.initialRelease, api, props.organizationId, locale]);
+  }, [props.releaseId, props.initialRelease, api, props.organizationId, scope, finishLoad]);
 
   const reloadCurrent = useCallback((): void => {
     const id = release?.id ?? props.releaseId;
-    if (id !== undefined) { void load(id, loadError !== null ? 'initial' : 'refresh'); }
-    else { setConflict(false); setActionError(null); setLoadError(null); setStatus(''); }
+    if (id !== undefined) {
+      load(id, loadError !== null ? 'initial' : 'refresh');
+      return;
+    }
+    setConflict(false);
+    setActionError(null);
+    setLoadError(null);
+    setStatusNotice({ kind: 'none' });
   }, [release?.id, props.releaseId, load, loadError]);
 
-  return { release, setRelease, history, setHistory, loading, loadError, status, setStatus, conflict, setConflict, actionError, setActionError, pending, setPending, reloadCurrent };
+  const runMutation = useMutationRunner({
+    scope,
+    api,
+    organizationId: props.organizationId,
+    rotateActionKey,
+    clearCopied,
+    setHistory,
+    setPending,
+    setActionError,
+    setStatusNotice,
+    setConflict,
+  });
+
+  return { release, setRelease, history, loading, loadError, statusNotice, setStatusNotice, conflict, setConflict, actionError, pending, reloadCurrent, runMutation };
 }
 
-/**
- * Render the patient release decision panel for one signed report revision.
- *
- * @param props - report context and optional injected dependencies
- * @returns the release panel
- */
-export function PatientReleasePanel(props: PatientReleasePanelProps) {
+type ReleaseController = ReturnType<typeof useReleaseController>;
+
+function useReleaseActions(
+  props: PatientReleasePanelProps,
+  api: PatientReleaseApi,
+  drafts: ReleaseDraftState,
+  controller: ReleaseController,
+) {
+  const { locale } = useI18n();
+  const now = props.now ?? (() => Date.now());
+  const [authorizeError, setAuthorizeError] = useState('');
+  const [liftError, setLiftError] = useState('');
+  const [withdrawError, setWithdrawError] = useState('');
+  const [correctError, setCorrectError] = useState('');
+
+  function commitResult(group: ActionKey, next: PatientRelease, key: PatientReleaseMessageKey): string {
+    controller.setRelease(next);
+    controller.setConflict(false);
+    drafts.resetGroup(group);
+    controller.setStatusNotice({ kind: 'message', key });
+    return next.id;
+  }
+
+  async function handleAuthorize(): Promise<void> {
+    setAuthorizeError('');
+    const { kind, effectiveFrom, holdReason, holdExpiresAt } = drafts.fields;
+    const validation = validateAuthorizeDraft({ kind, effectiveFrom, holdReason, holdExpiresAt }, now());
+    if (!validation.ok) {
+      setAuthorizeError(releaseText(locale, validation.error));
+      return;
+    }
+    const body: AuthorizeReleaseBody = {
+      revisionId: props.revisionId,
+      revisionVersion: props.revisionVersion,
+      patientId: props.patientId,
+      policyVersion: props.policyVersion,
+      kind,
+      effectiveFrom: kind === 'TIMED' ? effectiveFrom.trim() : null,
+      holdReason: kind === 'HOLD' ? holdReason.trim() : null,
+      holdExpiresAt: kind === 'HOLD' ? holdExpiresAt.trim() : null,
+    };
+    await controller.runMutation(
+      'authorize',
+      () => api.authorizeRelease(body, props.organizationId, drafts.actionKeys.authorize),
+      (created) => commitResult('authorize', created, 'authorizedOk'),
+    );
+  }
+
+  async function handleLift(current: PatientRelease): Promise<void> {
+    setLiftError('');
+    if (!hasReason(drafts.fields.liftNote)) {
+      setLiftError(releaseText(locale, 'missingLiftNote'));
+      return;
+    }
+    const body: LiftHoldBody = { note: drafts.fields.liftNote.trim() };
+    await controller.runMutation(
+      'lift',
+      () => api.liftReleaseHold(current.id, current.version, body, { organizationId: props.organizationId, idempotencyKey: drafts.actionKeys.lift }),
+      (updated) => commitResult('lift', updated, 'liftedOk'),
+    );
+  }
+
+  async function handleWithdraw(current: PatientRelease): Promise<void> {
+    setWithdrawError('');
+    if (!hasReason(drafts.fields.withdrawReason)) {
+      setWithdrawError(releaseText(locale, 'missingWithdrawReason'));
+      return;
+    }
+    const body: WithdrawBody = { reason: drafts.fields.withdrawReason.trim() };
+    await controller.runMutation(
+      'withdraw',
+      () => api.withdrawRelease(current.id, current.version, body, { organizationId: props.organizationId, idempotencyKey: drafts.actionKeys.withdraw }),
+      (updated) => commitResult('withdraw', updated, 'withdrawnOk'),
+    );
+  }
+
+  async function handleCorrect(current: PatientRelease): Promise<void> {
+    setCorrectError('');
+    const { correctedRevisionId, correctedRevisionVersion, correctionReason } = drafts.fields;
+    const versionNumber = Number(correctedRevisionVersion);
+    const validation = validateCorrectDraft(correctedRevisionId, versionNumber, correctionReason, current.revisionId);
+    if (!validation.ok) {
+      setCorrectError(releaseText(locale, validation.error));
+      return;
+    }
+    const body: CorrectBody = {
+      correctedRevisionId: correctedRevisionId.trim(),
+      correctedRevisionVersion: versionNumber,
+      reason: correctionReason.trim(),
+    };
+    await controller.runMutation(
+      'correct',
+      () => api.correctRelease(current.id, current.version, body, { organizationId: props.organizationId, idempotencyKey: drafts.actionKeys.correct }),
+      (next) => commitResult('correct', next, 'correctedOk'),
+    );
+  }
+
+  return { authorizeError, liftError, withdrawError, correctError, handleAuthorize, handleLift, handleWithdraw, handleCorrect };
+}
+
+function PatientReleasePanelInner(props: PatientReleasePanelProps) {
   const { locale } = useI18n();
   const { tokens } = useTheme();
   const api = props.releaseApi ?? defaultApi;
   const now = props.now ?? (() => Date.now());
   const generateIdempotencyKey = props.generateIdempotencyKey ?? defaultIdempotencyKey;
-  const s = useReleaseLoader(props, api, locale);
-
-  const [kind, setKind] = useState<ReleaseKind>('IMMEDIATE');
-  const [effectiveFrom, setEffectiveFrom] = useState(''); const [holdReason, setHoldReason] = useState(''); const [holdExpiresAt, setHoldExpiresAt] = useState('');
-  const [authorizeError, setAuthorizeError] = useState<string>('');
-  const [liftNote, setLiftNote] = useState(''); const [liftError, setLiftError] = useState<string>('');
-  const [withdrawReason, setWithdrawReason] = useState(''); const [withdrawError, setWithdrawError] = useState<string>('');
-  const [correctedRevisionId, setCorrectedRevisionId] = useState(''); const [correctedRevisionVersion, setCorrectedRevisionVersion] = useState('');
-  const [correctionReason, setCorrectionReason] = useState(''); const [correctError, setCorrectError] = useState<string>('');
-  const [copied, setCopied] = useState<string>('');
-  // Reuse one idempotency key per logical submission so an ambiguous retry does not create a duplicate.
-  const [submissionIdempotencyKey, setSubmissionIdempotencyKey] = useState<string>(() => generateIdempotencyKey());
-  const resetSubmissionIdempotencyKey = useCallback((): void => {
-    setSubmissionIdempotencyKey(generateIdempotencyKey());
-  }, [generateIdempotencyKey]);
-  // Clearing irrelevant fields prevents a stale hidden value from leaking into the submitted kind.
-  const handleKindChange = useCallback((next: ReleaseKind): void => {
-    setKind(next);
-    if (next !== 'TIMED') { setEffectiveFrom(''); }
-    if (next !== 'HOLD') { setHoldReason(''); setHoldExpiresAt(''); }
-    setSubmissionIdempotencyKey(generateIdempotencyKey());
-  }, [generateIdempotencyKey]);
-
-  const dirty = useMemo(() => hasReason(effectiveFrom) || hasReason(holdReason) || hasReason(holdExpiresAt) || hasReason(liftNote) || hasReason(withdrawReason) || hasReason(correctedRevisionId) || hasReason(correctedRevisionVersion) || hasReason(correctionReason) || kind !== 'IMMEDIATE',
-    [effectiveFrom, holdReason, holdExpiresAt, liftNote, withdrawReason, correctedRevisionId, correctedRevisionVersion, correctionReason, kind]);
-  // A changed draft is a different logical submission; rotate the key so it cannot replay the old body.
-  useEffect(() => {
-    if (!dirty) { return; }
-    const handler = (event: BeforeUnloadEvent): void => { event.preventDefault(); };
-    window.addEventListener('beforeunload', handler);
-    return () => { window.removeEventListener('beforeunload', handler); };
-  }, [dirty]);
+  const drafts = useReleaseDrafts(generateIdempotencyKey);
+  const { setCopiedSnapshot } = drafts;
+  const clearCopied = useCallback((): void => {
+    setCopiedSnapshot(null);
+  }, [setCopiedSnapshot]);
+  const s = useReleaseController(props, api, drafts.rotateActionKey, clearCopied);
+  const actions = useReleaseActions(props, api, drafts, s);
 
   const copyDraft = useCallback((): void => {
-    const snapshot = draftSnapshot({ kind, effectiveFrom, holdReason, holdExpiresAt, liftNote, withdrawReason, correctedRevisionId, correctedRevisionVersion, correctionReason });
-    setCopied(snapshot);
-    try { void navigator.clipboard.writeText(snapshot).catch(() => { /* shown on screen */ }); } catch { /* clipboard unavailable */ }
-  }, [kind, effectiveFrom, holdReason, holdExpiresAt, liftNote, withdrawReason, correctedRevisionId, correctedRevisionVersion, correctionReason]);
+    setCopiedSnapshot(drafts.fields);
+    const snapshot = formatDraftSnapshot(locale, drafts.fields);
+    try {
+      void navigator.clipboard.writeText(snapshot).catch(() => {
+        /* shown on screen */
+      });
+    } catch {
+      /* clipboard unavailable */
+    }
+  }, [drafts.fields, locale, setCopiedSnapshot]);
 
   const compareDraft = useCallback((): void => {
-    const server = s.release ? `state=${s.release.state}, kind=${s.release.kind}, version=${s.release.version}, effectiveFrom=${s.release.effectiveFrom}` : 'no release loaded';
-    const local = draftSnapshot({ kind, effectiveFrom, holdReason, holdExpiresAt, liftNote, withdrawReason, correctedRevisionId, correctedRevisionVersion, correctionReason });
-    s.setStatus(`Server: ${server}\nLocal: ${local}`);
-  }, [s, kind, effectiveFrom, holdReason, holdExpiresAt, liftNote, withdrawReason, correctedRevisionId, correctedRevisionVersion, correctionReason]);
+    s.setStatusNotice({ kind: 'compare', release: s.release, snapshot: drafts.fields });
+  }, [s, drafts.fields]);
 
-  async function refreshHistory(id: string): Promise<void> {
-    try { s.setHistory(await api.getReleaseHistory(id, props.organizationId)); }
-    catch (value) { s.setActionError(toTransportError(value)); }
+  if (s.loading) {
+    return <LoadingState />;
   }
-  async function runAction(action: () => Promise<void>): Promise<void> {
-    s.setPending(true); s.setActionError(null); s.setStatus(''); setCopied('');
-    try { await action(); resetSubmissionIdempotencyKey(); }
-    catch (value) { const err = toTransportError(value); if (err.kind === 'conflict') { s.setConflict(true); resetSubmissionIdempotencyKey(); } s.setActionError(err); }
-    finally { s.setPending(false); }
-  }
-  async function handleAuthorize(): Promise<void> {
-    setAuthorizeError('');
-    const validation = validateAuthorizeDraft({ kind, effectiveFrom, holdReason, holdExpiresAt }, now());
-    if (!validation.ok) { setAuthorizeError(releaseText(locale, validation.error)); return; }
-    await runAction(async () => {
-      // Only send fields relevant to the selected kind so a hidden stale value cannot leak.
-      const body: AuthorizeReleaseBody = {
-        revisionId: props.revisionId, revisionVersion: props.revisionVersion, patientId: props.patientId, policyVersion: props.policyVersion, kind,
-        effectiveFrom: kind === 'TIMED' ? effectiveFrom : null,
-        holdReason: kind === 'HOLD' ? holdReason : null,
-        holdExpiresAt: kind === 'HOLD' ? holdExpiresAt : null,
-      };
-      const created = await api.authorizeRelease(body, props.organizationId, submissionIdempotencyKey);
-      s.setRelease(created); s.setConflict(false); s.setStatus(releaseText(locale, 'authorizedOk')); setKind('IMMEDIATE'); setEffectiveFrom(''); setHoldReason(''); setHoldExpiresAt('');
-      await refreshHistory(created.id);
-    });
-  }
-  async function handleLift(current: PatientRelease): Promise<void> {
-    setLiftError(''); if (!hasReason(liftNote)) { setLiftError(releaseText(locale, 'missingLiftNote')); return; }
-    await runAction(async () => {
-      const body: LiftHoldBody = { note: liftNote };
-      const updated = await api.liftReleaseHold(current.id, current.version, body, { organizationId: props.organizationId, idempotencyKey: submissionIdempotencyKey });
-      s.setRelease(updated); s.setConflict(false); setLiftNote(''); s.setStatus(releaseText(locale, 'liftedOk')); await refreshHistory(updated.id);
-    });
-  }
-  async function handleWithdraw(current: PatientRelease): Promise<void> {
-    setWithdrawError(''); if (!hasReason(withdrawReason)) { setWithdrawError(releaseText(locale, 'missingWithdrawReason')); return; }
-    await runAction(async () => {
-      const body: WithdrawBody = { reason: withdrawReason };
-      const updated = await api.withdrawRelease(current.id, current.version, body, { organizationId: props.organizationId, idempotencyKey: submissionIdempotencyKey });
-      s.setRelease(updated); s.setConflict(false); setWithdrawReason(''); s.setStatus(releaseText(locale, 'withdrawnOk')); await refreshHistory(updated.id);
-    });
-  }
-  async function handleCorrect(current: PatientRelease): Promise<void> {
-    setCorrectError('');
-    const versionNumber = Number(correctedRevisionVersion);
-    const validation = validateCorrectDraft(correctedRevisionId, versionNumber, correctionReason);
-    if (!validation.ok) { setCorrectError(releaseText(locale, validation.error)); return; }
-    await runAction(async () => {
-      const body: CorrectBody = { correctedRevisionId, correctedRevisionVersion: versionNumber, reason: correctionReason };
-      const next = await api.correctRelease(current.id, current.version, body, { organizationId: props.organizationId, idempotencyKey: submissionIdempotencyKey });
-      s.setRelease(next); s.setConflict(false); setCorrectedRevisionId(''); setCorrectedRevisionVersion(''); setCorrectionReason(''); s.setStatus(releaseText(locale, 'correctedOk')); await refreshHistory(next.id);
-    });
-  }
-
-  if (s.loading) { return <LoadingState />; }
   if (s.loadError !== null) {
-    if (s.loadError.kind === 'session-expired') { return <SessionExpiredState onSignIn={s.reloadCurrent} />; }
-    if (s.loadError.kind === 'forbidden') { return <ForbiddenState />; }
+    if (s.loadError.kind === 'session-expired') {
+      return <SessionExpiredState onSignIn={s.reloadCurrent} />;
+    }
+    if (s.loadError.kind === 'forbidden') {
+      return <ForbiddenState />;
+    }
     return <ErrorState correlationId={s.loadError.correlationId} onRetry={s.reloadCurrent} />;
   }
+
+  const copiedText = drafts.copiedSnapshot === null ? '' : formatDraftSnapshot(locale, drafts.copiedSnapshot);
+  const currentRelease = s.release;
 
   return (
     <section aria-label={releaseText(locale, 'title')} style={{ display: 'grid', gap: tokens.spacing.md, minInlineSize: 0 }}>
       <h3>{releaseText(locale, 'title')}</h3>
       <p data-testid="release-separate-decision">{releaseText(locale, 'separateDecision')}</p>
-      <p role="status" data-testid="release-status">{s.status}</p>
+      <p role="status" data-testid="release-status">{resolveStatusText(locale, s.statusNotice)}</p>
       {s.conflict ? (
         <div style={{ display: 'grid', gap: tokens.spacing.sm }}>
           <ConflictState onCompare={compareDraft} onReload={s.reloadCurrent} onCopy={copyDraft} />
-          {copied !== '' ? <pre data-testid="copied-draft" style={{ whiteSpace: 'pre-wrap' }}>{copied}</pre> : null}
+          {copiedText !== '' ? <pre data-testid="copied-draft" style={{ whiteSpace: 'pre-wrap' }}>{copiedText}</pre> : null}
         </div>
       ) : null}
       <ActionErrorView error={s.actionError} onRetry={s.reloadCurrent} />
-      {s.release === null ? (
-        <AuthorizeForm locale={locale} spacing={tokens.spacing.sm} pending={s.pending} kind={kind} onKindChange={handleKindChange}
-          effectiveFrom={effectiveFrom} onEffectiveFromChange={(v) => { setEffectiveFrom(v); resetSubmissionIdempotencyKey(); }} holdReason={holdReason} onHoldReasonChange={(v) => { setHoldReason(v); resetSubmissionIdempotencyKey(); }}
-          holdExpiresAt={holdExpiresAt} onHoldExpiresAtChange={(v) => { setHoldExpiresAt(v); resetSubmissionIdempotencyKey(); }} error={authorizeError} onSubmit={() => { void handleAuthorize(); }} />
-      ) : (() => {
-        const current = s.release;
-        return (
-          <ActiveReleaseView locale={locale} tokens={tokens} release={current} history={s.history} now={now} pending={s.pending}
-            liftNote={liftNote} onLiftNoteChange={(v) => { setLiftNote(v); resetSubmissionIdempotencyKey(); }} liftError={liftError} onLift={() => { void handleLift(current); }}
-            withdrawReason={withdrawReason} onWithdrawReasonChange={(v) => { setWithdrawReason(v); resetSubmissionIdempotencyKey(); }} withdrawError={withdrawError} onWithdraw={() => { void handleWithdraw(current); }}
-            correctedRevisionId={correctedRevisionId} onCorrectedRevisionIdChange={(v) => { setCorrectedRevisionId(v); resetSubmissionIdempotencyKey(); }} correctedRevisionVersion={correctedRevisionVersion} onCorrectedRevisionVersionChange={(v) => { setCorrectedRevisionVersion(v); resetSubmissionIdempotencyKey(); }}
-            correctionReason={correctionReason} onCorrectionReasonChange={(v) => { setCorrectionReason(v); resetSubmissionIdempotencyKey(); }} correctError={correctError} onCorrect={() => { void handleCorrect(current); }} />
-        );
-      })()}
+      {currentRelease === null ? (
+        <AuthorizeForm
+          locale={locale}
+          spacing={tokens.spacing.sm}
+          pending={s.pending}
+          fields={drafts.fields}
+          onKindChange={drafts.setKind}
+          onFieldChange={drafts.setField}
+          error={actions.authorizeError}
+          onSubmit={() => { void actions.handleAuthorize(); }}
+        />
+      ) : (
+        <ActiveReleaseView
+          locale={locale}
+          tokens={tokens}
+          release={currentRelease}
+          history={s.history}
+          now={now}
+          pending={s.pending}
+          fields={drafts.fields}
+          onFieldChange={drafts.setField}
+          errors={{ lift: actions.liftError, withdraw: actions.withdrawError, correct: actions.correctError }}
+          onLift={() => { void actions.handleLift(currentRelease); }}
+          onWithdraw={() => { void actions.handleWithdraw(currentRelease); }}
+          onCorrect={() => { void actions.handleCorrect(currentRelease); }}
+        />
+      )}
     </section>
   );
+}
+
+/**
+ * Render the patient release decision panel for one signed report revision.
+ *
+ * Keying the inner panel by tenant, patient, revision, and release identifier
+ * clears prior state synchronously and aborts in-flight requests on scope switch.
+ *
+ * @param props - report context and optional injected dependencies
+ * @returns the release panel
+ */
+export function PatientReleasePanel(props: PatientReleasePanelProps) {
+  const scopeKey = `${props.organizationId}\0${props.patientId}\0${props.revisionId}\0${props.releaseId ?? ''}`;
+  return <PatientReleasePanelInner key={scopeKey} {...props} />;
 }
