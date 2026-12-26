@@ -408,7 +408,7 @@ describe('PatientReleasePanel action conflicts and error mapping', () => {
     fireEvent.click(screen.getByRole('button', { name: /Authorize release/i }));
     await screen.findByText(/This record changed/i);
     fireEvent.click(screen.getByRole('button', { name: /Compare/i }));
-    const status = screen.getByTestId('release-status').textContent ?? '';
+    const status = screen.getByTestId('release-status').textContent;
     expect(status).toContain('no release loaded');
     expect(status).toContain('kind: IMMEDIATE');
   });
