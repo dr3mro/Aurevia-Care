@@ -47,6 +47,7 @@ function showsShellForbidden(): boolean {
 
 describe('route access roles', () => {
   it('returns the roles declared by the navigation entry for a route', () => {
+    expect(routeAccessRoles('/checkin')).toEqual(['reception', 'clinician']);
     expect(routeAccessRoles('/admin/facilities')).toEqual(['tenant_admin']);
     expect(routeAccessRoles('/operations/exports')).toEqual(['tenant_admin']);
     expect(routeAccessRoles('/operations/imports')).toEqual(['tenant_admin', 'privacy_auditor']);
@@ -59,6 +60,9 @@ describe('route access roles', () => {
   });
 
   it.each([
+    ['reception', '/checkin', true],
+    ['clinician', '/checkin', true],
+    ['finance', '/checkin', false],
     ['tenant_admin', '/admin/facilities', true],
     ['tenant_admin', '/operations/exports', true],
     ['tenant_admin', '/operations/imports', true],
@@ -157,6 +161,7 @@ const SCOPED_ROUTES: readonly ScopedRoute[] = [
     allowed: 'clinician',
     denied: 'reception',
   },
+  { pattern: '/checkin', path: '/checkin', allowed: 'clinician', denied: 'finance' },
   { pattern: '/schedule', path: '/schedule', allowed: 'reception', denied: 'tenant_admin' },
   { pattern: '/radiology', path: '/radiology', allowed: 'radiology', denied: 'reception' },
   {
@@ -191,12 +196,17 @@ describe('role-scoped route rendering', () => {
     },
   );
 
+  it('renders /checkin for reception without a shell role denial', async () => {
+    renderAt('/checkin', 'reception');
+    await waitFor(() => expect(screen.queryByText('Loading', { exact: true })).toBeNull());
+    expect(showsShellForbidden()).toBe(false);
+  });
+
   it('renders /radiology/reports/:orderId for clinicians without shell denial', async () => {
     renderAt('/radiology/reports/ord-1', 'clinician');
     await waitFor(() => expect(screen.queryByText('Loading', { exact: true })).toBeNull());
     expect(showsShellForbidden()).toBe(false);
   });
-
   it('renders the catch-all for an unregistered path without a role denial', async () => {
     // No route matched, so the left side of AppShell's `matched !== undefined &&`
     // is false: the catch-all must render rather than the shell's forbidden page.

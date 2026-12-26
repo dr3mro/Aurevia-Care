@@ -175,7 +175,8 @@ describe('NavigationDrawer — role-scoped navigation', () => {
 
     const rendered = drawerLinks().map((link) => link.textContent);
     expect(rendered).toContain('Patients');
-    expect(rendered).not.toContain('Check-in');
+    // Clinicians access /checkin alongside reception to record vitals, start/complete, and open encounters.
+    expect(rendered).toContain('Check-in');
     expect(rendered).not.toContain('Facilities');
     expect(rendered).not.toContain('Operations queues');
     expect(drawerLinks()).toHaveLength(
