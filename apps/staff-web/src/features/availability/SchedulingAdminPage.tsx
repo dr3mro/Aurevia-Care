@@ -35,7 +35,6 @@ import {
   SUPPORTED_BOOKING_RULES,
   WEEKDAY_OPTIONS,
   normalizeCode,
-  parseDurationMinutes,
   validateAvailabilityDraft,
   validateResourceDraft,
   validateVisitTypeDraft,
@@ -548,8 +547,9 @@ function useSchedulingAdmin(organizationId: string) {
       setVisitTypeCommandError(undefined);
       try {
         const created = await createVisitType(visitTypeDraft, organizationId);
-        const parsedDuration = parseDurationMinutes(visitTypeDraft.durationMinutes);
-        const duration = created.durationMinutes ?? parsedDuration ?? 0;
+        // Validation above guarantees a valid integer duration; the single ?? is the
+        // only branch (API returned duration vs. fall back to the validated draft).
+        const duration = created.durationMinutes ?? Number(visitTypeDraft.durationMinutes.trim());
         setCreatedVisitTypes((current) => [created, ...current.filter((item) => item.code !== created.code)]);
         setVisitTypeNotice(schedulingAdminMessage(locale, 'visitTypeCreated', { code: created.code ?? normalizeCode(visitTypeDraft.code), minutes: duration }));
         setVisitTypeDraft(EMPTY_VISIT_TYPE);

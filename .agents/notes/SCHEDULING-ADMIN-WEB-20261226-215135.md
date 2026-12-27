@@ -57,10 +57,30 @@ Tested revision: 2ee7deedd4bfd08f644fec6ea5fa4e4f0ddab5cc (working tree containe
     - `tests/messageParity.test.ts > UX-01 staff-web message bundle registry > discovers every bilingual bundle file under src`
     - Expected bilingual bundle list missing `features/availability/messages.ts`. Fixed by registering the new bundle in the parity test (no threshold/exclusion change). Full check.sh not re-run after repair (time/cost); targeted parity test passes.
 
-## Coverage
+## Repair attempt 2 (coverage)
+- Cause: global coverage reported `SchedulingAdminPage.tsx` branches 98.96% (140/141) with 1 uncovered branch at the dead `?? 0` fallback in visit-type creation (`created.durationMinutes ?? parsedDuration ?? 0`) after an already-validated parse.
+- Fix: deleted the unreachable fallback (dead code) and used `created.durationMinutes ?? Number(visitTypeDraft.durationMinutes.trim())`. No threshold/exclusion/skip added.
+- `cd /__w/Aurevia-Care/Aurevia-Care/apps/staff-web && npx vitest run src/features/availability --coverage --coverage.include='src/features/availability/**' --coverage.reporter=text`
+  - Final lines:
+    - `Test Files  5 passed (5)`
+    - `Tests  62 passed (62)`
+    - `Statements   : 100% ( 247/247 )`
+    - `Branches     : 100% ( 140/140 )`
+    - `Functions    : 100% ( 76/76 )`
+    - `Lines        : 100% ( 236/236 )`
+- `cd /__w/Aurevia-Care/Aurevia-Care/apps/staff-web && npm run typecheck`
+  - Final lines:
+    - `> aurevia-staff-web@0.1.0 typecheck`
+    - `> tsc --noEmit -p tsconfig.json`
+    - (exit 0)
+
+
 - Command: `cd /__w/Aurevia-Care/Aurevia-Care/apps/staff-web && npx vitest run src/features/availability --coverage --coverage.include='src/features/availability/**' --coverage.reporter=text`
-- Result: 100% statements/branches/functions/lines for `src/features/availability/**`.
-- New/changed branch mapping (representative):
+- Result (repair attempt 2, targeted): 100% statements/branches/functions/lines for `src/features/availability/**` (5 files, 62 tests). Summary: Statements 100% (247/247), Branches 100% (140/140), Functions 100% (76/76), Lines 100% (236/236). `SchedulingAdminPage.tsx` has no uncovered lines/branches.
+- Repair for coverage failure (branches 98.96%, 1 missed branch in `SchedulingAdminPage.tsx`): removed unreachable defensive `?? 0` fallback after already-validated visit-type duration parse. The dead branch was impossible because `validateVisitTypeDraft` rejects any draft where `parseDurationMinutes` is undefined; keeping it violated "delete unreachable code" and left one uncoverable nullish branch. Replaced with a single nullish coalescing on the validated draft value: `created.durationMinutes ?? Number(visitTypeDraft.durationMinutes.trim())`.
+- New/changed branch mapping (includes repaired line):
+  - `SchedulingAdminPage.tsx` handleCreateVisitType `created.durationMinutes ?? Number(visitTypeDraft.durationMinutes.trim())` (API returns durationMinutes) -> `creates a visit type and shows it in the session list` asserts created duration 30 is shown.
+  - `SchedulingAdminPage.tsx` handleCreateVisitType same expression (API omits durationMinutes, fallback to validated draft) -> `renders fallback values when API responses omit fields` / visit-type missing-fields case asserts "Visit type CONSULT created (15 minutes)."
   - domain `validateResourceDraft` invalid facility/code/displayName branches -> `domain.test.ts` rejects invalid resource fields / rejects long display name.
   - domain `parseDurationMinutes` invalid/edge branches (empty/non-number/bounds/valid) -> `domain.test.ts` parses valid durations and rejects invalid ones.
   - domain `validateVisitTypeDraft` invalid code/duration -> `domain.test.ts` validates visit type draft.
@@ -71,7 +91,7 @@ Tested revision: 2ee7deedd4bfd08f644fec6ea5fa4e4f0ddab5cc (working tree containe
   - api `asSchedulingTransportError` pass-through vs wrap -> `api.test.ts`.
   - api `createVisitType` invalid duration guard -> `api.test.ts` rejects invalid visit type duration defensively.
   - api `addResourceAvailability` invalid weekday guard -> `api.test.ts` rejects invalid availability weekday defensively.
-  - page facility lookup success/no match/failure/no-code/code-present/blank code -> page tests.
+  - page facility lookup success/no match/failure/no-code/code-present/blank code -> page tests (load/validation/conflict/fallback cases).
   - page resource list load/empty/error -> page tests.
   - page create resource success/conflict/no-code/fallback code -> page tests.
   - page create room resource kind select room/clinician branch -> `creates a room resource...` test.
