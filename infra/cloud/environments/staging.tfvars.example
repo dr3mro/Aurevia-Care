@@ -9,6 +9,7 @@ admin_cidrs           = ["10.20.10.0/24"]
 
 bucket_name           = "aurevia-staging-documents-synthetic"
 db_identifier         = "aurevia-staging-database"
+db_name               = "aurevia"
 db_instance_class     = "db.t4g.medium"
 backup_retention_days = 14
 db_multi_az           = false
@@ -17,3 +18,6 @@ log_retention_days    = 30
 certificate_arn = "arn:aws:acm:us-east-1:111122223333:certificate/00000000-0000-0000-0000-000000000001"
 api_image_uri   = "111122223333.dkr.ecr.us-east-1.amazonaws.com/aurevia-staging/api@sha256:0000000000000000000000000000000000000000000000000000000000000001"
 worker_image_uri = "111122223333.dkr.ecr.us-east-1.amazonaws.com/aurevia-staging/worker@sha256:0000000000000000000000000000000000000000000000000000000000000002"
+
+# Requires an active AWS Shield Advanced subscription; default false keeps apply safe.
+enable_shield_advanced_protection = false
