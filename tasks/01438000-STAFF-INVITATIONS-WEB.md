@@ -1,5 +1,6 @@
-- [ ] STAFF-INVITATIONS-WEB · Staff web: invite staff, revoke invitations and show role history
-  - attempts: 1
+- [-] STAFF-INVITATIONS-WEB · Staff web: invite staff, revoke invitations and show role history
+  - agent: swarm-6
+  - attempts: 2
   - priority: normal
   - requirements: IAM-02, WEB-09
   - scope: apps/staff-web/src/features/admin

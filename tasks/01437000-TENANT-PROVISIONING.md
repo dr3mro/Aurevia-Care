@@ -1,5 +1,6 @@
-- [ ] TENANT-PROVISIONING · API: create, activate and suspend an organization with its first administrator
-  - attempts: 2
+- [-] TENANT-PROVISIONING · API: create, activate and suspend an organization with its first administrator
+  - agent: swarm-2
+  - attempts: 3
   - priority: high
   - requirements: IAM-01, IAM-02, PRD-05, OPS-08
   - scope: apps/api/src/main/java/com/aurevia/tenancy/provisioning, apps/api/src/test/java/com/aurevia/tenancy/provisioning, db/migrations/V110__organization_lifecycle.sql, contracts
