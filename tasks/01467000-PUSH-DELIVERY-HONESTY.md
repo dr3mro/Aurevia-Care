@@ -1,5 +1,6 @@
-- [ ] PUSH-DELIVERY-HONESTY · Record a push notification as delivered only when a provider confirms it
-  - attempts: 4
+- [-] PUSH-DELIVERY-HONESTY · Record a push notification as delivered only when a provider confirms it
+  - agent: swarm-4
+  - attempts: 5
   - priority: high
   - requirements: PAT-01, MSG-05, OPS-05
   - scope: apps/api/src/main/java/com/aurevia/messaging/appointments, apps/api/src/main/java/com/aurevia/messaging/instructions, apps/api/src/test/java/com/aurevia/messaging/push

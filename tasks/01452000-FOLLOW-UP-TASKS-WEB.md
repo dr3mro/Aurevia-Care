@@ -1,5 +1,4 @@
-- [-] FOLLOW-UP-TASKS-WEB · Staff web: follow-up suggestions and care-team tasks
-  - agent: swarm-1
+- [ ] FOLLOW-UP-TASKS-WEB · Staff web: follow-up suggestions and care-team tasks
   - attempts: 2
   - priority: normal
   - requirements: CLN-06, WEB-09
