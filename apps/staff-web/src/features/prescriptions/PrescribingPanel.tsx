@@ -25,10 +25,26 @@ function needsOverride(check: AllergyCheck | undefined): boolean { return check?
 function hasText(value: string | null | undefined): value is string { return value !== undefined && value !== null && value !== ''; }
 
 
+function toOptional(value: string | null | undefined): string | null {
+  return hasText(value) ? value : null;
+}
+
+/** Builds the prescription create request from the current draft and form state. */
 function buildPrescriptionRequest(draft: Draft, patientId: string, selectedEntryId: string, destination: string | undefined) {
-  const strength = draft.doseValue !== undefined && draft.doseValue !== null ? `${draft.doseValue} ${draft.doseUnit ?? ''}`.trim() : null;
-  const qty = draft.quantity !== undefined && draft.quantity !== null && draft.quantity !== '' ? Number(draft.quantity) : null;
-  return { prescriptionId: crypto.randomUUID(), patientId: draft.patientId ?? patientId, medication: draft.drugGenericName ?? selectedEntryId, strength, dose: draft.doseValue ?? null, route: draft.route ?? null, frequency: draft.frequency ?? null, quantity: qty, prescriberSubject: draft.prescriberSubject ?? 'prescriber', destinationPharmacy: draft.destination ?? destination ?? null };
+  const dose = toOptional(draft.doseValue);
+  const strength = dose === null ? null : `${dose} ${draft.doseUnit ?? ''}`.trim();
+  return {
+    prescriptionId: crypto.randomUUID(),
+    patientId: draft.patientId ?? patientId,
+    medication: draft.drugGenericName ?? selectedEntryId,
+    strength,
+    dose,
+    route: draft.route ?? null,
+    frequency: draft.frequency ?? null,
+    quantity: hasText(draft.quantity) ? Number(draft.quantity) : null,
+    prescriberSubject: draft.prescriberSubject ?? 'prescriber',
+    destinationPharmacy: draft.destination ?? destination ?? null,
+  };
 }
 export function PrescribingPanel(props: PrescribingPanelProps) {
   const organizationId = useActiveOrganization();
@@ -37,60 +53,72 @@ export function PrescribingPanel(props: PrescribingPanelProps) {
 
 interface InnerProps extends PrescribingPanelProps { organizationId: string; }
 
-function PrescribingPanelInner({ patientId, encounterReference, destination, organizationId }: InnerProps) {
+interface PanelState {
+  draft: Draft | undefined; draftVersion: number; query: string; formulation: string; catalog: DrugCatalogHits; selectedEntryId: string;
+  allergyCheck: AllergyCheck | undefined; overrideReason: string; doseValue: string; doseUnit: string; doseRoute: string; frequency: string;
+  quantity: string; quantityUnit: string; refills: string; instructions: string; prescription: Prescription | undefined; prescriptionVersion: number;
+  prescriptionView: PrescriptionView | undefined; printable: PrintablePrescription | undefined; attestNote: string; transmitChannel: string;
+  partnerStatus: 'present' | 'absent' | 'unknown'; commandError: TransportError | undefined; announcement: string; compareOpen: boolean; copied: boolean; busy: boolean; searchEmpty: boolean;
+}
+
+function usePrescribingPanel({ patientId, encounterReference, destination, organizationId }: InnerProps) {
   const { locale } = useI18n();
   const { tokens } = useTheme();
-  const [draft, setDraft] = useState<Draft | undefined>(undefined);
-  const [draftVersion, setDraftVersion] = useState<number>(1);
-  const [query, setQuery] = useState(''); const [formulation, setFormulation] = useState('');
-  const [catalog, setCatalog] = useState<DrugCatalogHits>([]); const [selectedEntryId, setSelectedEntryId] = useState('');
-  const [allergyCheck, setAllergyCheck] = useState<AllergyCheck | undefined>(undefined); const [overrideReason, setOverrideReason] = useState('');
-  const [doseValue, setDoseValue] = useState(''); const [doseUnit, setDoseUnit] = useState(''); const [doseRoute, setDoseRoute] = useState('');
-  const [frequency, setFrequency] = useState(''); const [quantity, setQuantity] = useState(''); const [quantityUnit, setQuantityUnit] = useState('');
-  const [refills, setRefills] = useState('0'); const [instructions, setInstructions] = useState('');
-  const [prescription, setPrescription] = useState<Prescription | undefined>(undefined); const [prescriptionVersion, setPrescriptionVersion] = useState<number>(1);
-  const [prescriptionView, setPrescriptionView] = useState<PrescriptionView | undefined>(undefined);
-  const [printable, setPrintable] = useState<PrintablePrescription | undefined>(undefined);
-  const [attestNote, setAttestNote] = useState(''); const [transmitChannel, setTransmitChannel] = useState('e-prescribing');
-  const [partnerStatus, setPartnerStatus] = useState<'present' | 'absent' | 'unknown'>('absent');
-  const [commandError, setCommandError] = useState<TransportError | undefined>(undefined);
-  const [announcement, setAnnouncement] = useState(''); const [compareOpen, setCompareOpen] = useState(false); const [copied, setCopied] = useState(false);
-  const [busy, setBusy] = useState(false); const [searchEmpty, setSearchEmpty] = useState(false);
+  const [s, setS] = useState<PanelState>({ draft: undefined, draftVersion: 1, query: '', formulation: '', catalog: [], selectedEntryId: '', allergyCheck: undefined, overrideReason: '', doseValue: '', doseUnit: '', doseRoute: '', frequency: '', quantity: '', quantityUnit: '', refills: '0', instructions: '', prescription: undefined, prescriptionVersion: 1, prescriptionView: undefined, printable: undefined, attestNote: '', transmitChannel: 'e-prescribing', partnerStatus: 'absent', commandError: undefined, announcement: '', compareOpen: false, copied: false, busy: false, searchEmpty: false });
+  const patch = (p: Partial<PanelState>) => setS((prev) => ({ ...prev, ...p }));
+  const run = async (action: () => Promise<void>): Promise<void> => { patch({ busy: true, commandError: undefined }); try { await action(); } catch (failure: unknown) { patch({ commandError: toTransportError(failure) }); } finally { setS((prev) => ({ ...prev, busy: false })); } };
 
-  async function run(action: () => Promise<void>): Promise<void> { setBusy(true); setCommandError(undefined); try { await action(); } catch (failure: unknown) { setCommandError(toTransportError(failure)); } finally { setBusy(false); } }
+  const refreshPrescription = async (id: string): Promise<void> => {
+    const view = await getPrescription(id, organizationId);
+    const next: Partial<PanelState> = { prescriptionView: view };
+    if (view.prescription) { next.prescription = view.prescription; next.prescriptionVersion = view.prescription.version ?? s.prescriptionVersion; }
+    patch(next);
+  };
 
-  async function handleCreateDraft(): Promise<void> { await run(async () => { const request = { patientId }; if (encounterReference !== undefined) { (request as { encounterReference?: string }).encounterReference = encounterReference; } if (destination !== undefined) { (request as { destination?: string }).destination = destination; } const created = await createDraft(request, organizationId, crypto.randomUUID()); setDraft(created); setDraftVersion(created.version ?? 1); setAnnouncement(prescriptionText(locale, 'draftCreated')); }); }
-  async function handleSearch(): Promise<void> { await run(async () => { const hits = await searchDrugCatalog(query, formulation, organizationId); setCatalog(hits); setSearchEmpty(hits.length === 0); }); }
-  async function handleAllergyCheck(entryId: string): Promise<void> { const draftId = draft?.id; if (!hasText(draftId)) { return; } setSelectedEntryId(entryId); await run(async () => { const result = await checkAllergies({ draftId, request: { catalogEntryId: entryId }, organizationId, idempotencyKey: crypto.randomUUID() }); setAllergyCheck(result); setAnnouncement(prescriptionText(locale, 'allergyCheck')); }); }
-  async function handleSelectMedication(): Promise<void> { const draftId = draft?.id; if (!hasText(draftId) || selectedEntryId === '') { return; } await run(async () => { const request = { catalogEntryId: selectedEntryId, doseValue, doseUnit, route: doseRoute, frequency, quantity, quantityUnit, refills: Number(refills), instructions }; if (overrideReason.trim().length > 0) { (request as { overrideReason?: string | null }).overrideReason = overrideReason; } const updated = await selectMedication({ draftId, request, version: draftVersion, organizationId, idempotencyKey: crypto.randomUUID() }); setDraft(updated); setDraftVersion(updated.version ?? draftVersion); setAnnouncement(prescriptionText(locale, 'medicationSelected')); }); }
-  async function handleCreatePrescription(): Promise<void> { if (draft?.id === undefined || draft.id === '') { return; } await run(async () => { const created = await createPrescription(buildPrescriptionRequest(draft, patientId, selectedEntryId, destination), organizationId, crypto.randomUUID()); setPrescription(created); setPrescriptionVersion(created.version ?? 1); setAnnouncement(prescriptionText(locale, 'prescriptionCreated')); }); }
-  async function refreshPrescription(id: string): Promise<void> { const view = await getPrescription(id, organizationId); setPrescriptionView(view); if (view.prescription) { setPrescription(view.prescription); setPrescriptionVersion(view.prescription.version ?? prescriptionVersion); } }
-  async function handleAttest(): Promise<void> { const id = prescription?.id; if (!hasText(id)) { return; } await run(async () => { const updated = await attestPrescription({ id, request: { note: attestNote === '' ? null : attestNote }, version: prescriptionVersion, organizationId, idempotencyKey: crypto.randomUUID() }); setPrescription(updated); setPrescriptionVersion(updated.version ?? prescriptionVersion); await refreshPrescription(id); }); }
-  async function handleTransmit(): Promise<void> { const id = prescription?.id; if (!hasText(id)) { return; } await run(async () => { const updated = await transmitPrescription({ id, request: { channel: transmitChannel }, version: prescriptionVersion, organizationId, idempotencyKey: crypto.randomUUID() }); setPrescription(updated); setPrescriptionVersion(updated.version ?? prescriptionVersion); await refreshPrescription(id); }); }
-  async function handleVerify(): Promise<void> { const id = prescription?.id; const submissionId = prescription?.submissionId; if (!hasText(id) || !hasText(submissionId)) { return; } await run(async () => { const updated = await verifyPartnerStatus({ id, request: { submissionId, status: partnerStatus }, version: prescriptionVersion, organizationId, idempotencyKey: crypto.randomUUID() }); setPrescription(updated); setPrescriptionVersion(updated.version ?? prescriptionVersion); await refreshPrescription(id); }); }
-  async function handleRetry(): Promise<void> { const id = prescription?.id; const submissionId = prescription?.submissionId; if (!hasText(id) || !hasText(submissionId)) { return; } await run(async () => { const updated = await retryPrescription({ id, request: { submissionId, outcome: 'submitted' }, version: prescriptionVersion, organizationId, idempotencyKey: crypto.randomUUID() }); setPrescription(updated); setPrescriptionVersion(updated.version ?? prescriptionVersion); await refreshPrescription(id); }); }
-  async function handlePrint(): Promise<void> { const id = prescription?.id; if (!hasText(id)) { return; } await run(async () => { setPrintable(await getPrintablePrescription(id, organizationId)); }); }
-  async function handleReload(): Promise<void> { setCompareOpen(false); setCommandError(undefined); setCopied(false); await run(async () => { const id = prescription?.id; if (hasText(id)) { await refreshPrescription(id); setAnnouncement(prescriptionText(locale, 'reloadNotice')); return; } const draftId = draft?.id; if (hasText(draftId)) { const view = await getDraft(draftId, organizationId); if (view.draft) { setDraft(view.draft); setDraftVersion(view.draft.version ?? draftVersion); } setAnnouncement(prescriptionText(locale, 'reloadNotice')); } }); }
-  function handleCopy(): void { void navigator.clipboard?.writeText(JSON.stringify({ draft, prescription, doseValue, doseUnit, doseRoute, frequency, quantity, quantityUnit, refills, instructions, overrideReason, attestNote })); setCopied(true); setAnnouncement(prescriptionText(locale, 'copied')); }
+  const handleCreateDraft = () => { void run(async () => { const request = { patientId, ...(encounterReference !== undefined ? { encounterReference } : {}), ...(destination !== undefined ? { destination } : {}) }; const created = await createDraft(request, organizationId, crypto.randomUUID()); patch({ draft: created, draftVersion: created.version ?? 1, announcement: prescriptionText(locale, 'draftCreated') }); }); };
+  const handleSearch = () => { void run(async () => { const hits = await searchDrugCatalog(s.query, s.formulation, organizationId); patch({ catalog: hits, searchEmpty: hits.length === 0 }); }); };
+  const handleAllergyCheck = (entryId: string) => { const draftId = s.draft?.id; if (!hasText(draftId)) { return; } patch({ selectedEntryId: entryId }); void run(async () => { const result = await checkAllergies({ draftId, request: { catalogEntryId: entryId }, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ allergyCheck: result, announcement: prescriptionText(locale, 'allergyCheck') }); }); };
+  const handleSelectMedication = () => { const draftId = s.draft?.id; if (!hasText(draftId) || s.selectedEntryId === '') { return; } void run(async () => { const request = { catalogEntryId: s.selectedEntryId, doseValue: s.doseValue, doseUnit: s.doseUnit, route: s.doseRoute, frequency: s.frequency, quantity: s.quantity, quantityUnit: s.quantityUnit, refills: Number(s.refills), instructions: s.instructions, ...(s.overrideReason.trim().length > 0 ? { overrideReason: s.overrideReason } : {}) }; const updated = await selectMedication({ draftId, request, version: s.draftVersion, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ draft: updated, draftVersion: updated.version ?? s.draftVersion, announcement: prescriptionText(locale, 'medicationSelected') }); }); };
+  const handleCreatePrescription = () => { const currentDraft = s.draft; const draftId = currentDraft?.id; if (!hasText(draftId) || currentDraft === undefined) { return; } void run(async () => { const created = await createPrescription(buildPrescriptionRequest(currentDraft, patientId, s.selectedEntryId, destination), organizationId, crypto.randomUUID()); patch({ prescription: created, prescriptionVersion: created.version ?? 1, announcement: prescriptionText(locale, 'prescriptionCreated') }); }); };
+  const withPrescription = (action: (id: string) => Promise<void>) => { const id = s.prescription?.id; if (!hasText(id)) { return; } void run(() => action(id)); };
+  const handleAttest = () => withPrescription(async (id) => { const updated = await attestPrescription({ id, request: { note: s.attestNote === '' ? null : s.attestNote }, version: s.prescriptionVersion, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, prescriptionVersion: updated.version ?? s.prescriptionVersion }); await refreshPrescription(id); });
+  const handleTransmit = () => withPrescription(async (id) => { const updated = await transmitPrescription({ id, request: { channel: s.transmitChannel }, version: s.prescriptionVersion, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, prescriptionVersion: updated.version ?? s.prescriptionVersion }); await refreshPrescription(id); });
+  const withSubmission = (action: (id: string, submissionId: string) => Promise<void>) => { const id = s.prescription?.id; const submissionId = s.prescription?.submissionId; if (!hasText(id) || !hasText(submissionId)) { return; } void run(() => action(id, submissionId)); };
+  const handleVerify = () => withSubmission(async (id, submissionId) => { const updated = await verifyPartnerStatus({ id, request: { submissionId, status: s.partnerStatus }, version: s.prescriptionVersion, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, prescriptionVersion: updated.version ?? s.prescriptionVersion }); await refreshPrescription(id); });
+  const handleRetry = () => withSubmission(async (id, submissionId) => { const updated = await retryPrescription({ id, request: { submissionId, outcome: 'submitted' }, version: s.prescriptionVersion, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, prescriptionVersion: updated.version ?? s.prescriptionVersion }); await refreshPrescription(id); });
+  const handlePrint = () => withPrescription(async (id) => { patch({ printable: await getPrintablePrescription(id, organizationId) }); });
+  const handleReload = () => { patch({ compareOpen: false, commandError: undefined, copied: false }); void run(async () => { const id = s.prescription?.id; if (hasText(id)) { await refreshPrescription(id); patch({ announcement: prescriptionText(locale, 'reloadNotice') }); return; } const draftId = s.draft?.id; if (!hasText(draftId)) { return; } const view = await getDraft(draftId, organizationId); const next: Partial<PanelState> = { announcement: prescriptionText(locale, 'reloadNotice') }; if (view.draft) { next.draft = view.draft; next.draftVersion = view.draft.version ?? s.draftVersion; } patch(next); }); };
+  const handleCopy = () => { void navigator.clipboard.writeText(JSON.stringify({ draft: s.draft, prescription: s.prescription, doseValue: s.doseValue, doseUnit: s.doseUnit, doseRoute: s.doseRoute, frequency: s.frequency, quantity: s.quantity, quantityUnit: s.quantityUnit, refills: s.refills, instructions: s.instructions, overrideReason: s.overrideReason, attestNote: s.attestNote })); patch({ copied: true, announcement: prescriptionText(locale, 'copied') }); };
 
-  const conflict = commandError !== undefined && isConflict(commandError);
-  const showAmbiguous = prescription?.state === 'ambiguous';
-  const showRetry = prescription?.state === 'ambiguous' && prescription?.retryAllowed === true;
-  const draftSelected = hasText(draft?.selectedEntryId);
+  const conflict = s.commandError !== undefined && isConflict(s.commandError);
+  const showAmbiguous = s.prescription?.state === 'ambiguous';
+  const showRetry = s.prescription?.state === 'ambiguous' && s.prescription.retryAllowed === true;
+  return { locale, tokens, s, patch, conflict, showAmbiguous, showRetry, handleCreateDraft, handleSearch, handleAllergyCheck, handleSelectMedication, handleCreatePrescription, handleAttest, handleTransmit, handleVerify, handleRetry, handlePrint, handleReload, handleCopy };
+}
 
+function PanelCommandError({ error }: { error: TransportError }) {
+  return <p role="alert" data-testid="command-error">{error.kind}: {error.correlationId ?? error.kind}</p>;
+}
+
+function PrescribingPanelInner(props: InnerProps) {
+  const panel = usePrescribingPanel(props);
+  const { locale, tokens, s, patch } = panel;
+  const commandError = panel.conflict ? undefined : s.commandError;
   return (
     <section aria-label={prescriptionText(locale, 'prescriptions')} style={{ display: 'grid', gap: tokens.spacing.md }}>
-      <h2>{prescriptionText(locale, 'prescriptions')}</h2><p>{prescriptionText(locale, 'syntheticNotice')}</p><p role="status" aria-live="polite">{announcement}</p>
-      {conflict ? <ConflictBlock version={prescription?.version ?? draftVersion} doseValue={doseValue} draftDose={draft?.doseValue ?? ''} instructions={instructions} draftInstructions={draft?.instructions ?? ''} compareOpen={compareOpen} copied={copied} onCompare={() => setCompareOpen(true)} onReload={() => { void handleReload(); }} onCopy={handleCopy} onClose={() => setCompareOpen(false)} /> : null}
-      {commandError !== undefined && !conflict ? <p role="alert" data-testid="command-error">{commandError.kind}: {commandError.correlationId ?? commandError.kind}</p> : null}
-      {draft === undefined ? (
-        <div style={{ display: 'grid', gap: tokens.spacing.sm }}><p>{prescriptionText(locale, 'patientId')}: <MixedScriptText text={patientId} lang="en" /></p><Button onClick={() => { void handleCreateDraft(); }} disabled={busy}>{prescriptionText(locale, 'createDraft')}</Button></div>
-      ) : (
-        <DraftBlock locale={locale} tokens={tokens} draft={draft} query={query} formulation={formulation} catalog={catalog} selectedEntryId={selectedEntryId} allergyCheck={allergyCheck} overrideReason={overrideReason} doseValue={doseValue} doseUnit={doseUnit} doseRoute={doseRoute} frequency={frequency} quantity={quantity} quantityUnit={quantityUnit} refills={refills} instructions={instructions} busy={busy} searchEmpty={searchEmpty} draftSelected={draftSelected} prescriptionCreated={prescription !== undefined} setQuery={setQuery} setFormulation={setFormulation} onSearch={() => { void handleSearch(); }} onAllergyCheck={(id) => { void handleAllergyCheck(id); }} setOverrideReason={setOverrideReason} setDoseValue={setDoseValue} setDoseUnit={setDoseUnit} setDoseRoute={setDoseRoute} setFrequency={setFrequency} setQuantity={setQuantity} setQuantityUnit={setQuantityUnit} setRefills={setRefills} setInstructions={setInstructions} onSelectMedication={() => { void handleSelectMedication(); }} onCreatePrescription={() => { void handleCreatePrescription(); }} />
-      )}
-      {prescription !== undefined ? <PrescriptionActions locale={locale} tokens={tokens} prescription={prescription} prescriptionView={prescriptionView} printable={printable} attestNote={attestNote} transmitChannel={transmitChannel} partnerStatus={partnerStatus} busy={busy} showAmbiguous={showAmbiguous} showRetry={showRetry} setAttestNote={setAttestNote} setTransmitChannel={setTransmitChannel} setPartnerStatus={setPartnerStatus} onAttest={() => { void handleAttest(); }} onTransmit={() => { void handleTransmit(); }} onPrint={() => { void handlePrint(); }} onVerify={() => { void handleVerify(); }} onRetry={() => { void handleRetry(); }} /> : null}
+      <h2>{prescriptionText(locale, 'prescriptions')}</h2><p>{prescriptionText(locale, 'syntheticNotice')}</p><p role="status" aria-live="polite">{s.announcement}</p>
+      {panel.conflict ? <ConflictBlock version={s.prescription?.version ?? s.draftVersion} doseValue={s.doseValue} draftDose={s.draft?.doseValue ?? ''} instructions={s.instructions} draftInstructions={s.draft?.instructions ?? ''} compareOpen={s.compareOpen} copied={s.copied} onCompare={() => patch({ compareOpen: true })} onReload={panel.handleReload} onCopy={panel.handleCopy} onClose={() => patch({ compareOpen: false })} /> : null}
+      {commandError ? <PanelCommandError error={commandError} /> : null}
+      {s.draft === undefined ? <StartDraft patientId={props.patientId} busy={s.busy} onCreate={panel.handleCreateDraft} /> : <DraftBlock locale={locale} tokens={tokens} draft={s.draft} query={s.query} formulation={s.formulation} catalog={s.catalog} selectedEntryId={s.selectedEntryId} allergyCheck={s.allergyCheck} overrideReason={s.overrideReason} doseValue={s.doseValue} doseUnit={s.doseUnit} doseRoute={s.doseRoute} frequency={s.frequency} quantity={s.quantity} quantityUnit={s.quantityUnit} refills={s.refills} instructions={s.instructions} busy={s.busy} searchEmpty={s.searchEmpty} draftSelected={hasText(s.draft.selectedEntryId)} prescriptionCreated={s.prescription !== undefined} setQuery={(v) => patch({ query: v })} setFormulation={(v) => patch({ formulation: v })} onSearch={panel.handleSearch} onAllergyCheck={panel.handleAllergyCheck} setOverrideReason={(v) => patch({ overrideReason: v })} setDoseValue={(v) => patch({ doseValue: v })} setDoseUnit={(v) => patch({ doseUnit: v })} setDoseRoute={(v) => patch({ doseRoute: v })} setFrequency={(v) => patch({ frequency: v })} setQuantity={(v) => patch({ quantity: v })} setQuantityUnit={(v) => patch({ quantityUnit: v })} setRefills={(v) => patch({ refills: v })} setInstructions={(v) => patch({ instructions: v })} onSelectMedication={panel.handleSelectMedication} onCreatePrescription={panel.handleCreatePrescription} />}
+      {s.prescription === undefined ? null : <PrescriptionActions locale={locale} tokens={tokens} prescription={s.prescription} prescriptionView={s.prescriptionView} printable={s.printable} attestNote={s.attestNote} transmitChannel={s.transmitChannel} partnerStatus={s.partnerStatus} busy={s.busy} showAmbiguous={panel.showAmbiguous} showRetry={panel.showRetry} setAttestNote={(v) => patch({ attestNote: v })} setTransmitChannel={(v) => patch({ transmitChannel: v })} setPartnerStatus={(v) => patch({ partnerStatus: v })} onAttest={panel.handleAttest} onTransmit={panel.handleTransmit} onPrint={panel.handlePrint} onVerify={panel.handleVerify} onRetry={panel.handleRetry} />}
     </section>
   );
+}
+
+function StartDraft({ patientId, busy, onCreate }: { patientId: string; busy: boolean; onCreate: () => void }) {
+  const { locale } = useI18n();
+  const { tokens } = useTheme();
+  return <div style={{ display: 'grid', gap: tokens.spacing.sm }}><p>{prescriptionText(locale, 'patientId')}: <MixedScriptText text={patientId} lang="en" /></p><Button onClick={onCreate} disabled={busy}>{prescriptionText(locale, 'createDraft')}</Button></div>;
 }
 
 function ConflictBlock(props: { version: number; doseValue: string; draftDose: string; instructions: string; draftInstructions: string; compareOpen: boolean; copied: boolean; onCompare: () => void; onReload: () => void; onCopy: () => void; onClose: () => void }) {
@@ -107,6 +135,17 @@ function ConflictBlock(props: { version: number; doseValue: string; draftDose: s
 
 interface DraftBlockProps { locale: 'en' | 'ar'; tokens: { spacing: { sm: string; md: string; lg: string } }; draft: Draft; query: string; formulation: string; catalog: DrugCatalogHits; selectedEntryId: string; allergyCheck: AllergyCheck | undefined; overrideReason: string; doseValue: string; doseUnit: string; doseRoute: string; frequency: string; quantity: string; quantityUnit: string; refills: string; instructions: string; busy: boolean; searchEmpty: boolean; draftSelected: boolean; prescriptionCreated: boolean; setQuery: (v: string) => void; setFormulation: (v: string) => void; onSearch: () => void; onAllergyCheck: (id: string) => void; setOverrideReason: (v: string) => void; setDoseValue: (v: string) => void; setDoseUnit: (v: string) => void; setDoseRoute: (v: string) => void; setFrequency: (v: string) => void; setQuantity: (v: string) => void; setQuantityUnit: (v: string) => void; setRefills: (v: string) => void; setInstructions: (v: string) => void; onSelectMedication: () => void; onCreatePrescription: () => void; }
 
+function CatalogRow({ hit, busy, onAllergyCheck, label }: { hit: DrugCatalogHits[number]; busy: boolean; onAllergyCheck: (id: string) => void; label: string }) {
+  const entry = hit.entry;
+  const entryId = entry?.entryId ?? '';
+  return (
+    <li>
+      <span>{entry?.genericName ?? ''} {entry?.tradeName ?? ''} {entry?.formulation ?? ''}</span>
+      <Button variant="secondary" onClick={() => onAllergyCheck(entryId)} disabled={busy || entryId === ''}>{label}</Button>
+    </li>
+  );
+}
+
 function DraftBlock(p: DraftBlockProps) {
   const t = (k: Parameters<typeof prescriptionText>[1]) => prescriptionText(p.locale, k);
   return (
@@ -117,7 +156,7 @@ function DraftBlock(p: DraftBlockProps) {
         <FormField id="rx-search-formulation" label={t('formulation')} value={p.formulation} placeholder={t('formulationPlaceholder')} onChange={p.setFormulation} />
       </Form>
       {p.searchEmpty ? <p role="status">{t('noMatches')}</p> : null}
-      {p.catalog.length > 0 ? <ul aria-label={t('drugSearch')}>{p.catalog.map((hit) => { const entry = hit.entry; const entryId = entry?.entryId ?? ''; const key = entryId !== '' ? entryId : (entry?.genericName ?? 'entry'); return <li key={key}><span>{entry?.genericName ?? ''} {entry?.tradeName ?? ''} {entry?.formulation ?? ''}</span><Button variant="secondary" onClick={() => p.onAllergyCheck(entryId)} disabled={p.busy || entryId === ''}>{t('runAllergyCheck')}</Button></li>; })}</ul> : null}
+      {p.catalog.length > 0 ? <ul aria-label={t('drugSearch')}>{p.catalog.map((hit) => <CatalogRow key={hit.entry?.entryId ?? hit.entry?.genericName ?? 'entry'} hit={hit} busy={p.busy} onAllergyCheck={p.onAllergyCheck} label={t('runAllergyCheck')} />)}</ul> : null}
       {p.allergyCheck ? <AllergyBlock check={p.allergyCheck} locale={p.locale} spacing={p.tokens.spacing.sm} overrideReason={p.overrideReason} onOverrideReason={p.setOverrideReason} /> : null}
       {p.selectedEntryId !== '' ? <MedicationForm p={p} t={t} /> : null}
       {p.draftSelected ? <Button onClick={p.onCreatePrescription} disabled={p.busy || p.prescriptionCreated}>{t('createPrescription')}</Button> : null}

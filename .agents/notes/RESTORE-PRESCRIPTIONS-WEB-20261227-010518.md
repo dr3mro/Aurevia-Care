@@ -120,3 +120,32 @@ Tested revision: 7189253b1347965ae6bbe31a7d872d4e5218ca20 (checks run against wo
 ### Remaining blockers (unchanged)
 - Full `bash apps/staff-web/check.sh` was not rerun in this repair; original note still reports 7 ESLint errors blocking lint-before-coverage. The perf-test failure reported for this repair attempt is fixed.
 - 100% coverage for PrescribingPanel.tsx/PrescriptionPage.tsx still not proven by full staff-web check (see original note/repair 1).
+
+## Repair attempt 3 (frontend typecheck/lint gate)
+
+### What failed
+- `bash scripts/frontend-typecheck-check.sh` / `apps/staff-web` eslint failed with 8 errors:
+  - `PrescribingPanel.tsx`: complexity (`buildPrescriptionRequest`, `PrescribingPanelInner`, catalog map arrow) and `@typescript-eslint/no-unnecessary-condition` (unnecessary optional chain on `navigator.clipboard` and `prescription.retryAllowed`).
+  - `PrescriptionPage.tsx`: complexity (`PrescriptionDetail`) and `@typescript-eslint/no-unnecessary-condition` (unnecessary optional chain on `navigator.clipboard` and `s.prescription.retryAllowed`).
+
+### Fix
+- Simplified `buildPrescriptionRequest` with `toOptional` helper (reduced branching).
+- Refactored `PrescribingPanel` to a `usePrescribingPanel` hook + thin `PrescribingPanelInner` renderer; extracted `PanelCommandError`, `StartDraft`, and `CatalogRow` to keep component complexity under the lint limit.
+- Refactored `PrescriptionPage` detail to a `usePrescriptionDetail` hook + thin `PrescriptionDetail` renderer; extracted `CommandError`.
+- Removed unnecessary optional chains flagged by `no-unnecessary-condition` (`navigator.clipboard.writeText`, narrowed `prescription.retryAllowed`).
+
+### Test evidence
+- `cd apps/staff-web && npx eslint src/features/prescriptions/PrescribingPanel.tsx src/features/prescriptions/PrescriptionPage.tsx` (exit 0, no output)
+- `cd apps/staff-web && npm run typecheck` (exit 0)
+  - final lines: `> aurevia-staff-web@0.1.0 typecheck` / `> tsc --noEmit -p tsconfig.json`
+- `bash scripts/frontend-typecheck-check.sh` (exit 0)
+  - final lines:
+    - `frontend typecheck: apps/staff-web`
+    - `> aurevia-staff-web@0.1.0 typecheck`
+    - `> tsc --noEmit -p tsconfig.json`
+    - `> aurevia-staff-web@0.1.0 lint`
+    - `> eslint . --max-warnings 0`
+    - `frontend typecheck: passed (or no frontend files changed)`
+
+### Coverage / remaining blockers
+- Full `bash apps/staff-web/check.sh` was not rerun in this repair (lint/typecheck gate fix only). The original note's remaining blockers still apply: 100% coverage for PrescribingPanel.tsx/PrescriptionPage.tsx not proven by full staff-web check, and reviewer verdicts remain NO-GO.

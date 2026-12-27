@@ -40,7 +40,7 @@ function PrescriptionContent({ id, organizationId }: { id: string; organizationI
 interface DetailProps { id: string; organizationId: string; initialView: PrescriptionView; }
 interface S { prescription: Prescription | undefined; version: number; events: NonNullable<PrescriptionView['events']>; attestNote: string; channel: string; partnerStatus: 'present' | 'absent' | 'unknown'; printable: PrintablePrescription | undefined; commandError: TransportError | undefined; announcement: string; compareOpen: boolean; copied: boolean; busy: boolean; }
 
-function PrescriptionDetail({ id, organizationId, initialView }: DetailProps) {
+function usePrescriptionDetail({ id, organizationId, initialView }: DetailProps) {
   const { locale } = useI18n();
   const { tokens } = useTheme();
   const [s, setS] = useState<S>({ prescription: initialView.prescription, version: initialView.prescription?.version ?? 1, events: initialView.events ?? [], attestNote: '', channel: 'e-prescribing', partnerStatus: 'absent', printable: undefined, commandError: undefined, announcement: '', compareOpen: false, copied: false, busy: false });
@@ -50,26 +50,36 @@ function PrescriptionDetail({ id, organizationId, initialView }: DetailProps) {
   const run = async (action: () => Promise<void>): Promise<void> => { patch({ busy: true, commandError: undefined }); try { await action(); } catch (failure: unknown) { patch({ commandError: toTransportError(failure) }); } finally { setS((prev) => ({ ...prev, busy: false })); } };
   const reload = async (): Promise<void> => { const view = await getPrescription(id, organizationId); setS((prev) => ({ ...prev, events: view.events ?? [], prescription: view.prescription ?? prev.prescription, version: view.prescription?.version ?? prev.version })); };
   const onReload = () => { void run(async () => { await reload(); patch({ compareOpen: false, copied: false, announcement: prescriptionText(locale, 'reloadNotice') }); }); };
-  const onCopy = () => { void navigator.clipboard?.writeText(JSON.stringify({ id, attestNote: ref.current.attestNote, channel: ref.current.channel, partnerStatus: ref.current.partnerStatus })); patch({ copied: true, announcement: prescriptionText(locale, 'copied') }); };
+  const onCopy = () => { void navigator.clipboard.writeText(JSON.stringify({ id, attestNote: ref.current.attestNote, channel: ref.current.channel, partnerStatus: ref.current.partnerStatus })); patch({ copied: true, announcement: prescriptionText(locale, 'copied') }); };
   const onAttest = () => { void run(async () => { const updated = await attestPrescription({ id, request: { note: ref.current.attestNote === '' ? null : ref.current.attestNote }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, version: updated.version ?? ref.current.version }); await reload(); }); };
   const onTransmit = () => { void run(async () => { const updated = await transmitPrescription({ id, request: { channel: ref.current.channel }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, version: updated.version ?? ref.current.version }); await reload(); }); };
   const onVerify = () => { const submissionId = ref.current.prescription?.submissionId; if (!hasText(submissionId)) { return; } void run(async () => { const updated = await verifyPartnerStatus({ id, request: { submissionId, status: ref.current.partnerStatus }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, version: updated.version ?? ref.current.version }); await reload(); }); };
   const onRetry = () => { const submissionId = ref.current.prescription?.submissionId; if (!hasText(submissionId)) { return; } void run(async () => { const updated = await retryPrescription({ id, request: { submissionId, outcome: 'submitted' }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, version: updated.version ?? ref.current.version }); await reload(); }); };
   const onPrint = () => { void run(async () => { patch({ printable: await getPrintablePrescription(id, organizationId) }); }); };
-
   const conflict = s.commandError !== undefined && isConflict(s.commandError);
   const showAmbiguous = s.prescription?.state === 'ambiguous';
-  const retryEnabled = s.prescription?.state === 'ambiguous' && s.prescription?.retryAllowed === true && s.partnerStatus === 'absent';
+  const retryEnabled = s.prescription?.state === 'ambiguous' && s.prescription.retryAllowed === true && s.partnerStatus === 'absent';
+  return { locale, tokens, s, patch, conflict, showAmbiguous, retryEnabled, onReload, onCopy, onAttest, onTransmit, onVerify, onRetry, onPrint };
+}
+
+function CommandError({ error }: { error: TransportError }) {
+  return <p role="alert" data-testid="command-error">{error.kind}: {error.correlationId ?? error.kind}</p>;
+}
+
+function PrescriptionDetail(props: DetailProps) {
+  const d = usePrescriptionDetail(props);
+  const { locale, tokens, s, patch } = d;
+  const commandError = d.conflict ? undefined : s.commandError;
   return (
     <div style={{ display: 'grid', gap: tokens.spacing.md }}>
       <h2>{prescriptionText(locale, 'prescriptions')}</h2>
       <p role="status" aria-live="polite">{s.announcement}</p>
-      {conflict ? <ConflictBlock version={s.version} attestNote={s.attestNote} compareOpen={s.compareOpen} copied={s.copied} onCompare={() => patch({ compareOpen: true })} onReload={onReload} onCopy={onCopy} onClose={() => patch({ compareOpen: false })} /> : null}
-      {s.commandError !== undefined && !conflict ? <p role="alert" data-testid="command-error">{s.commandError.kind}: {s.commandError.correlationId ?? s.commandError.kind}</p> : null}
+      {d.conflict ? <ConflictBlock version={s.version} attestNote={s.attestNote} compareOpen={s.compareOpen} copied={s.copied} onCompare={() => patch({ compareOpen: true })} onReload={d.onReload} onCopy={d.onCopy} onClose={() => patch({ compareOpen: false })} /> : null}
+      {commandError ? <CommandError error={commandError} /> : null}
       <p>{prescriptionText(locale, 'status')}: {s.prescription?.state ?? ''}</p>
       <p>{prescriptionText(locale, 'submissionId')}: {s.prescription?.submissionId ?? ''}</p>
-      <MainActions attestNote={s.attestNote} channel={s.channel} busy={s.busy} printable={s.printable} onAttestNote={(v) => patch({ attestNote: v })} onChannel={(v) => patch({ channel: v })} onAttest={onAttest} onTransmit={onTransmit} onPrint={onPrint} />
-      {showAmbiguous ? <AmbiguousBlock partnerStatus={s.partnerStatus} retryEnabled={retryEnabled} busy={s.busy} onPartnerStatus={(v) => patch({ partnerStatus: v })} onVerify={onVerify} onRetry={onRetry} /> : null}
+      <MainActions attestNote={s.attestNote} channel={s.channel} busy={s.busy} printable={s.printable} onAttestNote={(v) => patch({ attestNote: v })} onChannel={(v) => patch({ channel: v })} onAttest={d.onAttest} onTransmit={d.onTransmit} onPrint={d.onPrint} />
+      {d.showAmbiguous ? <AmbiguousBlock partnerStatus={s.partnerStatus} retryEnabled={d.retryEnabled} busy={s.busy} onPartnerStatus={(v) => patch({ partnerStatus: v })} onVerify={d.onVerify} onRetry={d.onRetry} /> : null}
       <EventsList events={s.events} />
     </div>
   );
