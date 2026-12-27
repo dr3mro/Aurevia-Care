@@ -205,6 +205,12 @@ describe('OrderDetailPage detail and states', () => {
     expect(screen.getByTestId('orders-action-status').textContent).toBe(ordersText('en', 'commandSent'));
   });
 
+  it('shows no-reason fallback for timeline events without reason', async () => {
+    respond([eventWire({ toState: 'requested', reason: null })]);
+    wrap();
+    expect(await screen.findByText(ordersText('en', 'noEventReason'))).toBeTruthy();
+  });
+
   it('renders Arabic labels', async () => {
     respond([]);
     wrap(<OrderDetailPage roleOverride="clinician" />, { locale: 'ar' });
@@ -271,6 +277,92 @@ describe('OrderDetailPage actions', () => {
     expect(screen.getByRole('button', { name: 'Compare' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Copy my changes' })).toBeTruthy();
+  });
+
+  it('copy ignores clipboard rejection and missing clipboard', async () => {
+    respond([eventWire({ toState: 'requested', orderVersion: 3 })]);
+    handler = (descriptor) => {
+      if (descriptor.method === 'POST') { return Promise.reject(transportFailure('conflict', 'corr-c')); }
+      return Promise.resolve(descriptor.url.includes('/history') ? [eventWire({ toState: 'requested', orderVersion: 3 })] : orderWire());
+    };
+    sendMock.mockImplementation((descriptor) => handler(descriptor));
+    wrap();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject' }));
+    fireEvent.change(screen.getByLabelText('Reason (required)'), { target: { value: 'reason' } });
+    submitReason();
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+    const rejecting = vi.fn().mockRejectedValue(new Error('denied'));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: rejecting }, configurable: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy my changes' }));
+    expect(rejecting).toHaveBeenCalledWith('reason');
+
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy my changes' }));
+  });
+
+  it('retries initial detail load failure', async () => {
+    sendMock.mockRejectedValueOnce(transportFailure('server', 'corr-load'));
+    sendMock.mockRejectedValueOnce(transportFailure('server', 'corr-load'));
+    sendMock.mockResolvedValueOnce(orderWire());
+    sendMock.mockResolvedValueOnce([eventWire({ toState: 'requested', orderVersion: 3 })]);
+    wrap();
+    expect(await screen.findByText(stateViewText('en', 'error'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'retry') }));
+    expect(await screen.findByText('ORD-1')).toBeTruthy();
+  });
+
+  it('reload after conflict clears conflict banner but preserves typed reason', async () => {
+    respond([eventWire({ toState: 'requested', orderVersion: 3 })]);
+    handler = (descriptor) => {
+      if (descriptor.method === 'POST') { return Promise.reject(transportFailure('conflict', 'corr-c')); }
+      return Promise.resolve(descriptor.url.includes('/history') ? [eventWire({ toState: 'requested', orderVersion: 3 })] : orderWire());
+    };
+    sendMock.mockImplementation((descriptor) => handler(descriptor));
+    wrap();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject' }));
+    fireEvent.change(screen.getByLabelText('Reason (required)'), { target: { value: 'keep me' } });
+    submitReason();
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'reload') }));
+    await waitFor(() => expect(screen.queryByText(stateViewText('en', 'conflict'))).toBeNull());
+    const reasonField = screen.getByLabelText('Reason (required)');
+    if (!(reasonField instanceof HTMLTextAreaElement)) { throw new Error('expected textarea'); }
+    expect(reasonField.value).toBe('keep me');
+  });
+
+});
+
+describe('OrderDetailPage actions (continued)', () => {
+  it('compare uses action-specific field labels for clarify and propose-change', async () => {
+    respond([eventWire({ toState: 'requested', orderVersion: 3 })]);
+    handler = (descriptor) => {
+      if (descriptor.method === 'POST') { return Promise.reject(transportFailure('conflict', 'corr-c')); }
+      return Promise.resolve(descriptor.url.includes('/history') ? [eventWire({ toState: 'requested', orderVersion: 3 })] : orderWire());
+    };
+    sendMock.mockImplementation((descriptor) => handler(descriptor));
+    wrap();
+    fireEvent.click(await screen.findByRole('button', { name: 'Request clarification' }));
+    fireEvent.change(screen.getByLabelText('Question for the sender (required)'), { target: { value: 'which tube?' } });
+    submitReason();
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    expect(screen.getByTestId('orders-compare').textContent).toContain(ordersText('en', 'question'));
+  });
+
+  it('compare uses change summary label for propose-change conflict', async () => {
+    respond([eventWire({ toState: 'accepted', orderVersion: 5 })]);
+    handler = (descriptor) => {
+      if (descriptor.method === 'POST') { return Promise.reject(transportFailure('conflict', 'corr-c')); }
+      return Promise.resolve(descriptor.url.includes('/history') ? [eventWire({ toState: 'accepted', orderVersion: 5 })] : orderWire());
+    };
+    sendMock.mockImplementation((descriptor) => handler(descriptor));
+    wrap();
+    fireEvent.click(await screen.findByRole('button', { name: 'Propose change' }));
+    fireEvent.change(screen.getByLabelText('Change summary (required)'), { target: { value: 'new summary' } });
+    submitReason();
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    expect(screen.getByTestId('orders-compare').textContent).toContain(ordersText('en', 'changeSummary'));
   });
 
   it('reload after conflict keeps typed work', async () => {
@@ -396,15 +488,25 @@ describe('OrderDetailPage actions (extended)', () => {
   });
 
   it('clears previous tenant data on tenant switch', async () => {
-    respond([eventWire({ toState: 'requested' })]);
-    const { rerender } = wrap();
+    respond([eventWire({ toState: 'requested', orderVersion: 3 })]);
+    const ui = <OrderDetailPage roleOverride="clinician" />;
+    const content = (
+      <RouterProvider patterns={['/orders/:id']} initialPath="/orders/order-001">
+        {ui}
+      </RouterProvider>
+    );
+    const { rerender } = render(element(content, alphaOrganizationId));
     expect(await screen.findByText('ORD-1')).toBeTruthy();
-    rerender(element(<OrderDetailPage roleOverride="clinician" />, betaOrganizationId));
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    fireEvent.change(screen.getByLabelText('Reason (required)'), { target: { value: 'typed draft' } });
+    rerender(element(content, betaOrganizationId));
     await waitFor(() => {
       const lastCall = sendMock.mock.calls[sendMock.mock.calls.length - 1];
       if (!lastCall) { throw new Error('missing call'); }
       expect((lastCall[0]).headers['X-Active-Organization']).toBe(betaOrganizationId);
     });
+    expect(screen.queryByLabelText('Reason (required)')).toBeNull();
+    expect(screen.queryByText('typed draft')).toBeNull();
   });
 
   it('falls back to session role when no override is supplied', async () => {

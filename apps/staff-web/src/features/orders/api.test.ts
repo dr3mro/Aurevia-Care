@@ -236,6 +236,7 @@ describe('order projections and error normalisation', () => {
       expect.objectContaining({ reason: null }),
     ]);
     expect(toExchangeEvents([{ ...eventWire(), reason: undefined }])[0]?.reason).toBeNull();
+    expect(toExchangeEvents([{ ...eventWire(), reason: 'because' }])[0]?.reason).toBe('because');
   });
 
   it('normalises unknown xch03 order payloads defensively', () => {

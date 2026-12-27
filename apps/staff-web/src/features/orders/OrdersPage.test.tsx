@@ -186,6 +186,29 @@ describe('OrdersPage worklist', () => {
     expect(await screen.findByText('ORD-2')).toBeTruthy();
   });
 
+  it('retries initial load failure', async () => {
+    sendMock.mockRejectedValueOnce(transportFailure('server', 'corr-1'));
+    sendMock.mockResolvedValueOnce({ items: [orderWire('o1', 'ORD-1')], nextCursor: null });
+    wrap();
+    expect(await screen.findByText(stateViewText('en', 'error'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'retry') }));
+    expect(await screen.findByText('ORD-1')).toBeTruthy();
+    expect(sendMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries load more after a same-cursor failure by clicking Load more again', async () => {
+    sendMock.mockResolvedValueOnce({ items: [orderWire('o1', 'ORD-1')], nextCursor: 'cursor-2' });
+    sendMock.mockRejectedValueOnce(transportFailure('offline', 'corr-2'));
+    sendMock.mockResolvedValueOnce({ items: [orderWire('o2', 'ORD-2')], nextCursor: null });
+    wrap();
+    expect(await screen.findByText('ORD-1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText(stateViewText('en', 'error'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText('ORD-2')).toBeTruthy();
+    expect(sendMock).toHaveBeenCalledTimes(3);
+  });
+
   it('treats a missing items array as empty', async () => {
     sendMock.mockResolvedValueOnce({ nextCursor: null });
     wrap();

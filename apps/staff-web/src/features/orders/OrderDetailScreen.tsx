@@ -27,7 +27,7 @@ export interface OrderDetailScreenProps {
   onStartTextAction: (action: TextAction) => void;
   onCancelReason: () => void;
   onReasonChange: (value: string) => void;
-  onSubmitReason: () => void;
+  onSubmitReason: (action: TextAction) => void;
 }
 
 function textActionLabel(action: TextAction): 'reject' | 'clarify' | 'proposeChange' | 'rejectChange' | 'requestCancellation' | 'declineCancellation' {
@@ -177,7 +177,7 @@ export function OrderDetailScreen({
         {actions.length === 0 ? <p>{ordersText(locale, 'noActions')}</p> : null}
 
         {activeAction !== undefined ? (
-          <Form label={ordersText(locale, textActionLabel(activeAction))} submitLabel={ordersText(locale, 'submit')} onSubmit={onSubmitReason}>
+          <Form label={ordersText(locale, textActionLabel(activeAction))} submitLabel={ordersText(locale, 'submit')} onSubmit={() => onSubmitReason(activeAction)}>
             {issue ? (
               <div role="alert" aria-label={ordersText(locale, 'errorSummaryTitle')}>
                 <h4>{ordersText(locale, 'errorSummaryTitle')}</h4>

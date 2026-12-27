@@ -3,6 +3,14 @@
 ## Summary
 Restored `apps/staff-web/src/features/orders` (deleted by `be171ca48`) as new files only in scope. Rebuilt list/detail/recipient-response screens using existing staff-web patterns (`useApi`, `send`/`buildRequestDescriptor`, `TransportError`, `StateView`, i18n, router). Added support for XCH-03 recipient responses: accept, reject (reason), clarify (question), propose-change (summary + SHA-256 contentChecksum), change-response (accept/reject), request-cancellation (reason), cancellation-response (confirm/decline). Detail shows workflow, transmission, and clinical review as three separate labeled states (workflow bound to xch03 history/currentState; transmission/clinical review shown as explicit "Not available" because no order-linked exchange-task API is in scope).
 
+## Skills loaded
+- `aurevia-delivery` — delivery loop applies to every story.
+- `aurevia-senior-react` — touches `apps/staff-web` views/routes/tests/accessibility/error recovery.
+- `aurevia-senior-typescript` — strict TypeScript in staff-web and generated client boundaries.
+- `aurevia-ux-reviewer` — user-facing flow/messages/error states and English/Arabic layout.
+- `aurevia-test-engineer` — tests/coverage required (100% gate).
+- No additional skill matched.
+
 ## Requirement mapping
 - XCH-01: `/orders` list and `/orders/:id` detail show released order fields (order code, patient, encounter, priority, clinical question, destination, source actor, responsible clinician, work queue, version, created time). List uses `GET /api/v1/orders` (cursor/status/limit); detail uses `GET /api/v1/orders/{id}`.
 - XCH-02: detail renders three separate states (Workflow state / Transmission state / Clinical review state) with distinct labels/values; timeline renders append-only XCH-03 history transitions/actions/actors/times/reasons.
@@ -15,8 +23,22 @@ Tested revision: 7189253b1347965ae6bbe31a7d872d4e5218ca20
 Commands run (staff-web):
 - `cd /__w/Aurevia-Care/Aurevia-Care/apps/staff-web && npx vitest run src/features/orders/domain.test.ts src/features/orders/api.test.ts src/features/orders/OrdersPage.test.tsx src/features/orders/OrderDetailPage.test.tsx` (targeted)
   - Result: `Test Files  4 passed (4)` / `Tests  85 passed (85)`
-- `cd /__w/Aurevia-Care/Aurevia-Care && bash apps/staff-web/check.sh` (required gate)
-  - Includes typecheck + lint + build + bundle budget + tests/coverage. (running at note write; final tail recorded after completion)
+- `cd /__w/Aurevia-Care/Aurevia-Care/apps/staff-web && npx vitest run --coverage --coverage.reporter=text --coverage.include='src/features/orders/**' src/features/orders/domain.test.ts src/features/orders/api.test.ts src/features/orders/OrdersPage.test.tsx src/features/orders/OrderDetailPage.test.tsx src/features/orders/routes.test.ts` (targeted coverage after fixes)
+  - Result: `Test Files  5 passed (5)` / `Tests  95 passed (95)`; orders coverage `100% statements/branches/functions/lines`.
+- `cd /__w/Aurevia-Care/Aurevia-Care && bash apps/staff-web/check.sh` (required gate) — final rerun after review fixes
+  - Previous runs: failed on TS6133 unused handlers; failed on orders coverage; failed on front-end-performance lazy-route spec (fixed by restoring inline lazy pattern + triggering React.lazy init in test); failed on lint/coverage after review fixes (fixed).
+  - Final rerun: EXIT 0.
+  - Typecheck final lines:
+    - `> aurevia-staff-web@0.1.0 typecheck`
+    - `> tsc --noEmit -p tsconfig.json`
+    - (no TS errors; next step was lint)
+  - Check tail:
+    - `No files with missing coverage.`
+    - `341 files fully covered. 13 empty files skipped.`
+    - `Statements   : 100% ( 8417/8417 )`
+    - `Branches     : 100% ( 4720/4720 )`
+    - `Functions    : 100% ( 2698/2698 )`
+    - `Lines        : 100% ( 7986/7986 )`
 
 ## Coverage
 - `domain.ts`: action availability by role/state (requested/accepted/change_pending/cancellation_pending/terminal/non-recipient) — domain.test.ts. text-action classification — domain.test.ts. validateReason blank/nonblank — domain.test.ts. isConflict 409/412/others — domain.test.ts. currentState empty/known/unknown — domain.test.ts. versionFor history/fallback — domain.test.ts. idempotencyKeyFor reuse/new action/new payload — domain.test.ts. sha256Hex known stable digest — domain.test.ts.
@@ -28,8 +50,8 @@ Commands run (staff-web):
 
 ## Review verdicts
 - plan-reviewer: NO-GO (initial). Addressed: kept If-Match/idempotency per real controller/old code (OpenAPI xch03 schemas are unknown-keyed); added 409/412 conflict handling with compare/reload/copy preserving typed work; added narrow TS guards for unknown xch03 payloads; explicit SHA-256 checksum from summary; history 404 handled as WEB-09 error state (no crash); added tests for 412, tenant switch, Arabic, not-found/history-404, command errors.
-- code-reviewer: (pending final)
-- coverage-auditor: (pending final)
+- code-reviewer: GO (re-review after fixes; Required resolved: initial-load retry/reload/sign-in on OrdersPage+OrderDetailPage, conflict reload clears banner but preserves typed reason, same-cursor load-more retry, action-specific compare field label). Optional noted: non-conflict command error StateView has no retry action wired.
+- coverage-auditor: GO (re-review after fixes; Required resolved: non-null reason preserved in toExchangeEvents test, noEventReason fallback asserted in detail test).
 - devsecops: GO (required fix applied: paginated refresh error uses StateView.forTransportError; added 401 load-more test). Optional follow-ups noted (recovery actions on some states, local missing-id guard).
 
 ## Findings
@@ -38,11 +60,13 @@ Commands run (staff-web):
 - ORDER-RESPONSE-INTAKE risk: if history endpoint 404s (missing response history record), detail load fails into WEB-09 error state with correlation/retry (no crash). This is visible but safe; backend follow-up remains a separate task.
 - Senior-react proposal incorrectly stated there is no xch03 list endpoint; actual API has `GET /api/v1/orders` (used).
 - DevSecOps required fix applied: OrdersPage load-more errors now routed through StateView.forTransportError.
+- Continuation fix (this segment): removed unused duplicate handlers in `OrderDetailPage.tsx` (typecheck TS6133), strengthened tenant-switch test to clear typed draft state (real context update), added clipboard rejection/missing-clipboard coverage, kept inline lazy route pattern required by front-end-performance spec (covered by triggering React.lazy init in routes.test.ts), and replaced async switch with if/else to avoid v8 uncovered-break artifact.
+- Review fixes: added initial-load retry/reload/sign-in actions (OrdersPage/OrderDetailPage) with session-expired effect; conflict reload now clears conflict/comparing/commandError while preserving typed reason; start/cancel clears stale conflict state; same-cursor load-more retry via `result.reload()`; compare panel shows action-specific field label; added missing non-null reason preservation and noEventReason assertions/tests.
 
 ## Lessons for workers
 - When restoring deleted staff-web features, also update hardcoded spec inventory tests (message parity bundle registry, leaving-unsaved-changes guarded screen list) or `check.sh` will fail outside the feature folder.
 - For React/TS lint in this repo, avoid `setState` inside effects (use render-time adjustment/derived state), keep functions under max-lines/complexity/params limits, and avoid non-null assertions in tests.
 - Staff-web `check.sh` is the required gate (typecheck+lint+build+bundle+tests/coverage); targeted vitest is only a fast precheck.
 
-## Why this is not finished
-- Pending: final `bash apps/staff-web/check.sh` result, and final code-reviewer/coverage-auditor verdicts after fixes.
+## Completion
+Story is complete. Orders list/detail/recipient-response screens restored in scope, required states/tests covered, code-reviewer/coverage-auditor/devsecops verdicts are GO after fixes, and `bash apps/staff-web/check.sh` passed (EXIT 0, 100% coverage). No push/tag/gh performed.

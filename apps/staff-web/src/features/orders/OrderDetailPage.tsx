@@ -5,6 +5,7 @@ import { useApi } from '../../api/useApi';
 import { useRoute } from '../../app/router';
 import type { Role } from '../../app/navigation';
 import { useRole } from '../../app/useRole';
+import { useSession } from '../../components/SessionContext';
 import { ConflictState, LoadingState, StateView } from '../../components/StateViews';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -43,17 +44,21 @@ interface DetailData { order: OrderWire; history: readonly ExchangeEventWire[] }
 interface CommandBase { id: string; version: number; organizationId: string; idempotencyKey: string }
 
 async function executeAction(next: ActionKind, base: CommandBase, payload: string, patientId: string): Promise<void> {
-  switch (next) {
-    case 'accept': await acceptOrder({ ...base, localPatientId: patientId }); return;
-    case 'reject': await rejectOrder({ ...base, value: payload }); return;
-    case 'clarify': await clarifyOrder({ ...base, value: payload }); return;
-    case 'propose-change': await proposeChange({ ...base, changeSummary: payload, contentChecksum: await sha256Hex(payload) }); return;
-    case 'accept-change': await respondToChange({ ...base, decision: 'accept', reason: undefined }); return;
-    case 'reject-change': await respondToChange({ ...base, decision: 'reject', reason: payload }); return;
-    case 'request-cancellation': await requestCancellation({ ...base, value: payload }); return;
-    case 'confirm-cancellation': await respondToCancellation({ ...base, decision: 'confirm', reason: undefined }); return;
-    case 'decline-cancellation': await respondToCancellation({ ...base, decision: 'decline', reason: payload }); return;
-  }
+  if (next === 'accept') { await acceptOrder({ ...base, localPatientId: patientId }); }
+  else if (next === 'reject') { await rejectOrder({ ...base, value: payload }); }
+  else if (next === 'clarify') { await clarifyOrder({ ...base, value: payload }); }
+  else if (next === 'propose-change') { await proposeChange({ ...base, changeSummary: payload, contentChecksum: await sha256Hex(payload) }); }
+  else if (next === 'accept-change') { await respondToChange({ ...base, decision: 'accept', reason: undefined }); }
+  else if (next === 'reject-change') { await respondToChange({ ...base, decision: 'reject', reason: payload }); }
+  else if (next === 'request-cancellation') { await requestCancellation({ ...base, value: payload }); }
+  else if (next === 'confirm-cancellation') { await respondToCancellation({ ...base, decision: 'confirm', reason: undefined }); }
+  else { await respondToCancellation({ ...base, decision: 'decline', reason: payload }); }
+}
+
+function compareField(action: TextAction | undefined): 'question' | 'changeSummary' | 'reason' {
+  if (action === 'clarify') { return 'question'; }
+  if (action === 'propose-change') { return 'changeSummary'; }
+  return 'reason';
 }
 /** Props for the API-backed order detail page. */
 export interface OrderDetailPageProps {
@@ -70,6 +75,7 @@ export interface OrderDetailPageProps {
  */
 export function OrderDetailPage({ roleOverride }: OrderDetailPageProps) {
   const organizationId = useActiveOrganization();
+  const session = useSession();
   const sessionRole = useRole();
   const role = roleOverride ?? sessionRole;
   const { locale } = useI18n();
@@ -107,6 +113,12 @@ export function OrderDetailPage({ roleOverride }: OrderDetailPageProps) {
     setStatus('');
   }
 
+  useEffect(() => {
+    if (result.status === 'error' && result.error.kind === 'session-expired') {
+      session.onSessionExpired();
+    }
+  });
+
   const detail =
     result.status === 'ready'
       ? toOrderDetail(result.data.order, currentState(result.data.history), organizationId)
@@ -143,45 +155,40 @@ export function OrderDetailPage({ roleOverride }: OrderDetailPageProps) {
     }
   }
 
+  function clearCommandState(): void {
+    setComparing(false); setStatus(''); setConflict(false); setCommandError(undefined);
+  }
   function handleStartTextAction(next: TextAction): void {
-    setActiveAction(next); setReason(''); setIssue(false); setKeyState(undefined); setComparing(false); setStatus('');
+    setActiveAction(next); setReason(''); setIssue(false); setKeyState(undefined); clearCommandState();
   }
   function handleCopy(): void {
     try { void navigator.clipboard.writeText(reason).catch(() => undefined); } catch { /* clipboard unavailable */ }
   }
-  function handleCancelReason(): void { setActiveAction(undefined); setReason(''); setIssue(false); }
-  function handleSubmitReason(): void {
-    if (!validateReason(reason)) { setIssue(true); return; }
-    if (detail !== undefined && activeAction !== undefined) {
-      void runCommand(detail, activeAction, reason);
-    }
+  function handleCancelReason(): void {
+    setActiveAction(undefined); setReason(''); setIssue(false); clearCommandState();
   }
-
-  function handleAction(action: ActionKind): void {
-    if (detail !== undefined) {
-      void runCommand(detail, action, undefined);
-    }
-  }
+  function handleReloadAfterConflict(): void { clearCommandState(); result.reload(); }
 
   if (detail === undefined) {
-    return result.status === 'error' ? <div>{StateView.forTransportError(result.error)}</div> : <LoadingState />;
+    if (result.status === 'error') {
+      return <div>{StateView.forTransportError(result.error, { onRetry: result.reload, onReload: result.reload, onSignIn: session.onSignIn })}</div>;
+    }
+    return <LoadingState />;
   }
   const currentDetail = detail;
-
-  function handleSubmitReasonBound(): void {
+  function handleSubmitReasonBound(action: TextAction): void {
     if (!validateReason(reason)) { setIssue(true); return; }
-    if (activeAction !== undefined) { void runCommand(currentDetail, activeAction, reason); }
+    void runCommand(currentDetail, action, reason);
   }
   function handleActionBound(action: ActionKind): void { void runCommand(currentDetail, action, undefined); }
-
   return (
     <div style={{ display: 'grid', gap: tokens.spacing.lg }}>
       {commandError !== undefined && !conflict ? <div>{StateView.forTransportError(commandError)}</div> : null}
-      {conflict ? <ConflictState onCompare={() => setComparing(true)} onReload={result.reload} onCopy={handleCopy} /> : null}
+      {conflict ? <ConflictState onCompare={() => setComparing(true)} onReload={handleReloadAfterConflict} onCopy={handleCopy} /> : null}
       {comparing ? (
         <section data-testid="orders-compare" style={{ display: 'grid', gap: tokens.spacing.sm }}>
           <h3>{ordersText(locale, 'compareTitle')}</h3>
-          <p><b>{ordersText(locale, 'yourReason')}:</b> {reason}</p>
+          <p><b>{ordersText(locale, compareField(activeAction))}:</b> {reason}</p>
           <p>{ordersText(locale, 'compareHint')}</p>
         </section>
       ) : null}
