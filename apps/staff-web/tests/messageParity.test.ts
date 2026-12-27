@@ -11,6 +11,7 @@ import { clinicVisitKeys, clinicVisitText } from '../src/features/clinicvisit/me
 import { duplicateMessages } from '../src/features/duplicates/messages';
 import { labKeys, labText } from '../src/features/labcollection/messages';
 import { entryKeys, entryText } from '../src/features/orderentry/entry/messages';
+import { ordersKeys, ordersText } from '../src/features/orders/messages';
 import { financeKeys, financeText } from '../src/features/finance/messages';
 import { patientMessages } from '../src/features/patients/messages';
 import { policyKeys, policyText } from '../src/features/policies/messages';
@@ -157,6 +158,7 @@ const BUNDLE_SOURCES: readonly string[] = [
   'features/system/messages.ts',
   'features/duplicates/messages.ts',
   'features/orderentry/entry/messages.ts',
+  'features/orders/messages.ts',
   'features/chart/messages.ts',
   'features/chartentries/messages.ts',
   'features/clinicvisit/messages.ts',
@@ -198,6 +200,7 @@ const bundles: readonly MessageBundle[] = [
   fromKeysAndText('clinicVisit', clinicVisitKeys, clinicVisitText),
   fromKeysAndText('labcollection', labKeys, labText),
   fromKeysAndText('orderEntry', entryKeys, entryText),
+  fromKeysAndText('orders', ordersKeys, ordersText),
   fromKeysAndText('scheduling', schedulingKeys, schedulingText),
   fromKeysAndText('print', printMessageKeys, printText),
   fromRecord('navigation', navigationLabels.en, navigationLabels.ar),

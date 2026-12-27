@@ -1,5 +1,6 @@
-- [-] RESTORE-ORDERS-WEB · Staff web: restore the order list, order detail and recipient responses
-  - agent: swarm-9
+- [x] RESTORE-ORDERS-WEB · Staff web: restore the order list, order detail and recipient responses
+  - pr: #2169
+  - evidence: PR #2169; integrator ran scripts/integrator-gate.sh on the merge result (tool evidence); Delivery re-verifies main after the push; notes in docs/swarm/RESTORE-ORDERS-WEB.md; simulated review only
   - attempts: 4
   - priority: high
   - requirements: XCH-01, XCH-02, XCH-03, WEB-09
