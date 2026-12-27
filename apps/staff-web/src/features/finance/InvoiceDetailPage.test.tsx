@@ -1,7 +1,7 @@
 import { defined } from '../../components/invariant';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ActiveOrganizationProvider } from '../../api/activeOrganization';
 import type { RequestDescriptor } from '../../api/client';
 import { TransportError, send } from '../../api/transport';
@@ -86,6 +86,31 @@ describe('InvoiceDetailPage states and content', () => {
 
     render(element());
     expect(await screen.findByText(stateViewText('en', 'forbidden'))).toBeTruthy();
+  });
+
+  it.each(['server', 'timeout', 'offline', 'invalid', 'rate-limited'] as const)(
+    'shows the %s error state on initial load',
+    async (kind) => {
+      sendMock.mockRejectedValueOnce(failure(kind, `corr-${kind}`));
+
+      render(element());
+      expect(await screen.findByText(stateViewText('en', 'error'))).toBeTruthy();
+      expect(screen.getByText(`corr-${kind}`)).toBeTruthy();
+    },
+  );
+
+  it('shows the session-expired state on initial load', async () => {
+    sendMock.mockRejectedValueOnce(failure('session-expired'));
+
+    render(element());
+    expect(await screen.findByText(stateViewText('en', 'sessionExpired'))).toBeTruthy();
+  });
+
+  it('shows the conflict state on initial load', async () => {
+    sendMock.mockRejectedValueOnce(failure('conflict', 'corr-conflict-load'));
+
+    render(element());
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
   });
 
   it('renders itemized lines, balance and the linked payment and refund ledger', async () => {
@@ -300,6 +325,186 @@ describe('InvoiceDetailPage commands', () => {
     fireEvent.click(await screen.findByRole('button', { name: label('issueInvoice') }));
 
     expect(await screen.findByText(stateViewText('en', 'error'))).toBeTruthy();
+  });
+});
+
+describe('InvoiceDetailPage stale-version recovery', () => {
+  it('keeps typed payment work and offers compare, reload and copy on conflict', async () => {
+    sendMock.mockResolvedValueOnce(view());
+    sendMock.mockRejectedValueOnce(failure('conflict', 'corr-conflict'));
+    sendMock.mockResolvedValueOnce(view());
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(globalThis.navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+    render(element());
+    const form = await screen.findByRole('form', { name: label('paymentForm') });
+    fill(label('amountMinor'), '12.34');
+    fill(label('paymentReference'), 'synthetic-ref');
+    fill(label('paymentReasonHint'), 'keep me');
+    fireEvent.click(withinForm(form, label('pay')));
+
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+    // Typed work remains mounted.
+    expect(screen.getByLabelText<HTMLInputElement>(label('amountMinor')).value).toBe('12.34');
+    expect(screen.getByLabelText<HTMLInputElement>(label('paymentReference')).value).toBe('synthetic-ref');
+    expect(screen.getByLabelText<HTMLInputElement>(label('paymentReasonHint')).value).toBe('keep me');
+
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'compare') }));
+    expect(await screen.findByTestId('finance-compare-panel')).toBeTruthy();
+    expect(screen.getByTestId('finance-compare-draft').textContent).toContain('amountMinor=1234');
+    expect(screen.getByTestId('finance-compare-current').textContent).toContain('Issued');
+
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'copyMyChanges') }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0]?.[0]).toContain('synthetic-ref');
+
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'reload') }));
+    await waitFor(() => expect(sendMock.mock.calls.length).toBeGreaterThanOrEqual(3));
+    expect(descriptorAt(2).method).toBe('GET');
+    expect(screen.queryByTestId('finance-command-error')).toBeNull();
+    // Form values remain after reload.
+    expect(screen.getByLabelText<HTMLInputElement>(label('amountMinor')).value).toBe('12.34');
+  });
+
+  it('shows conflict actions for a stale issue command (precondition-required) and copies fallback text', async () => {
+    sendMock.mockResolvedValueOnce(syntheticInvoiceView({ state: 'draft' }));
+    sendMock.mockRejectedValueOnce(failure('precondition-required', 'corr-pre'));
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+    Object.defineProperty(globalThis.navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+    render(element());
+    fireEvent.click(await screen.findByRole('button', { name: label('issueInvoice') }));
+
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'copyMyChanges') }));
+    expect(await screen.findByTestId('finance-copy-notice')).toBeTruthy();
+    expect(screen.getByTestId('finance-copy-notice').textContent).toContain('issue');
+    // Also cover clipboard API unavailable.
+    Object.defineProperty(globalThis.navigator, 'clipboard', { value: undefined, configurable: true });
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'copyMyChanges') }));
+    expect(await screen.findByTestId('finance-copy-notice')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'compare') }));
+    expect(screen.getByTestId('finance-compare-draft').textContent).toContain('issue');
+  });
+
+  it('shows conflict actions for stale refund, credit and void commands', async () => {
+    // refund
+    sendMock.mockResolvedValueOnce(syntheticInvoiceView({ state: 'paid' }));
+    sendMock.mockRejectedValueOnce(failure('conflict', 'corr-refund'));
+    const view1 = render(element());
+    let form = await screen.findByRole('form', { name: label('refundForm') });
+    fill(label('reversalAmount'), '5.00');
+    fill(label('reference'), 'synthetic-ref');
+    fill(label('reversalReason'), 'Synthetic overpayment');
+    fill(label('reversalApprover'), 'synthetic.approver');
+    fireEvent.click(withinForm(form, label('confirmRefund')));
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(label('reversalReason')).value).toBe('Synthetic overpayment');
+    view1.unmount();
+
+    // credit
+    sendMock.mockReset();
+    sendMock.mockResolvedValueOnce(syntheticInvoiceView({ state: 'issued' }));
+    sendMock.mockRejectedValueOnce(failure('conflict', 'corr-credit'));
+    const view2 = render(element());
+    form = await screen.findByRole('form', { name: label('creditForm') });
+    fill(label('reversalAmount'), '2.50');
+    fill(label('reference'), 'synthetic-ref');
+    fill(label('reversalReason'), 'Synthetic adjustment');
+    fill(label('reversalApprover'), 'synthetic.approver');
+    fireEvent.click(withinForm(form, label('confirmCredit')));
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(label('reversalReason')).value).toBe('Synthetic adjustment');
+    view2.unmount();
+
+    // void
+    sendMock.mockReset();
+    sendMock.mockResolvedValueOnce(emptyView({ state: 'draft' }));
+    sendMock.mockRejectedValueOnce(failure('conflict', 'corr-void'));
+    render(element());
+    form = await screen.findByRole('form', { name: label('voidForm') });
+    fill(label('approvalReason'), 'Synthetic cancellation');
+    fill(label('voidApprover'), 'synthetic.approver');
+    fireEvent.click(withinForm(form, label('confirmVoid')));
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(label('approvalReason')).value).toBe('Synthetic cancellation');
+  });
+
+  it('toggles compare panel closed on a second click', async () => {
+    sendMock.mockResolvedValueOnce(syntheticInvoiceView({ state: 'draft' }));
+    sendMock.mockRejectedValueOnce(failure('conflict', 'corr-toggle'));
+    Object.defineProperty(globalThis.navigator, 'clipboard', { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true });
+
+    render(element());
+    fireEvent.click(await screen.findByRole('button', { name: label('issueInvoice') }));
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'compare') }));
+    expect(screen.getByTestId('finance-compare-panel')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'compare') }));
+    expect(screen.queryByTestId('finance-compare-panel')).toBeNull();
+    expect(screen.getByTestId('finance-command-error')).toBeTruthy();
+  });
+
+  it('shows a load error when reload after conflict fails but keeps typed work mounted', async () => {
+    sendMock.mockResolvedValueOnce(view());
+    sendMock.mockRejectedValueOnce(failure('conflict', 'corr-conflict'));
+    sendMock.mockRejectedValueOnce(failure('server', 'corr-reload'));
+    Object.defineProperty(globalThis.navigator, 'clipboard', { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true });
+
+    render(element());
+    const form = await screen.findByRole('form', { name: label('paymentForm') });
+    fill(label('amountMinor'), '12.34');
+    fill(label('paymentReference'), 'synthetic-ref');
+    fireEvent.click(withinForm(form, label('pay')));
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'reload') }));
+
+    expect(await screen.findByTestId('finance-load-error')).toBeTruthy();
+    expect(screen.getByText('corr-reload')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(label('amountMinor')).value).toBe('12.34');
+    // Retry is wired on load errors.
+    sendMock.mockResolvedValueOnce(view());
+    fireEvent.click(within(screen.getByTestId('finance-load-error')).getByRole('button', { name: stateViewText('en', 'retry') }));
+    await waitFor(() => expect(sendMock.mock.calls.length).toBeGreaterThanOrEqual(4));
+  });
+
+  it('clears command error and local draft state when the active organization changes', async () => {
+    sendMock.mockResolvedValueOnce(syntheticInvoiceView({ state: 'draft' }));
+    sendMock.mockRejectedValueOnce(failure('conflict', 'corr-conflict'));
+    sendMock.mockResolvedValue(syntheticInvoiceView({ state: 'draft' }));
+
+    const view = render(element());
+    fireEvent.click(await screen.findByRole('button', { name: label('issueInvoice') }));
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+
+    view.rerender(
+      <ThemeProvider>
+        <I18nProvider initialLocale="en">
+          <ActiveOrganizationProvider value={{ organizationId: '00000000-0000-0000-0000-0000000000b2' }}>
+            <RouterProvider patterns={['/finance/:id']} initialPath="/finance/invoice-001">
+              <InvoiceDetailPage />
+            </RouterProvider>
+          </ActiveOrganizationProvider>
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => expect(screen.queryByTestId('finance-command-error')).toBeNull());
+  });
+
+  it('clears command error and local draft state when the invoice id changes', async () => {
+    sendMock.mockResolvedValueOnce(syntheticInvoiceView({ state: 'draft' }));
+    sendMock.mockRejectedValueOnce(failure('conflict', 'corr-conflict'));
+    sendMock.mockResolvedValue(syntheticInvoiceView({ id: 'invoice-002', state: 'draft' }));
+
+    render(element());
+    fireEvent.click(await screen.findByRole('button', { name: label('issueInvoice') }));
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+
+    window.history.pushState(null, '', '/finance/invoice-002');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+
+    await waitFor(() => expect(screen.queryByTestId('finance-command-error')).toBeNull());
   });
 });
 

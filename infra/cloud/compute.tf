@@ -138,16 +138,17 @@ resource "aws_ecs_task_definition" "api" {
       { name = "SPRING_PROFILES_ACTIVE", value = "cloud" },
       { name = "AUREVIA_REGION", value = var.region },
       {
-        name  = "AUREVIA_DATABASE_SECRET_ARN"
-        value = aws_db_instance.main.master_user_secret[0].secret_arn
+        name  = "AUREVIA_DB_URL"
+        value = "jdbc:postgresql://${aws_db_instance.main.address}:5432/${var.db_name}?sslmode=require"
       },
+      { name = "AUREVIA_DB_USER", value = var.db_master_username },
     ]
 
     # ECS resolves the Secrets Manager reference at task start. Only the
     # password field is injected; no secret value is stored in this source.
     secrets = [
       {
-        name      = "SPRING_DATASOURCE_PASSWORD"
+        name      = "AUREVIA_DB_PASSWORD"
         valueFrom = "${aws_db_instance.main.master_user_secret[0].secret_arn}:password::"
       },
     ]
@@ -191,14 +192,15 @@ resource "aws_ecs_task_definition" "worker" {
       { name = "AUREVIA_REGION", value = var.region },
       { name = "AUREVIA_QUEUE_URL", value = aws_sqs_queue.jobs.id },
       {
-        name  = "AUREVIA_DATABASE_SECRET_ARN"
-        value = aws_db_instance.main.master_user_secret[0].secret_arn
+        name  = "AUREVIA_DB_URL"
+        value = "jdbc:postgresql://${aws_db_instance.main.address}:5432/${var.db_name}?sslmode=require"
       },
+      { name = "AUREVIA_DB_USER", value = var.db_master_username },
     ]
 
     secrets = [
       {
-        name      = "SPRING_DATASOURCE_PASSWORD"
+        name      = "AUREVIA_DB_PASSWORD"
         valueFrom = "${aws_db_instance.main.master_user_secret[0].secret_arn}:password::"
       },
     ]

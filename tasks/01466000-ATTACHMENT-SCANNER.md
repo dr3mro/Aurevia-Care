@@ -1,5 +1,6 @@
-- [-] ATTACHMENT-SCANNER · Scan uploads with a real malware scanner instead of a caller-supplied verdict
-  - agent: swarm-10
+- [x] ATTACHMENT-SCANNER · Scan uploads with a real malware scanner instead of a caller-supplied verdict
+  - pr: #2162
+  - evidence: PR #2162; integrator ran scripts/integrator-gate.sh on the merge result (tool evidence); Delivery re-verifies main after the push; notes in docs/swarm/ATTACHMENT-SCANNER.md; simulated review only
   - attempts: 1
   - priority: high
   - requirements: MSG-03, ARC-06, OPS-02

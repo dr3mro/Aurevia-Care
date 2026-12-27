@@ -7,6 +7,9 @@ const InvoicesPage = lazy(() =>
 const InvoiceDetailPage = lazy(() =>
   import('./InvoiceDetailPage').then(({ InvoiceDetailPage: Page }) => ({ default: Page })),
 );
+const ReconciliationPage = lazy(() =>
+  import('./ReconciliationPage').then(({ ReconciliationPage: Page }) => ({ default: Page })),
+);
 
 /**
  * Routes owned by the finance feature. Keeping them here lets a worker add or
@@ -14,5 +17,6 @@ const InvoiceDetailPage = lazy(() =>
  */
 export const routes: AppRoute[] = [
   { pattern: '/finance', component: InvoicesPage },
+  { pattern: '/finance/reconciliation', component: ReconciliationPage },
   { pattern: '/finance/:id', component: InvoiceDetailPage },
 ];

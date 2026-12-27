@@ -22,4 +22,17 @@ else
   fi
 fi
 
-printf 'cloud: OPS-06/OPS-02 Terraform policy gate passed\n'
+# Guarded Terraform checks (offline-safe): format requires only the binary;
+# validate runs only when the module is already initialized to avoid network.
+if command -v terraform >/dev/null 2>&1; then
+  terraform fmt -check -recursive . >/dev/null
+  if [ -d .terraform ]; then
+    terraform validate -no-color >/dev/null
+  else
+    printf 'cloud: terraform validate skipped (module not initialized; no network/init)\n'
+  fi
+else
+  printf 'cloud: terraform not installed; fmt/validate skipped\n'
+fi
+
+printf 'cloud: OPS-06/OPS-02/WEB-01 Terraform policy gate passed\n'

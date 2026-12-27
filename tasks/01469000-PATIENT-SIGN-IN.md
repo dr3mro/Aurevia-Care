@@ -1,6 +1,7 @@
-- [ ] PATIENT-SIGN-IN · Patient app: real sign-in, verified patient and configured API address
+- [-] PATIENT-SIGN-IN · Patient app: real sign-in, verified patient and configured API address
+  - agent: swarm-6
+  - attempts: 1
   - priority: high
-  - attempts: 0
   - requirements: PAT-02, PAT-03, WEB-03
   - scope: apps/patient-mobile/src/app, apps/patient-mobile/src/api, apps/patient-mobile/app.json, apps/patient-mobile/package.json, apps/patient-mobile/package-lock.json
   - details:

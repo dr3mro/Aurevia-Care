@@ -3,8 +3,9 @@
 The gate parses a directory of ``.tf`` files with the Python standard library
 only; Terraform itself is not required. It fails closed on a public object
 bucket, a missing encryption configuration, an unencrypted database or volume,
-a backup-free database, or an IAM policy with a wildcard action, principal or
-resource. The only accepted resource wildcard is the AWS-required scope of
+a backup-free database, an IAM policy with a wildcard action, principal or
+resource, or a missing edge WAF/association for the managed load balancer.
+The only accepted resource wildcard is the AWS-required scope of
 ``ecr:GetAuthorizationToken``, which by itself grants no repository access.
 
 All fixtures used by the tests are synthetic. Usage::
@@ -323,6 +324,49 @@ def check_wildcard_role(parsed):
     return failures
 
 
+def check_edge_waf(parsed):
+    """Fail when the load balancer has no managed WAF with an ALB association.
+
+    WEB-01 requires a managed WAF (OWASP core rule set / AWSManagedRulesCommonRuleSet)
+    and provider DDoS protection in front of the API and staff web. This static
+    check requires at least one REGIONAL WebACL that references the common rule
+    set as a managed rule group with vendor AWS and a non-count override, and at
+    least one association that targets a load balancer resource.
+    """
+    failures = []
+    web_acls = resource_blocks(parsed, "aws_wafv2_web_acl")
+    associations = resource_blocks(parsed, "aws_wafv2_web_acl_association")
+    if not web_acls:
+        failures.append("edge_waf.missing_web_acl")
+    for acl in web_acls:
+        name = acl.labels[1]
+        scope = field(acl.body, "scope")
+        if scope is None or "REGIONAL" not in tokens(scope):
+            failures.append("edge_waf.scope." + name)
+        grp_name_match = re.search(r'\bname\s*=\s*"AWSManagedRulesCommonRuleSet"', acl.body)
+        vendor_match = re.search(r'\bvendor_name\s*=\s*"AWS"', acl.body)
+        has_crs = grp_name_match is not None and vendor_match is not None
+        if not has_crs:
+            failures.append("edge_waf.missing_common_rules." + name)
+        else:
+            has_none = re.search(r'\boverride_action\s*\{[^{}]*\bnone\s*\{', acl.body) is not None
+            has_count = re.search(r'\boverride_action\s*\{[^{}]*\bcount\s*\{', acl.body) is not None
+            if has_count or not has_none:
+                failures.append("edge_waf.override." + name)
+    if not associations:
+        failures.append("edge_waf.missing_association")
+    for association in associations:
+        name = association.labels[1]
+        resource_arn = field(association.body, "resource_arn") or ""
+        web_acl_arn = field(association.body, "web_acl_arn") or ""
+        if not re.search(r"aws_lb\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-])", resource_arn):
+            failures.append("edge_waf.association_target." + name)
+        if not re.search(r"aws_wafv2_web_acl\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-])",
+                         web_acl_arn):
+            failures.append("edge_waf.association_acl." + name)
+    return failures
+
+
 def evaluate(root):
     """Return a report for every Terraform file directly under ``root``."""
     root = Path(root)
@@ -346,10 +390,11 @@ def evaluate(root):
         "bucket_encryption": check_bucket_encryption(parsed),
         "unencrypted_volume": check_unencrypted_volume(parsed),
         "wildcard_role": check_wildcard_role(parsed),
+        "edge_waf": check_edge_waf(parsed),
     }
     failed = sorted({item for problems in checks.values() for item in problems})
     return {
-        "requirement": "OPS-02/OPS-06",
+        "requirement": "OPS-02/OPS-06/WEB-01",
         "checks": checks,
         "failed": failed,
         "verdict": "fail" if failed else "pass",
@@ -383,5 +428,4 @@ def main(argv=None):
     return 1 if report["verdict"] == "fail" else 0
 
 
-if __name__ == "__main__":
-    sys.exit(main())  #pragma NO COVER - CLI entry point, exercised via main() in tests
+if __name__ == "__main__": sys.exit(main())

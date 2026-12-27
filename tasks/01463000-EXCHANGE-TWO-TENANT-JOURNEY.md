@@ -1,5 +1,6 @@
-- [-] EXCHANGE-TWO-TENANT-JOURNEY · Prove clinic, laboratory, radiology and pharmacy working as separate organizations
-  - agent: swarm-9
+- [x] EXCHANGE-TWO-TENANT-JOURNEY · Prove clinic, laboratory, radiology and pharmacy working as separate organizations
+  - pr: #2161
+  - evidence: PR #2161; integrator ran scripts/integrator-gate.sh on the merge result (tool evidence); Delivery re-verifies main after the push; notes in docs/swarm/EXCHANGE-TWO-TENANT-JOURNEY.md; simulated review only
   - attempts: 1
   - priority: high
   - requirements: PRD-02, XCH-01, XCH-03, ARC-02
