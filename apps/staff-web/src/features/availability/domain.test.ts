@@ -65,6 +65,8 @@ describe('scheduling admin domain', () => {
     expect(parseDurationMinutes('481')).toBeUndefined();
     expect(parseDurationMinutes('1.5')).toBeUndefined();
     expect(parseDurationMinutes('abc')).toBeUndefined();
+    // An oversized digit string parses to Infinity in JS; it must be rejected by the range guard.
+    expect(parseDurationMinutes('9'.repeat(400))).toBeUndefined();
   });
 
   it('validates visit type draft', () => {
@@ -113,6 +115,10 @@ describe('scheduling admin domain', () => {
     expect(
       validateAvailabilityDraft({ weekday: '2', startLocal: '17:00', endLocal: '09:00' }),
     ).toEqual({ endLocal: 'errorWindowOrder' });
+    // start is valid but end is invalid: report end format error only, never window-order.
+    expect(
+      validateAvailabilityDraft({ weekday: '2', startLocal: '09:00', endLocal: 'bad' }),
+    ).toEqual({ endLocal: 'errorEndLocal' });
   });
 
   it('exposes weekday options and booking rules for the UI', () => {

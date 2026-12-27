@@ -119,7 +119,7 @@ export function parseDurationMinutes(value: string): number | undefined {
     return undefined;
   }
   const parsed = Number(trimmed);
-  if (!Number.isInteger(parsed) || parsed < 5 || parsed > 480) {
+  if (parsed < 5 || parsed > 480) {
     return undefined;
   }
   return parsed;

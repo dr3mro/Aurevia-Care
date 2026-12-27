@@ -450,6 +450,9 @@ describe('SchedulingAdminPage edge cases', () => {
     fireEvent.change(screen.getByLabelText('Duration (minutes)'), { target: { value: '15' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create visit type' }));
     expect(await screen.findByText('Visit type CONSULT created (15 minutes).')).toBeTruthy();
+    // The list entry must show the normalized fallback (not an empty code / 0 minutes).
+    const visitTypeItems = screen.getAllByRole('listitem');
+    expect(visitTypeItems.some((item) => item.textContent?.includes('CONSULT') && item.textContent.includes('15'))).toBe(true);
   });
 
   it('replaces duplicate visit type code in session list', async () => {
@@ -466,10 +469,10 @@ describe('SchedulingAdminPage edge cases', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create visit type' }));
     expect(await screen.findByText('Visit type FOLLOW_UP created (30 minutes).')).toBeTruthy();
 
-    // only one list item for FOLLOW_UP
-    const items = screen.getAllByText('FOLLOW_UP');
-    // appears in notice and in list; list should have one entry
-    expect(items.length).toBeGreaterThanOrEqual(1);
+    // only one list item for FOLLOW_UP (notice text also contains it, so count list items)
+    const followUpItems = screen.getAllByRole('listitem').filter((item) => item.textContent?.includes('FOLLOW_UP'));
+    expect(followUpItems).toHaveLength(1);
+    expect(followUpItems[0]?.textContent).toContain('30');
   });
 
   it('shows availability fallback values when response omits fields', async () => {

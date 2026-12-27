@@ -30,7 +30,7 @@ import {
   createVisitType,
   listSchedulingResources,
 } from './api';
-import type { SchedulingResourceResponse, VisitTypeResponse } from './api';
+import type { SchedulingResourceResponse } from './api';
 import {
   SUPPORTED_BOOKING_RULES,
   WEEKDAY_OPTIONS,
@@ -397,13 +397,19 @@ function AvailabilitySection(props: AvailabilitySectionProps): ReactNode {
   );
 }
 
+/** Normalized visit type stored in local session state after a successful create. */
+interface CreatedVisitType {
+  code: string;
+  durationMinutes: number;
+}
+
 interface VisitTypesSectionProps {
   locale: Locale;
   visitTypeDraft: VisitTypeDraft;
   visitTypeErrors: Partial<Record<keyof VisitTypeDraft, string>>;
   visitTypeCommandError: TransportError | undefined;
   visitTypeNotice: string | undefined;
-  createdVisitTypes: VisitTypeResponse[];
+  createdVisitTypes: CreatedVisitType[];
   onDraftChange: (next: VisitTypeDraft) => void;
   onSubmit: () => void;
 }
@@ -460,8 +466,8 @@ function VisitTypesSection(props: VisitTypesSectionProps): ReactNode {
       ) : (
         <ul>
           {props.createdVisitTypes.map((item) => (
-            <li key={item.code ?? ''}>
-              <MixedScriptText text={item.code ?? ''} lang="en" /> — {item.durationMinutes ?? 0}
+            <li key={item.code}>
+              <MixedScriptText text={item.code} lang="en" /> — {item.durationMinutes}
             </li>
           ))}
         </ul>
@@ -486,7 +492,7 @@ function useSchedulingAdmin(organizationId: string) {
   const [visitTypeErrors, setVisitTypeErrors] = useState<Partial<Record<keyof VisitTypeDraft, string>>>({});
   const [visitTypeCommandError, setVisitTypeCommandError] = useState<TransportError | undefined>(undefined);
   const [visitTypeNotice, setVisitTypeNotice] = useState<string | undefined>(undefined);
-  const [createdVisitTypes, setCreatedVisitTypes] = useState<VisitTypeResponse[]>([]);
+  const [createdVisitTypes, setCreatedVisitTypes] = useState<CreatedVisitType[]>([]);
   const [availabilityDraft, setAvailabilityDraft] = useState<AvailabilityDraft>(EMPTY_AVAILABILITY);
   const [availabilityErrors, setAvailabilityErrors] = useState<Partial<Record<keyof AvailabilityDraft, string>>>({});
   const [availabilityCommandError, setAvailabilityCommandError] = useState<TransportError | undefined>(undefined);
@@ -550,8 +556,10 @@ function useSchedulingAdmin(organizationId: string) {
         // Validation above guarantees a valid integer duration; the single ?? is the
         // only branch (API returned duration vs. fall back to the validated draft).
         const duration = created.durationMinutes ?? Number(visitTypeDraft.durationMinutes.trim());
-        setCreatedVisitTypes((current) => [created, ...current.filter((item) => item.code !== created.code)]);
-        setVisitTypeNotice(schedulingAdminMessage(locale, 'visitTypeCreated', { code: created.code ?? normalizeCode(visitTypeDraft.code), minutes: duration }));
+        const code = created.code ?? normalizeCode(visitTypeDraft.code);
+        const normalized: CreatedVisitType = { ...created, code, durationMinutes: duration };
+        setCreatedVisitTypes((current) => [normalized, ...current.filter((item) => item.code !== code)]);
+        setVisitTypeNotice(schedulingAdminMessage(locale, 'visitTypeCreated', { code, minutes: duration }));
         setVisitTypeDraft(EMPTY_VISIT_TYPE);
       } catch (failure) {
         setVisitTypeCommandError(asSchedulingTransportError(failure));
