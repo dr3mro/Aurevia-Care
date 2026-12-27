@@ -1,4 +1,6 @@
-- [ ] PATIENT-RELEASE-WEB · Staff web: release, hold, correct and withdraw reports for patients
+- [x] PATIENT-RELEASE-WEB · Staff web: release, hold, correct and withdraw reports for patients
+  - evidence: PR #2147 merged to main (auto-reconciled)
+  - pr: #2147
   - attempts: 1
   - priority: high
   - requirements: XCH-06, PAT-02, WEB-09
