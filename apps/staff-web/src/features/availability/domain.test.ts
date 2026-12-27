@@ -38,29 +38,20 @@ describe('scheduling admin domain', () => {
       }),
     ).toEqual({
       facilityCode: 'errorFacilityCode',
-      resourceCode: 'errorResourceCode',
+      code: 'errorResourceCode',
       displayName: 'errorDisplayName',
     });
   });
 
-  it('rejects invalid resource kind and long display name', () => {
+  it('rejects long display name', () => {
     expect(
       validateResourceDraft({
         facilityCode: 'MAIN',
-        kind: 'room' as never,
+        kind: 'room',
         code: 'R1',
         displayName: 'x'.repeat(201),
       }),
     ).toEqual({ displayName: 'errorDisplayName' });
-
-    expect(
-      validateResourceDraft({
-        facilityCode: 'MAIN',
-        kind: 'other' as never,
-        code: 'R1',
-        displayName: 'Room',
-      }),
-    ).toEqual({ resourceKind: 'errorResourceKind' });
   });
 
   it('parses valid durations and rejects invalid ones', () => {
@@ -79,7 +70,7 @@ describe('scheduling admin domain', () => {
   it('validates visit type draft', () => {
     expect(validateVisitTypeDraft({ code: 'follow-up', durationMinutes: '20' })).toEqual({});
     expect(validateVisitTypeDraft({ code: '', durationMinutes: '999' })).toEqual({
-      visitTypeCode: 'errorVisitTypeCode',
+      code: 'errorVisitTypeCode',
       durationMinutes: 'errorDurationMinutes',
     });
   });

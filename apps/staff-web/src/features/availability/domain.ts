@@ -98,11 +98,8 @@ export function validateResourceDraft(draft: ResourceDraft): FieldErrors<Resourc
   if (!CODE_PATTERN.test(normalizeCode(draft.facilityCode))) {
     errors.facilityCode = 'errorFacilityCode';
   }
-  if (draft.kind !== 'clinician' && draft.kind !== 'room') {
-    errors.resourceKind = 'errorResourceKind';
-  }
   if (!CODE_PATTERN.test(normalizeCode(draft.code))) {
-    errors.resourceCode = 'errorResourceCode';
+    errors.code = 'errorResourceCode';
   }
   if (draft.displayName.trim().length < 1 || draft.displayName.length > 200) {
     errors.displayName = 'errorDisplayName';
@@ -137,7 +134,7 @@ export function parseDurationMinutes(value: string): number | undefined {
 export function validateVisitTypeDraft(draft: VisitTypeDraft): FieldErrors<VisitTypeField> {
   const errors: FieldErrors<VisitTypeField> = {};
   if (!CODE_PATTERN.test(normalizeCode(draft.code))) {
-    errors.visitTypeCode = 'errorVisitTypeCode';
+    errors.code = 'errorVisitTypeCode';
   }
   if (parseDurationMinutes(draft.durationMinutes) === undefined) {
     errors.durationMinutes = 'errorDurationMinutes';

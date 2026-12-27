@@ -95,16 +95,20 @@ export async function listSchedulingResources(
  *
  * @param organizationId active organization header value
  * @param idempotencyKey unique command key for this user action
+ * @param body request body
  * @returns request descriptor for the create-resource command
  */
 export function createResourceDescriptor(
   organizationId: string,
   idempotencyKey: string,
+  body: Record<string, unknown>,
 ): RequestDescriptor {
-  return buildRequestDescriptor('POST', '/api/v1/scheduling/resources', {
-    activeOrganization: organizationId,
-    idempotencyKey,
-  });
+  return buildRequestDescriptor(
+    'POST',
+    '/api/v1/scheduling/resources',
+    { activeOrganization: organizationId, idempotencyKey },
+    body,
+  );
 }
 
 /**
@@ -118,14 +122,14 @@ export async function createSchedulingResource(
   draft: ResourceDraft,
   organizationId: string,
 ): Promise<SchedulingResourceResponse> {
-  return send<SchedulingResourceResponse>(createResourceDescriptor(organizationId, crypto.randomUUID()), {
-    body: {
+  return send<SchedulingResourceResponse>(
+    createResourceDescriptor(organizationId, crypto.randomUUID(), {
       facilityCode: normalizeCode(draft.facilityCode),
       kind: draft.kind,
       code: normalizeCode(draft.code),
       displayName: draft.displayName.trim(),
-    },
-  });
+    }),
+  );
 }
 
 /**
@@ -133,16 +137,20 @@ export async function createSchedulingResource(
  *
  * @param organizationId active organization header value
  * @param idempotencyKey unique command key for this user action
+ * @param body request body
  * @returns request descriptor for the create-visit-type command
  */
 export function createVisitTypeDescriptor(
   organizationId: string,
   idempotencyKey: string,
+  body: Record<string, unknown>,
 ): RequestDescriptor {
-  return buildRequestDescriptor('POST', '/api/v1/scheduling/visit-types', {
-    activeOrganization: organizationId,
-    idempotencyKey,
-  });
+  return buildRequestDescriptor(
+    'POST',
+    '/api/v1/scheduling/visit-types',
+    { activeOrganization: organizationId, idempotencyKey },
+    body,
+  );
 }
 
 /**
@@ -164,12 +172,12 @@ export async function createVisitType(
       retryAfterSeconds: undefined,
     });
   }
-  return send<VisitTypeResponse>(createVisitTypeDescriptor(organizationId, crypto.randomUUID()), {
-    body: {
+  return send<VisitTypeResponse>(
+    createVisitTypeDescriptor(organizationId, crypto.randomUUID(), {
       code: normalizeCode(draft.code),
       durationMinutes,
-    },
-  });
+    }),
+  );
 }
 
 /**
@@ -178,17 +186,21 @@ export async function createVisitType(
  * @param resourceCode tenant-local resource code
  * @param organizationId active organization header value
  * @param idempotencyKey unique command key for this user action
+ * @param body request body
  * @returns request descriptor for the add-availability command
  */
 export function addAvailabilityDescriptor(
   resourceCode: string,
   organizationId: string,
   idempotencyKey: string,
+  body: Record<string, unknown>,
 ): RequestDescriptor {
-  const base = buildRequestDescriptor('POST', '/api/v1/scheduling/resources/{code}/availability', {
-    activeOrganization: organizationId,
-    idempotencyKey,
-  });
+  const base = buildRequestDescriptor(
+    'POST',
+    '/api/v1/scheduling/resources/{code}/availability',
+    { activeOrganization: organizationId, idempotencyKey },
+    body,
+  );
   return {
     ...base,
     url: base.url.replace('{code}', encodeURIComponent(normalizeCode(resourceCode))),
@@ -217,13 +229,10 @@ export async function addResourceAvailability(
     });
   }
   return send<AvailabilityResponse>(
-    addAvailabilityDescriptor(resourceCode, organizationId, crypto.randomUUID()),
-    {
-      body: {
-        weekday,
-        startLocal: draft.startLocal.trim(),
-        endLocal: draft.endLocal.trim(),
-      },
-    },
+    addAvailabilityDescriptor(resourceCode, organizationId, crypto.randomUUID(), {
+      weekday,
+      startLocal: draft.startLocal.trim(),
+      endLocal: draft.endLocal.trim(),
+    }),
   );
 }

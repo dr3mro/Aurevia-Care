@@ -227,11 +227,18 @@ const ar: Record<SchedulingAdminMessageKey, string> = {
 
 const bundles: Record<Locale, Record<SchedulingAdminMessageKey, string>> = { en, ar };
 
-/** Assert the English and Arabic bundles expose the same key set. */
-export function assertParity(): void {
+/**
+ * Assert that locale bundles expose the same key set as the canonical list.
+ *
+ * @param bundlesToCheck locale bundles to compare; defaults to the real bundles
+ * @throws when any locale drifts from the canonical key set
+ */
+export function assertParity(
+  bundlesToCheck: Record<Locale, Record<SchedulingAdminMessageKey, string>> = bundles,
+): void {
   const canonical = [...schedulingAdminKeys].sort().join('|');
-  for (const locale of Object.keys(bundles) as Locale[]) {
-    const actual = Object.keys(bundles[locale]).sort().join('|');
+  for (const locale of Object.keys(bundlesToCheck) as Locale[]) {
+    const actual = Object.keys(bundlesToCheck[locale]).sort().join('|');
     if (actual !== canonical) {
       throw new Error(`scheduling admin ${locale} bundle drift: ${actual}`);
     }
@@ -262,7 +269,11 @@ export function schedulingAdminMessage(
   key: SchedulingAdminMessageKey,
   values: Readonly<Record<string, string | number>>,
 ): string {
-  return fillMessagePlaceholders(schedulingAdminText(locale, key), values);
+  const stringValues: Record<string, string> = {};
+  for (const [name, value] of Object.entries(values)) {
+    stringValues[name] = String(value);
+  }
+  return fillMessagePlaceholders(schedulingAdminText(locale, key), stringValues);
 }
 
 /**

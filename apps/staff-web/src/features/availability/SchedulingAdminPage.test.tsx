@@ -1,9 +1,8 @@
 import { Suspense } from 'react';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ActiveOrganizationProvider } from '../../api/activeOrganization';
-import type { RequestDescriptor } from '../../api/client';
 import { TransportError, send } from '../../api/transport';
 import type * as TransportModule from '../../api/transport';
 import { createRoutes } from '../../app/routes';
@@ -21,11 +20,6 @@ vi.mock('../../api/transport', async (importOriginal) => {
 
 const sendMock = vi.mocked(send);
 const org = '00000000-0000-0000-0000-0000000000a1';
-
-function descriptorAt(call: number): RequestDescriptor {
-  return must(sendMock.mock.calls[call])[0];
-}
-
 function wrap(ui: ReactElement, organizationId = org, locale: Locale = 'en') {
   return render(
     <ThemeProvider>
@@ -46,7 +40,7 @@ function transportFailure(kind: ConstructorParameters<typeof TransportError>[0],
   });
 }
 
-function facilitiesPage(items: Array<{ code: string; name: string; timeZone?: string; organizationId?: string }>) {
+function facilitiesPage(items: { code: string; name: string; timeZone?: string; organizationId?: string }[]) {
   return {
     items: items.map((item) => ({
       organizationId: item.organizationId ?? org,
@@ -58,7 +52,7 @@ function facilitiesPage(items: Array<{ code: string; name: string; timeZone?: st
   };
 }
 
-function resources(items: Array<{ id?: string; facilityCode?: string; kind?: 'clinician' | 'room'; code?: string; displayName?: string }>) {
+function resources(items: { id?: string; facilityCode?: string; kind?: 'clinician' | 'room'; code?: string; displayName?: string }[]) {
   return items;
 }
 
@@ -157,9 +151,12 @@ describe('SchedulingAdminPage', () => {
     expect(await screen.findByText('Dr One')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Selected resource' }));
-    expect((screen.getByLabelText('Selected resource') as HTMLInputElement).value).toBe('DR-1');
+    expect(screen.getByLabelText<HTMLInputElement>('Selected resource').value).toBe('DR-1');
   });
 
+});
+
+describe('SchedulingAdminPage commands', () => {
   it('creates a resource and reloads the list', async () => {
     wrap(<SchedulingAdminPage />);
     // load facility
@@ -183,8 +180,8 @@ describe('SchedulingAdminPage', () => {
 
     const post = sendMock.mock.calls.find((call) => call[0].method === 'POST' && call[0].url.includes('/api/v1/scheduling/resources'));
     expect(post).toBeTruthy();
-    expect(must(post)[1]).toEqual({
-      body: { facilityCode: 'MAIN', kind: 'clinician', code: 'DR-1', displayName: 'Dr One' },
+    expect(must(post)[0].body).toEqual({
+      facilityCode: 'MAIN', kind: 'clinician', code: 'DR-1', displayName: 'Dr One',
     });
   });
 
@@ -218,7 +215,7 @@ describe('SchedulingAdminPage', () => {
     expect(screen.getByText('FOLLOW_UP')).toBeTruthy();
     const post = sendMock.mock.calls.find((call) => call[0].url.includes('/api/v1/scheduling/visit-types'));
     expect(post).toBeTruthy();
-    expect(must(post)[1]).toEqual({ body: { code: 'FOLLOW_UP', durationMinutes: 30 } });
+    expect(must(post)[0].body).toEqual({ code: 'FOLLOW_UP', durationMinutes: 30 });
   });
 
   it('shows conflict when visit type is already in use / already exists', async () => {
@@ -254,13 +251,13 @@ describe('SchedulingAdminPage', () => {
 
     expect(await screen.findByText(/Availability window added for DR-1/)).toBeTruthy();
     // shows wall-clock times unchanged (DST-safe weekly local window)
-    expect(screen.getAllByText((_, node) => node?.tagName === 'LI' && (node.textContent?.includes('09:00–17:00') ?? false)).length).toBeGreaterThan(0);
+    expect(screen.getAllByText((_, node) => node?.tagName === 'LI' && (node.textContent.includes('09:00–17:00'))).length).toBeGreaterThan(0);
 
     const post = sendMock.mock.calls.find((call) => call[0].url.includes('/availability'));
     expect(post).toBeTruthy();
     expect(must(post)[0].url).toContain('/api/v1/scheduling/resources/DR-1/availability');
-    expect(must(post)[1]).toEqual({
-      body: { weekday: 1, startLocal: '09:00', endLocal: '17:00' },
+    expect(must(post)[0].body).toEqual({
+      weekday: 1, startLocal: '09:00', endLocal: '17:00',
     });
   });
 
@@ -319,7 +316,18 @@ describe('SchedulingAdminPage', () => {
     expect(await screen.findByText('offline')).toBeTruthy();
   });
 
-  it('ignores empty facility load', async () => {
+  it('shows facility lookup error code when present', async () => {
+    wrap(<SchedulingAdminPage />);
+    sendMock.mockRejectedValueOnce(transportFailure('server', 'FACILITY_LOOKUP_FAILED'));
+    sendMock.mockResolvedValueOnce(resources([]));
+
+    fireEvent.change(screen.getByLabelText('Facility code', { selector: '#scheduling-facility-code' }), { target: { value: 'MAIN' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load resources' }));
+
+    expect(await screen.findByText('server (FACILITY_LOOKUP_FAILED)')).toBeTruthy();
+  });
+
+  it('ignores empty facility load', () => {
     wrap(<SchedulingAdminPage />);
     fireEvent.click(screen.getByRole('button', { name: 'Load resources' }));
     expect(sendMock).not.toHaveBeenCalled();
@@ -332,7 +340,62 @@ describe('SchedulingAdminPage', () => {
   });
 });
 
-  it('clears facility selection when code is blank', async () => {
+describe('SchedulingAdminPage edge cases', () => {
+
+  it('creates a room resource and shows kind in table', async () => {
+    wrap(<SchedulingAdminPage />);
+    sendMock.mockResolvedValueOnce(facilitiesPage([{ code: 'MAIN', name: 'Main', timeZone: 'UTC' }]));
+    sendMock.mockResolvedValueOnce(resources([]));
+    fireEvent.change(screen.getByLabelText('Facility code', { selector: '#scheduling-facility-code' }), { target: { value: 'MAIN' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load resources' }));
+    await waitFor(() => expect(sendMock.mock.calls.length).toBeGreaterThanOrEqual(2));
+
+    sendMock.mockResolvedValueOnce({ id: 'r2', facilityCode: 'MAIN', kind: 'room', code: 'ROOM-A', displayName: 'Room A' });
+    sendMock.mockResolvedValueOnce(resources([{ id: 'r2', facilityCode: 'MAIN', kind: 'room', code: 'ROOM-A', displayName: 'Room A' }]));
+
+    fireEvent.change(screen.getByLabelText('Resource kind'), { target: { value: 'room' } });
+    fireEvent.change(screen.getByLabelText('Resource kind'), { target: { value: 'clinician' } });
+    fireEvent.change(screen.getByLabelText('Resource kind'), { target: { value: 'room' } });
+    fireEvent.change(screen.getByLabelText('Resource code'), { target: { value: 'ROOM-A' } });
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Room A' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create resource' }));
+
+    expect(await screen.findByText('Resource ROOM-A created.')).toBeTruthy();
+    expect(screen.getAllByText('Room').length).toBeGreaterThan(0);
+  });
+
+  it('renders sparse resource fields defensively', async () => {
+    wrap(<SchedulingAdminPage />);
+    sendMock.mockResolvedValueOnce(facilitiesPage([{ code: 'MAIN', name: 'Main', timeZone: 'UTC' }]));
+    sendMock.mockResolvedValueOnce(resources([{}]));
+
+    fireEvent.change(screen.getByLabelText('Facility code', { selector: '#scheduling-facility-code' }), { target: { value: 'MAIN' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load resources' }));
+
+    // row renders with fallbacks
+    expect(await screen.findByRole('button', { name: 'Selected resource' })).toBeTruthy();
+  });
+
+  it('shows visit type command error without code', async () => {
+    wrap(<SchedulingAdminPage />);
+    sendMock.mockRejectedValueOnce(new TransportError('server', { correlationId: undefined, code: undefined, retryAfterSeconds: undefined }));
+    fireEvent.change(screen.getByLabelText('Visit type code'), { target: { value: 'FOLLOW_UP' } });
+    fireEvent.change(screen.getByLabelText('Duration (minutes)'), { target: { value: '30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create visit type' }));
+    expect(await screen.findByText('server')).toBeTruthy();
+  });
+
+  it('shows availability command error without code', async () => {
+    wrap(<SchedulingAdminPage />);
+    await loadFacility('MAIN', 'UTC');
+    fireEvent.change(screen.getByLabelText('Selected resource'), { target: { value: 'DR-1' } });
+    fireEvent.change(screen.getByLabelText('Start (local time)'), { target: { value: '09:00' } });
+    fireEvent.change(screen.getByLabelText('End (local time)'), { target: { value: '17:00' } });
+    sendMock.mockRejectedValueOnce(new TransportError('server', { correlationId: undefined, code: undefined, retryAfterSeconds: undefined }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add availability window' }));
+    expect(await screen.findByText('server')).toBeTruthy();
+  });
+  it('clears facility selection when code is blank', () => {
     wrap(<SchedulingAdminPage />);
     fireEvent.change(screen.getByLabelText('Facility code', { selector: '#scheduling-facility-code' }), { target: { value: '   ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Load resources' }));
@@ -420,7 +483,7 @@ describe('SchedulingAdminPage', () => {
     sendMock.mockResolvedValueOnce({});
     fireEvent.click(screen.getByRole('button', { name: 'Add availability window' }));
     expect(await screen.findByText(/Availability window added for DR-1/)).toBeTruthy();
-    expect(screen.getAllByText((_, node) => node?.tagName === 'LI' && (node.textContent?.includes('Tuesday 08:00–12:00') ?? false)).length).toBeGreaterThan(0);
+    expect(screen.getAllByText((_, node) => node?.tagName === 'LI' && (node.textContent.includes('Tuesday 08:00–12:00'))).length).toBeGreaterThan(0);
   });
 
   it('shows resource command error without code', async () => {
@@ -432,3 +495,28 @@ describe('SchedulingAdminPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create resource' }));
     expect(await screen.findByText('server')).toBeTruthy();
   });
+
+  it('shows validation error for invalid weekday', async () => {
+    wrap(<SchedulingAdminPage />);
+    await loadFacility('MAIN', 'UTC');
+    fireEvent.change(screen.getByLabelText('Selected resource'), { target: { value: 'DR-1' } });
+    fireEvent.change(screen.getByLabelText('Weekday'), { target: { value: '0' } });
+    fireEvent.change(screen.getByLabelText('Start (local time)'), { target: { value: '09:00' } });
+    fireEvent.change(screen.getByLabelText('End (local time)'), { target: { value: '17:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add availability window' }));
+    expect(await screen.findByText('Correct the highlighted fields before continuing.')).toBeTruthy();
+    expect(screen.getAllByText(/Select a weekday/).length).toBeGreaterThan(0);
+  });
+
+  it('renders an unexpected weekday value defensively', async () => {
+    wrap(<SchedulingAdminPage />);
+    await loadFacility('MAIN', 'UTC');
+    fireEvent.change(screen.getByLabelText('Selected resource'), { target: { value: 'DR-1' } });
+    fireEvent.change(screen.getByLabelText('Start (local time)'), { target: { value: '09:00' } });
+    fireEvent.change(screen.getByLabelText('End (local time)'), { target: { value: '17:00' } });
+    sendMock.mockResolvedValueOnce({ facilityCode: 'MAIN', resourceCode: 'DR-1', weekday: 9, startLocal: '09:00', endLocal: '17:00' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add availability window' }));
+    expect(await screen.findByText(/Availability window added for DR-1/)).toBeTruthy();
+    expect(screen.getAllByText((_, node) => node?.tagName === 'LI' && (node.textContent.includes('9 09:00–17:00'))).length).toBeGreaterThan(0);
+  });
+});

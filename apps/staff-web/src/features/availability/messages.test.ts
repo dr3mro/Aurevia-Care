@@ -40,4 +40,13 @@ describe('scheduling admin messages', () => {
     expect(bookingRuleText('en', 'ruleWindowOrder')).toContain('end time');
     expect(validationText('en', 'errorDurationMinutes')).toContain('5 to 480');
   });
+
+  it('reports locale bundle drift', () => {
+    expect(() =>
+      assertParity({
+        en: { pageTitle: 'only-one' } as never,
+        ar: { pageTitle: 'only-one' } as never,
+      }),
+    ).toThrow(/scheduling admin .* bundle drift/);
+  });
 });
