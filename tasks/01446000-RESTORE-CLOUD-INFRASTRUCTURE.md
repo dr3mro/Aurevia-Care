@@ -1,5 +1,6 @@
-- [ ] RESTORE-CLOUD-INFRASTRUCTURE · Restore the infrastructure code for ECS, RDS and private S3
-  - attempts: 3
+- [-] RESTORE-CLOUD-INFRASTRUCTURE · Restore the infrastructure code for ECS, RDS and private S3
+  - agent: swarm-10
+  - attempts: 4
   - priority: high
   - requirements: OPS-02, OPS-04, OPS-06, WEB-01
   - scope: infra/cloud
