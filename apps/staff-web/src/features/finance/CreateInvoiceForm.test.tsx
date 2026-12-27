@@ -169,9 +169,14 @@ describe('CreateInvoiceForm', () => {
 
     fireEvent.click(screen.getByRole('button', { name: financeText('ar', 'createDraft') }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-    expect(onSubmit.mock.calls[0]?.[0].items).toEqual([
-      { description: 'A', quantity: 1, unitAmountMinor: 100 },
-      { description: 'B', quantity: 3, unitAmountMinor: 200 },
-    ]);
+    expect(onSubmit).toHaveBeenCalledWith({
+      patientId: 'p-1',
+      currency: 'USD',
+      serviceReference: null,
+      items: [
+        { description: 'A', quantity: 1, unitAmountMinor: 100 },
+        { description: 'B', quantity: 3, unitAmountMinor: 200 },
+      ],
+    });
   });
 });

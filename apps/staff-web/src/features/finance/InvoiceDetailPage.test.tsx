@@ -88,6 +88,31 @@ describe('InvoiceDetailPage states and content', () => {
     expect(await screen.findByText(stateViewText('en', 'forbidden'))).toBeTruthy();
   });
 
+  it.each(['server', 'timeout', 'offline', 'invalid', 'rate-limited'] as const)(
+    'shows the %s error state on initial load',
+    async (kind) => {
+      sendMock.mockRejectedValueOnce(failure(kind, `corr-${kind}`));
+
+      render(element());
+      expect(await screen.findByText(stateViewText('en', 'error'))).toBeTruthy();
+      expect(screen.getByText(`corr-${kind}`)).toBeTruthy();
+    },
+  );
+
+  it('shows the session-expired state on initial load', async () => {
+    sendMock.mockRejectedValueOnce(failure('session-expired'));
+
+    render(element());
+    expect(await screen.findByText(stateViewText('en', 'sessionExpired'))).toBeTruthy();
+  });
+
+  it('shows the conflict state on initial load', async () => {
+    sendMock.mockRejectedValueOnce(failure('conflict', 'corr-conflict-load'));
+
+    render(element());
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+  });
+
   it('renders itemized lines, balance and the linked payment and refund ledger', async () => {
     render(element());
 

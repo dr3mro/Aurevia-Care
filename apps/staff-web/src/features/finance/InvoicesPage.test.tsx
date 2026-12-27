@@ -117,6 +117,13 @@ describe('InvoicesPage states', () => {
     wrap();
     expect(await screen.findByText(stateViewText('en', 'sessionExpired'))).toBeTruthy();
   });
+
+  it('shows the conflict state when the list read is stale', async () => {
+    sendMock.mockRejectedValueOnce(failure('conflict', 'corr-conflict-list'));
+
+    wrap();
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+  });
 });
 
 describe('InvoicesPage list', () => {

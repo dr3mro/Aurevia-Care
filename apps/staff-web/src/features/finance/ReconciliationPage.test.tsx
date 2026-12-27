@@ -101,6 +101,13 @@ describe('ReconciliationPage states', () => {
     expect(await screen.findByText(stateViewText('en', 'sessionExpired'))).toBeTruthy();
   });
 
+  it('shows the conflict state when the reconciliation read is stale', async () => {
+    sendMock.mockRejectedValueOnce(failure('conflict', 'corr-conflict-recon'));
+
+    wrap();
+    expect(await screen.findByText(stateViewText('en', 'conflict'))).toBeTruthy();
+  });
+
   it('clears previous rows when the active organization changes', async () => {
     sendMock.mockResolvedValue(syntheticReconciliation());
     const view = wrap();
