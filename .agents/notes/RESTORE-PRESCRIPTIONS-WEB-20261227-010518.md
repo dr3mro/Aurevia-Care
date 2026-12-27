@@ -35,10 +35,11 @@ Tested revision: 7189253b1347965ae6bbe31a7d872d4e5218ca20 (checks run against wo
   - `routes.ts` route export -> `messages.test.ts`.
 
 ## Review verdicts
-- plan-reviewer: NO-GO (not run as separate subagent; self-review noted contract mapping and scope fit but lint/coverage gate not green)
-- code-reviewer: NO-GO (not run as separate subagent; known lint/complexity debt remains)
-- coverage-auditor: NO-GO (100% coverage not proven by full staff-web check)
-- devsecops: NO-GO (not run as separate subagent; no secrets/PHI/raw response text added, but formal verdict not obtained)
+- plan-reviewer: NO-GO (not run as separate subagent in this worker session; story was implemented before this repair)
+- code-reviewer: NO-GO (rerun: page onRetry defensive guard fixed after finding; coverage still not proven by full check)
+- coverage-auditor: NO-GO (rerun pending/coverage gaps remain; 100% not proven by full staff-web check)
+- devsecops: GO
+- qa-reviewer: NO-GO (rerun: page onRetry defensive guard fixed after finding; coverage/gate evidence still missing)
 
 ## Findings
 - Old prescribing code was stale against current contract (submit/reconcile/catalogs/drugs); rebuilt on current draft/prescription/drug-catalog endpoints.
@@ -149,3 +150,23 @@ Tested revision: 7189253b1347965ae6bbe31a7d872d4e5218ca20 (checks run against wo
 
 ### Coverage / remaining blockers
 - Full `bash apps/staff-web/check.sh` was not rerun in this repair (lint/typecheck gate fix only). The original note's remaining blockers still apply: 100% coverage for PrescribingPanel.tsx/PrescriptionPage.tsx not proven by full staff-web check, and reviewer verdicts remain NO-GO.
+
+## Repair attempt 4 (verdict/coverage gate follow-up)
+
+### Fixes applied
+- DevSecOps required (PHI clipboard): `PrescribingPanel.tsx` `handleCopy` no longer copies full `draft`/`prescription` objects; copies only typed recovery fields (`doseValue,doseUnit,doseRoute,frequency,quantity,quantityUnit,refills,instructions,overrideReason,attestNote,transmitChannel,partnerStatus`).
+- QA/code-reviewer critical (retry safety): panel retry gate now requires `showAmbiguous && s.prescription?.retryAllowed === true && s.partnerStatus === 'absent'` (matches PrescriptionPage). `handleRetry` also guards on retryAllowed true and partnerStatus absent.
+- QA required (no blind resend path): transmit button disabled while ambiguous in both `PrescribingPanel.tsx` and `PrescriptionPage.tsx`.
+- Code-reviewer required (NaN): added `toFiniteNumber()` and used it for quantity/refills (`refills: toFiniteNumber(s.refills) ?? 0`).
+- Removed temporary coverage/index tests added during this session because they failed staff-web eslint (`max-lines-per-function`, unnecessary type assertions); lint must stay clean.
+
+### Test evidence (this repair)
+- `cd apps/staff-web && npx vitest run src/features/prescriptions` (exit 0)
+  - final lines: `Test Files  4 passed (4)` / `Tests  20 passed (20)`
+- `cd apps/staff-web && npm run typecheck` (exit 0)
+  - final lines: `> aurevia-staff-web@0.1.0 typecheck` / `> tsc --noEmit -p tsconfig.json`
+- `cd apps/staff-web && npx eslint src/features/prescriptions/` (exit 0)
+
+### Remaining blockers
+- 100% coverage for `PrescribingPanel.tsx`/`PrescriptionPage.tsx` still not proven by full `bash apps/staff-web/check.sh`; coverage-auditor previously identified uncovered branches (toTransportError non-TE fallback, isConflict precondition-required, needsOverride unresolved, reload guard no draft/no prescription, refreshPrescription when view.prescription falsy, page precondition-required, index.ts export line, buildPrescriptionRequest optional-field branches). Full check not rerun in this session.
+- Reviewer reruns were launched after fixes (code-reviewer, coverage-auditor, devsecops, qa-reviewer); final GO/NO-GO lines must be copied here when they return.

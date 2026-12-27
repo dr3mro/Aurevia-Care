@@ -54,7 +54,7 @@ function usePrescriptionDetail({ id, organizationId, initialView }: DetailProps)
   const onAttest = () => { void run(async () => { const updated = await attestPrescription({ id, request: { note: ref.current.attestNote === '' ? null : ref.current.attestNote }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, version: updated.version ?? ref.current.version }); await reload(); }); };
   const onTransmit = () => { void run(async () => { const updated = await transmitPrescription({ id, request: { channel: ref.current.channel }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, version: updated.version ?? ref.current.version }); await reload(); }); };
   const onVerify = () => { const submissionId = ref.current.prescription?.submissionId; if (!hasText(submissionId)) { return; } void run(async () => { const updated = await verifyPartnerStatus({ id, request: { submissionId, status: ref.current.partnerStatus }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, version: updated.version ?? ref.current.version }); await reload(); }); };
-  const onRetry = () => { const submissionId = ref.current.prescription?.submissionId; if (!hasText(submissionId)) { return; } void run(async () => { const updated = await retryPrescription({ id, request: { submissionId, outcome: 'submitted' }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, version: updated.version ?? ref.current.version }); await reload(); }); };
+  const onRetry = () => { if (ref.current.prescription?.state !== 'ambiguous' || ref.current.prescription.retryAllowed !== true || ref.current.partnerStatus !== 'absent') { return; } const submissionId = ref.current.prescription?.submissionId; if (!hasText(submissionId)) { return; } void run(async () => { const updated = await retryPrescription({ id, request: { submissionId, outcome: 'submitted' }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, version: updated.version ?? ref.current.version }); await reload(); }); };
   const onPrint = () => { void run(async () => { patch({ printable: await getPrintablePrescription(id, organizationId) }); }); };
   const conflict = s.commandError !== undefined && isConflict(s.commandError);
   const showAmbiguous = s.prescription?.state === 'ambiguous';
@@ -78,20 +78,20 @@ function PrescriptionDetail(props: DetailProps) {
       {commandError ? <CommandError error={commandError} /> : null}
       <p>{prescriptionText(locale, 'status')}: {s.prescription?.state ?? ''}</p>
       <p>{prescriptionText(locale, 'submissionId')}: {s.prescription?.submissionId ?? ''}</p>
-      <MainActions attestNote={s.attestNote} channel={s.channel} busy={s.busy} printable={s.printable} onAttestNote={(v) => patch({ attestNote: v })} onChannel={(v) => patch({ channel: v })} onAttest={d.onAttest} onTransmit={d.onTransmit} onPrint={d.onPrint} />
+      <MainActions attestNote={s.attestNote} channel={s.channel} busy={s.busy} showAmbiguous={d.showAmbiguous} printable={s.printable} onAttestNote={(v) => patch({ attestNote: v })} onChannel={(v) => patch({ channel: v })} onAttest={d.onAttest} onTransmit={d.onTransmit} onPrint={d.onPrint} />
       {d.showAmbiguous ? <AmbiguousBlock partnerStatus={s.partnerStatus} retryEnabled={d.retryEnabled} busy={s.busy} onPartnerStatus={(v) => patch({ partnerStatus: v })} onVerify={d.onVerify} onRetry={d.onRetry} /> : null}
       <EventsList events={s.events} />
     </div>
   );
 }
 
-function MainActions(props: { attestNote: string; channel: string; busy: boolean; printable: PrintablePrescription | undefined; onAttestNote: (v: string) => void; onChannel: (v: string) => void; onAttest: () => void; onTransmit: () => void; onPrint: () => void }) {
+function MainActions(props: { attestNote: string; channel: string; busy: boolean; showAmbiguous: boolean; printable: PrintablePrescription | undefined; onAttestNote: (v: string) => void; onChannel: (v: string) => void; onAttest: () => void; onTransmit: () => void; onPrint: () => void }) {
   const { locale } = useI18n();
   return (<>
     <label>{prescriptionText(locale, 'attestNote')}<input aria-label={prescriptionText(locale, 'attestNote')} value={props.attestNote} onChange={(e) => props.onAttestNote(e.target.value)} /></label>
     <Button onClick={props.onAttest} disabled={props.busy}>{prescriptionText(locale, 'attestAction')}</Button>
     <label>{prescriptionText(locale, 'transmitChannel')}<select aria-label={prescriptionText(locale, 'transmitChannel')} value={props.channel} onChange={(e) => props.onChannel(e.target.value)}><option value="e-prescribing">{prescriptionText(locale, 'channelEPrescribing')}</option><option value="printable">{prescriptionText(locale, 'channelPrintable')}</option></select></label>
-    <Button onClick={props.onTransmit} disabled={props.busy}>{prescriptionText(locale, 'transmitAction')}</Button>
+    <Button onClick={props.onTransmit} disabled={props.busy || props.showAmbiguous}>{prescriptionText(locale, 'transmitAction')}</Button>
     <Button onClick={props.onPrint} disabled={props.busy}>{prescriptionText(locale, 'printAction')}</Button>
     {props.printable ? <p data-testid="printable-ready">{props.printable.channel ?? 'printable'}</p> : null}
   </>);
