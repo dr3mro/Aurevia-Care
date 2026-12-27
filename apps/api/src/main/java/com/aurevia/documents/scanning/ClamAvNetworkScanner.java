@@ -156,17 +156,21 @@ public final class ClamAvNetworkScanner implements MalwareScanner {
 
     static ScanReport parseResponse(String version, String checksum, Instant scannedAt, String response) {
         String normalized = Objects.requireNonNull(response, "response").trim();
-        if (normalized.endsWith(" OK")) {
+        if ("stream: OK".equals(normalized)) {
             return new ScanReport(ENGINE, version, checksum, true, scannedAt, normalized);
         }
-        if (normalized.endsWith(" FOUND")) {
+        if (normalized.startsWith("stream: ") && normalized.endsWith(" FOUND")
+                && normalized.length() > "stream:  FOUND".length()) {
             return new ScanReport(ENGINE, version, checksum, false, scannedAt, normalized);
         }
-        if (normalized.endsWith(" ERROR")) {
+        if (normalized.startsWith("stream: ") && normalized.endsWith(" ERROR")
+                && normalized.length() > "stream:  ERROR".length()) {
             throw new ScanUnavailableException("clamav reported an error: " + normalized);
         }
         throw new ScanUnavailableException("clamav returned an unrecognized response: " + normalized);
     }
+
+    static final int MAX_RESPONSE_BYTES = 4096;
 
     static String readResponse(InputStream in) throws IOException {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
@@ -175,7 +179,13 @@ public final class ClamAvNetworkScanner implements MalwareScanner {
             if (value == 0) {
                 break;
             }
+            if (buffer.size() >= MAX_RESPONSE_BYTES) {
+                throw new ScanUnavailableException("clamav response exceeded " + MAX_RESPONSE_BYTES + " bytes");
+            }
             buffer.write(value);
+        }
+        if (buffer.size() == 0) {
+            return "";
         }
         return buffer.toString(StandardCharsets.UTF_8).trim();
     }

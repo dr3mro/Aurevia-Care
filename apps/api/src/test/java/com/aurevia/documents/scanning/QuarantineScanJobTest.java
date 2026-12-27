@@ -80,6 +80,7 @@ final class QuarantineScanJobTest {
         Fixture fixture = new Fixture();
         byte[] payload = "clean-pdf-content".getBytes(StandardCharsets.UTF_8);
         Artifact quarantined = fixture.upload(payload);
+        fixture.scannerAdapter.allow(quarantined.checksum());
 
         Optional<ScanReport> report = fixture.job.scan(fixture.scanner, quarantined, payload,
                 quarantined.version());
@@ -148,6 +149,9 @@ final class QuarantineScanJobTest {
         Fixture fixture = new Fixture();
         byte[] payload = "clean-pdf-content".getBytes(StandardCharsets.UTF_8);
         Artifact quarantined = fixture.upload(payload);
+        // Configure a clean verdict so the scanner produces a report and the job
+        // attempts to record it; authorization must still deny the staff actor.
+        fixture.scannerAdapter.allow(quarantined.checksum());
         Actor staff = Actor.staff(ORG, "staff-a", "clinical_assistant");
 
         ApiException denied = assertThrows(ApiException.class,

@@ -181,7 +181,7 @@ final class ClamAvNetworkScannerTest {
         ScanReport found = ClamAvNetworkScanner.parseResponse("v1", "abc", NOW, "stream: EICAR FOUND");
         assertFalse(found.clean());
         assertThrows(ScanUnavailableException.class,
-                () -> ClamAvNetworkScanner.parseResponse("v1", "abc", NOW, "stream: ERROR"));
+                () -> ClamAvNetworkScanner.parseResponse("v1", "abc", NOW, "stream: lstat() failed: ERROR"));
         assertThrows(NullPointerException.class,
                 () -> ClamAvNetworkScanner.parseResponse("v1", "abc", NOW, null));
 
@@ -189,6 +189,46 @@ final class ClamAvNetworkScannerTest {
                 new ByteArrayInputStream("hello\0ignored".getBytes(StandardCharsets.UTF_8))));
         assertEquals("hello", ClamAvNetworkScanner.readResponse(
                 new ByteArrayInputStream("hello".getBytes(StandardCharsets.UTF_8))));
+    }
+
+    /**
+     * Near-miss or malformed scan responses fail closed instead of being treated as clean.
+     */
+    @Test
+    void malformedResponseShapesAreRejected() {
+        assertThrows(ScanUnavailableException.class,
+                () -> ClamAvNetworkScanner.parseResponse("v1", "abc", NOW, "NOT OK"));
+        assertThrows(ScanUnavailableException.class,
+                () -> ClamAvNetworkScanner.parseResponse("v1", "abc", NOW, "OK"));
+        assertThrows(ScanUnavailableException.class,
+                () -> ClamAvNetworkScanner.parseResponse("v1", "abc", NOW, "stream: OK extra"));
+        assertThrows(ScanUnavailableException.class,
+                () -> ClamAvNetworkScanner.parseResponse("v1", "abc", NOW, "prefix stream: OK"));
+        assertThrows(ScanUnavailableException.class,
+                () -> ClamAvNetworkScanner.parseResponse("v1", "abc", NOW, "stream: FOUND"));
+        assertThrows(ScanUnavailableException.class,
+                () -> ClamAvNetworkScanner.parseResponse("v1", "abc", NOW, "stream: ERROR"));
+        assertThrows(ScanUnavailableException.class,
+                () -> ClamAvNetworkScanner.parseResponse("v1", "abc", NOW, "something OK"));
+        assertThrows(ScanUnavailableException.class,
+                () -> ClamAvNetworkScanner.parseResponse("v1", "abc", NOW, "stream: not-ok"));
+    }
+
+    /**
+     * Oversized scanner responses are rejected to prevent unbounded memory use.
+     */
+    @Test
+    void oversizedResponseIsRejected() throws Exception {
+        byte[] oversized = new byte[ClamAvNetworkScanner.MAX_RESPONSE_BYTES + 1];
+        java.util.Arrays.fill(oversized, (byte) 'A');
+        ScanUnavailableException error = assertThrows(ScanUnavailableException.class,
+                () -> ClamAvNetworkScanner.readResponse(new ByteArrayInputStream(oversized)));
+        assertTrue(error.getMessage().contains("exceeded"));
+
+        byte[] exact = new byte[ClamAvNetworkScanner.MAX_RESPONSE_BYTES];
+        java.util.Arrays.fill(exact, (byte) 'B');
+        assertEquals("B".repeat(ClamAvNetworkScanner.MAX_RESPONSE_BYTES),
+                ClamAvNetworkScanner.readResponse(new ByteArrayInputStream(exact)));
     }
 
     /**
