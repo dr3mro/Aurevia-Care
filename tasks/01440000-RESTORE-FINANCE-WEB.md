@@ -1,5 +1,6 @@
-- [-] RESTORE-FINANCE-WEB · Staff web: restore the finance screens (invoices, payments, refunds, reconciliation)
-  - agent: swarm-7
+- [x] RESTORE-FINANCE-WEB · Staff web: restore the finance screens (invoices, payments, refunds, reconciliation)
+  - pr: #2166
+  - evidence: PR #2166; integrator ran scripts/integrator-gate.sh on the merge result (tool evidence); Delivery re-verifies main after the push; notes in docs/swarm/RESTORE-FINANCE-WEB.md; simulated review only
   - attempts: 4
   - priority: high
   - requirements: FIN-01, PRD-04, WEB-09

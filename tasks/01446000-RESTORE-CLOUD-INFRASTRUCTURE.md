@@ -1,5 +1,6 @@
-- [-] RESTORE-CLOUD-INFRASTRUCTURE · Restore the infrastructure code for ECS, RDS and private S3
-  - agent: swarm-10
+- [x] RESTORE-CLOUD-INFRASTRUCTURE · Restore the infrastructure code for ECS, RDS and private S3
+  - pr: #2164
+  - evidence: PR #2164; integrator ran scripts/integrator-gate.sh on the merge result (tool evidence); Delivery re-verifies main after the push; notes in docs/swarm/RESTORE-CLOUD-INFRASTRUCTURE.md; simulated review only
   - attempts: 4
   - priority: high
   - requirements: OPS-02, OPS-04, OPS-06, WEB-01
