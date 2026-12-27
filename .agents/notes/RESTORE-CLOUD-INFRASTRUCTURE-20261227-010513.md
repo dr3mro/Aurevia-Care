@@ -60,6 +60,7 @@ Commands run (from /__w/Aurevia-Care/Aurevia-Care):
 - code-reviewer: GO (recheck after fixes)
 - coverage-auditor: GO (recheck after fixes)
 - devsecops: GO
+- qa-reviewer: GO (infra/cloud scope; acceptance criteria traced to Terraform/policy-check evidence)
 
 ## Coverage
 
