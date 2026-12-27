@@ -44,6 +44,7 @@ Scope is a single integration test (no production code changed). No new producti
 - code-reviewer: GO (test-only change; fixes align assertions with actual authorization/tenant scoping; no workaround for missing sender-side status/revoke link)
 - coverage-auditor: GO (single scenario covers all four orgs and every required step; no production branch added)
 - devsecops: GO (synthetic data only; no credentials/PHI; RLS/tenant isolation exercised by cross-tenant 404 assertions)
+- qa-reviewer: GO (independent matrix confirms 4-org HTTP+Flyway+Postgres journey, per-step cross-tenant unreadability, revoke blocks retrieval + isolation, and missing sender-side status/revoke recorded as task request without workaround)
 
 ## Findings
 
