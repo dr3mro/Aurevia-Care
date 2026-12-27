@@ -1,6 +1,7 @@
-- [ ] CHART-DOCUMENTS-WEB · Staff web: upload, preview, link and void chart documents
+- [-] CHART-DOCUMENTS-WEB · Staff web: upload, preview, link and void chart documents
+  - agent: swarm-10
+  - attempts: 1
   - priority: normal
-  - attempts: 0
   - requirements: CLN-07, ARC-06, WEB-09
   - scope: apps/staff-web/src/features/documents
   - details:
