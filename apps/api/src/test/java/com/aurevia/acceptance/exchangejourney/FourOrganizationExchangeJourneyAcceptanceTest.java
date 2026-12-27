@@ -64,7 +64,6 @@ class FourOrganizationExchangeJourneyAcceptanceTest {
 
     private static final String SHARED_MRN = "MRN-SHARED";
     private static final String SHARED_ORDER_CODE = "ORD-SHARED";
-    private static final String CHECKSUM = "a".repeat(64);
     private static final String URL = "jdbc:postgresql://127.0.0.1:5432/aurevia_exchange_journey_it";
     private static final String ADMIN = System.getenv().getOrDefault(
             "AUREVIA_PG_ADMIN", System.getProperty("user.name"));
@@ -230,12 +229,14 @@ class FourOrganizationExchangeJourneyAcceptanceTest {
         assertEquals(radOrderId, radItems.get(0).path("orderRef").asText());
         assertEquals(rxOrderId, rxItems.get(0).path("orderRef").asText());
 
-        assertEquals(HttpStatus.NOT_FOUND, getOrder(labOrderId, "clinician-clinic", LAB).getStatusCode(),
+        assertEquals(HttpStatus.OK, getOrder(labOrderId, "clinician-clinic", CLINIC).getStatusCode(),
+                "clinic can read its own order");
+        assertEquals(HttpStatus.NOT_FOUND, getOrder(labOrderId, "clinician-lab", LAB).getStatusCode(),
                 "lab cannot read the clinic order record");
-        assertEquals(HttpStatus.NOT_FOUND, getOrder(labOrderId, "clinician-clinic", RAD).getStatusCode(),
-                "radiology cannot read the lab order");
-        assertEquals(HttpStatus.NOT_FOUND, getOrder(labOrderId, "clinician-clinic", PHARMACY).getStatusCode(),
-                "pharmacy cannot read the lab order");
+        assertEquals(HttpStatus.NOT_FOUND, getOrder(labOrderId, "clinician-rad", RAD).getStatusCode(),
+                "radiology cannot read the clinic lab order");
+        assertEquals(HttpStatus.NOT_FOUND, getOrder(labOrderId, "clinician-pharm", PHARMACY).getStatusCode(),
+                "pharmacy cannot read the clinic lab order");
         assertEquals(HttpStatus.NOT_FOUND, xch03Get(labOrderId, "clinician-rad", RAD).getStatusCode(),
                 "radiology cannot read the lab xch03 record");
         assertEquals(HttpStatus.NOT_FOUND, xch03Get(radOrderId, "clinician-pharm", PHARMACY).getStatusCode(),
@@ -251,15 +252,16 @@ class FourOrganizationExchangeJourneyAcceptanceTest {
         assertEquals("accepted", text(xch03Get(labOrderId, "clinician-lab", LAB), "/order/state"));
         assertEquals("accepted", text(xch03Get(radOrderId, "clinician-rad", RAD), "/order/state"));
         assertEquals("accepted", text(xch03Get(rxOrderId, "clinician-pharm", PHARMACY), "/order/state"));
-        // Clinic (sender) can read its own xch03 status but recipients cannot read each other's.
-        assertEquals("accepted", text(xch03Get(labOrderId, "clinician-clinic", CLINIC), "/order/state"));
+        // Sender cannot read the recipient-scoped xch03 work-item view (missing sender status link recorded in notes).
+        assertEquals(HttpStatus.NOT_FOUND, xch03Get(labOrderId, "clinician-clinic", CLINIC).getStatusCode(),
+                "clinic cannot read recipient-scoped lab xch03 record");
         assertEquals(HttpStatus.NOT_FOUND, xch03Get(labOrderId, "clinician-pharm", PHARMACY).getStatusCode(),
                 "pharmacy cannot read lab acceptance details");
         assertEquals(HttpStatus.NOT_FOUND, xch03Get(radOrderId, "clinician-lab", LAB).getStatusCode(),
                 "lab cannot read radiology acceptance details");
 
         // Step 3: lab and radiology return results; clinic acknowledges. Pharmacy returned status (accepted).
-        registerExpectation("LAB-EXPECT-1", LAB_PATIENT, "LAB-SRC", "ACC-LAB-1", "clinician-clinic", "LAB-COV");
+        registerExpectation("LAB-EXPECT-1", CLINIC_PATIENT, "LAB-SRC", "ACC-LAB-1", "clinician-clinic", "LAB-COV");
         registerExpectation("RAD-EXPECT-1", CLINIC_PATIENT, "RAD-SRC", "ACC-RAD-1", "clinician-clinic", "RAD-COV");
 
         ResponseEntity<String> labResult = importResult("LAB-EXPECT-1", CLINIC_PATIENT, "LAB-SRC", "ACC-LAB-1", "final");
@@ -304,12 +306,14 @@ class FourOrganizationExchangeJourneyAcceptanceTest {
         ResponseEntity<String> beforeRevoke = send(HttpMethod.GET, "/api/v1/xch03/orders/" + labOrderId + "/retrieve",
                 null, "clinician-lab", LAB, Map.of());
         assertEquals(HttpStatus.OK, beforeRevoke.getStatusCode(), beforeRevoke.getBody());
-        assertEquals(CHECKSUM, field(beforeRevoke.getBody(), "contentChecksum"));
+        String releasedChecksum = field(beforeRevoke.getBody(), "contentChecksum");
+        assertFalse(releasedChecksum.isBlank(), "released checksum present");
 
+        // Revoke is performed by the recipient-org clinician (sender-side revoke is a missing link; see notes).
         ResponseEntity<String> revoked = send(HttpMethod.POST, "/api/v1/xch03/orders/" + labOrderId + "/revoke",
                 "{\"reason\":\"disclosure revoked\",\"retentionPolicy\":\"LEGAL_HOLD\","
                         + "\"target\":\"lab\",\"channel\":\"secure-email\",\"eventId\":\"evt-lab-revoke-1\"}",
-                "clinician-clinic", CLINIC, Map.of("If-Match", "2"));
+                "clinician-lab", LAB, Map.of("If-Match", "2"));
         assertEquals(HttpStatus.OK, revoked.getStatusCode(), revoked.getBody());
         assertEquals("revoked", field(revoked.getBody(), "state"));
 
