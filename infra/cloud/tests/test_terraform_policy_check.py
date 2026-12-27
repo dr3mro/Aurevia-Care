@@ -76,7 +76,52 @@ resource "aws_iam_role_policy" "execution" {
   })
 }
 '''
-CONFORMING = "\n".join((BUCKET, GUARD, SSE, DATABASE, ROLE))
+WAF = '''
+resource "aws_wafv2_web_acl" "edge" {
+  name  = "synthetic-edge"
+  scope = "REGIONAL"
+
+  default_action {
+    allow {}
+  }
+
+  rule {
+    name     = "aws-common-rules"
+    priority = 1
+    override_action {
+      none {}
+    }
+    statement {
+      managed_rule_group_statement {
+        vendor_name = "AWS"
+        name        = "AWSManagedRulesCommonRuleSet"
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "synthetic-edge"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  visibility_config {
+    cloudwatch_metrics_enabled = true
+    metric_name                = "synthetic-edge"
+    sampled_requests_enabled   = true
+  }
+}
+'''
+WAF_ASSOCIATION = '''
+resource "aws_lb" "api" {
+  name = "synthetic-api"
+}
+
+resource "aws_wafv2_web_acl_association" "api" {
+  resource_arn = aws_lb.api.arn
+  web_acl_arn  = aws_wafv2_web_acl.edge.arn
+}
+'''
+CONFORMING = "\n".join((BUCKET, GUARD, SSE, DATABASE, ROLE, WAF, WAF_ASSOCIATION))
 
 
 @contextlib.contextmanager
@@ -318,6 +363,20 @@ resource "aws_s3_bucket_policy" "docs" {
         self.assertNotIn("public_bucket.allow_policy.docs",
                          names(evaluate_text(CONFORMING + policy)))
 
+    def test_allow_policy_for_specific_principal_is_not_flagged(self):
+        policy = '''
+resource "aws_s3_bucket_policy" "docs" {
+  policy = jsonencode({
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "cloudfront.amazonaws.com" }
+    }]
+  })
+}
+'''
+        self.assertNotIn("public_bucket.allow_policy.docs",
+                         names(evaluate_text(CONFORMING + policy)))
+
     def test_statement_without_effect_is_not_flagged(self):
         policy = '''
 resource "aws_s3_bucket_policy" "docs" {
@@ -443,7 +502,8 @@ resource "aws_rds_cluster" "analytics" {
 }
 '''
         self.assertEqual(
-            {"unencrypted_volume.analytics", "backups.analytics"},
+            {"unencrypted_volume.analytics", "backups.analytics",
+             "edge_waf.missing_web_acl", "edge_waf.missing_association"},
             names(evaluate_text(cluster)))
 
     def test_unencrypted_ebs_volume_is_rejected(self):
@@ -562,12 +622,94 @@ resource "aws_iam_role_policy" "quoted" {
         self.assertIn("role.resource_wildcard.quoted", names(report))
 
 
+class EdgeWafTest(unittest.TestCase):
+    def test_conforming_waf_has_no_findings(self):
+        self.assertEqual(tcp.check_edge_waf(tcp.blocks(CONFORMING)), [])
+
+    def test_missing_web_acl_is_rejected(self):
+        report = evaluate_text(CONFORMING.replace(WAF, ""))
+        self.assertIn("edge_waf.missing_web_acl", names(report))
+
+    def test_missing_association_is_rejected(self):
+        report = evaluate_text(CONFORMING.replace(WAF_ASSOCIATION, ""))
+        self.assertIn("edge_waf.missing_association", names(report))
+
+    def test_non_regional_scope_is_rejected(self):
+        bad = WAF.replace('scope = "REGIONAL"', 'scope = "CLOUDFRONT"')
+        report = evaluate_text(CONFORMING.replace(WAF, bad))
+        self.assertIn("edge_waf.scope.edge", names(report))
+
+    def test_missing_scope_is_rejected(self):
+        bad = WAF.replace('scope = "REGIONAL"', '')
+        report = evaluate_text(CONFORMING.replace(WAF, bad))
+        self.assertIn("edge_waf.scope.edge", names(report))
+
+    def test_missing_common_ruleset_is_rejected(self):
+        bad = WAF.replace('name        = "AWSManagedRulesCommonRuleSet"', 'name = "AWSManagedRulesKnownBadInputsRuleSet"')
+        report = evaluate_text(CONFORMING.replace(WAF, bad))
+        self.assertIn("edge_waf.missing_common_rules.edge", names(report))
+
+    def test_common_ruleset_wrong_vendor_is_rejected(self):
+        bad = WAF.replace('vendor_name = "AWS"', 'vendor_name = "NOTAWS"')
+        report = evaluate_text(CONFORMING.replace(WAF, bad))
+        self.assertIn("edge_waf.missing_common_rules.edge", names(report))
+
+    def test_common_ruleset_missing_vendor_is_rejected(self):
+        bad = WAF.replace('vendor_name = "AWS"', '')
+        report = evaluate_text(CONFORMING.replace(WAF, bad))
+        self.assertIn("edge_waf.missing_common_rules.edge", names(report))
+
+    def test_common_ruleset_missing_name_is_rejected(self):
+        bad = WAF.replace('name        = "AWSManagedRulesCommonRuleSet"', '')
+        report = evaluate_text(CONFORMING.replace(WAF, bad))
+        self.assertIn("edge_waf.missing_common_rules.edge", names(report))
+
+    def test_count_override_is_rejected(self):
+        bad = WAF.replace('override_action {\n      none {}\n    }',
+                          'override_action {\n      count {}\n    }')
+        report = evaluate_text(CONFORMING.replace(WAF, bad))
+        self.assertIn("edge_waf.override.edge", names(report))
+        self.assertNotIn("edge_waf.missing_common_rules.edge", names(report))
+
+    def test_missing_override_action_is_rejected(self):
+        bad = WAF.replace('    override_action {\n      none {}\n    }\n', '')
+        report = evaluate_text(CONFORMING.replace(WAF, bad))
+        self.assertIn("edge_waf.override.edge", names(report))
+        self.assertNotIn("edge_waf.missing_common_rules.edge", names(report))
+
+    def test_unknown_override_action_is_rejected(self):
+        bad = WAF.replace('override_action {\n      none {}\n    }',
+                          'override_action {\n      dynamic {}\n    }')
+        report = evaluate_text(CONFORMING.replace(WAF, bad))
+        self.assertIn("edge_waf.override.edge", names(report))
+
+    def test_association_must_target_load_balancer(self):
+        bad = WAF_ASSOCIATION.replace('resource_arn = aws_lb.api.arn', 'resource_arn = aws_instance.api.arn')
+        report = evaluate_text(CONFORMING.replace(WAF_ASSOCIATION, bad))
+        self.assertIn("edge_waf.association_target.api", names(report))
+
+    def test_association_must_reference_web_acl(self):
+        bad = WAF_ASSOCIATION.replace('web_acl_arn  = aws_wafv2_web_acl.edge.arn', 'web_acl_arn = aws_lb.api.arn')
+        report = evaluate_text(CONFORMING.replace(WAF_ASSOCIATION, bad))
+        self.assertIn("edge_waf.association_acl.api", names(report))
+
+    def test_missing_association_target_is_rejected(self):
+        bad = WAF_ASSOCIATION.replace('resource_arn = aws_lb.api.arn', '')
+        report = evaluate_text(CONFORMING.replace(WAF_ASSOCIATION, bad))
+        self.assertIn("edge_waf.association_target.api", names(report))
+
+    def test_missing_association_acl_reference_is_rejected(self):
+        bad = WAF_ASSOCIATION.replace('web_acl_arn  = aws_wafv2_web_acl.edge.arn', '')
+        report = evaluate_text(CONFORMING.replace(WAF_ASSOCIATION, bad))
+        self.assertIn("edge_waf.association_acl.api", names(report))
+
+
 class EvaluateAndCliTest(unittest.TestCase):
     def test_conforming_directory_passes(self):
         report = evaluate_text(CONFORMING)
         self.assertEqual(report["verdict"], "pass")
         self.assertEqual(report["failed"], [])
-        self.assertEqual(report["requirement"], "OPS-02/OPS-06")
+        self.assertEqual(report["requirement"], "OPS-02/OPS-06/WEB-01")
 
     def test_missing_directory_raises(self):
         with self.assertRaises(FileNotFoundError):
@@ -615,8 +757,9 @@ resource "aws_iam_role_policy" "wild" {
 
     def test_format_report_shows_each_check_and_verdict(self):
         passing = tcp.format_report(evaluate_text(CONFORMING))
-        self.assertIn("Cloud Terraform policy (OPS-02/OPS-06): PASS", passing)
+        self.assertIn("Cloud Terraform policy (OPS-02/OPS-06/WEB-01): PASS", passing)
         self.assertIn("[PASS] public_bucket: ok", passing)
+        self.assertIn("[PASS] edge_waf: ok", passing)
         failing = tcp.format_report(evaluate_text(CONFORMING.replace(
             "storage_encrypted       = true", "storage_encrypted       = false")))
         self.assertIn("[FAIL] unencrypted_volume: unencrypted_volume.main",
@@ -692,14 +835,16 @@ class RepositoryEvidenceTest(unittest.TestCase):
         report = tcp.evaluate(self.module_dir)
         self.assertEqual(report["verdict"], "pass", report["failed"])
 
-    def test_violation_fixture_fails_all_three_controls(self):
+    def test_violation_fixture_fails_expected_controls(self):
         report = tcp.evaluate(self.module_dir / "fixtures")
         self.assertEqual(report["verdict"], "fail")
         self.assertTrue({"public_bucket.acl.public_fixture",
                          "unencrypted_volume.unencrypted_fixture",
                          "backups.unencrypted_fixture",
                          "role.action_wildcard.wildcard_fixture",
-                         "role.resource_wildcard.wildcard_fixture"
+                         "role.resource_wildcard.wildcard_fixture",
+                         "edge_waf.missing_web_acl",
+                         "edge_waf.missing_association"
                          }.issubset(names(report)))
 
     def test_files_contain_no_phi_or_credential_shapes(self):

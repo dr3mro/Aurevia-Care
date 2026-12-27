@@ -76,6 +76,22 @@ variable "db_master_username" {
   description = "Master user name. The password is generated and held by RDS in Secrets Manager."
   type        = string
   default     = "aurevia"
+
+  validation {
+    condition     = can(regex("^[A-Za-z][A-Za-z0-9_]*$", var.db_master_username))
+    error_message = "db_master_username must be a safe PostgreSQL identifier."
+  }
+}
+
+variable "db_name" {
+  description = "Initial PostgreSQL database name created by RDS and used by the application JDBC URL."
+  type        = string
+  default     = "aurevia"
+
+  validation {
+    condition     = can(regex("^[A-Za-z][A-Za-z0-9_]*$", var.db_name))
+    error_message = "db_name must be a safe PostgreSQL identifier."
+  }
 }
 
 variable "backup_retention_days" {
@@ -162,4 +178,10 @@ variable "log_retention_days" {
   description = "Retention for structured application logs in CloudWatch."
   type        = number
   default     = 90
+}
+
+variable "enable_shield_advanced_protection" {
+  description = "Associate AWS Shield Advanced with the API load balancer. Requires an active Shield Advanced subscription in the account; leave false unless approved."
+  type        = bool
+  default     = false
 }

@@ -1,6 +1,6 @@
 import { defined } from '../../components/invariant';
 import { syntheticOrganizations } from '../../fixtures/synthetic';
-import type { Invoice, InvoiceItem, InvoiceView, LedgerEntry } from './domain';
+import type { DailyTotal, Invoice, InvoiceItem, InvoiceView, LedgerEntry, Reconciliation } from './domain';
 
 /** The two synthetic tenants; their local invoice ids intentionally collide. */
 export const alphaOrganizationId = defined(syntheticOrganizations[0], 'expected value').id;
@@ -106,4 +106,24 @@ export function syntheticInvoiceView(overrides: Partial<Invoice> = {}): InvoiceV
     items: syntheticItems,
     entries: syntheticEntries,
   };
+}
+
+/** Build one synthetic daily total row for finance reconciliation. */
+export function syntheticDailyTotal(overrides: Partial<DailyTotal> = {}): DailyTotal {
+  return {
+    day: '2026-03-09',
+    currency: 'USD',
+    issuedMinor: 5000,
+    paymentMinor: 2000,
+    refundMinor: 500,
+    creditMinor: 300,
+    netMinor: 1200,
+    entryCount: 3,
+    ...overrides,
+  };
+}
+
+/** Build one synthetic finance-only reconciliation report. */
+export function syntheticReconciliation(days: readonly DailyTotal[] = [syntheticDailyTotal()]): Reconciliation {
+  return { days };
 }

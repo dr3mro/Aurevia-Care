@@ -1,5 +1,6 @@
-# SYNTHETIC negative fixture. Every OPS-02 control below is deliberately
-# broken so the offline gate must fail. Never apply this file.
+# SYNTHETIC negative fixture. OPS-02/WEB-01 controls below are deliberately
+# broken (public bucket, unencrypted/backup-free DB, wildcard IAM, no WAF)
+# so the offline gate must fail. Never apply this file.
 
 resource "aws_s3_bucket" "public_fixture" {
   bucket = "synthetic-public-fixture"

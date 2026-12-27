@@ -1,4 +1,6 @@
-- [ ] CLINIC-VISIT-FLOW-WEB · Staff web: visit worklist from check-in to encounter
+- [x] CLINIC-VISIT-FLOW-WEB · Staff web: visit worklist from check-in to encounter
+  - evidence: PR #2148 merged to main (auto-reconciled)
+  - pr: #2148
   - attempts: 2
   - priority: high
   - requirements: CLN-02, CLN-03, WEB-09
