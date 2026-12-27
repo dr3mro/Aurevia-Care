@@ -149,27 +149,218 @@ describe('PrescribingPanel', () => {
   });
 });
 
+async function createDraftAndSelectMedication() {
+  wrap(<PrescribingPanel patientId="pat-1" />);
+  sendMock.mockResolvedValueOnce({ id: 'draft-1', version: 1, patientId: 'pat-1' });
+  fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'createDraft') }));
+  await screen.findAllByText(/Draft created/);
+  sendMock.mockResolvedValueOnce([]);
+  fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'search') }));
+  expect(await screen.findByText(prescriptionText('en', 'noMatches'))).toBeTruthy();
+  sendMock.mockResolvedValueOnce([{ entry: { entryId: 'e1', genericName: 'Amox', tradeName: 'Amoxil', formulation: 'tablet' }, alternatives: [] }]);
+  fireEvent.change(screen.getByLabelText(prescriptionText('en', 'searchQuery')), { target: { value: 'amox' } });
+  fireEvent.change(screen.getByLabelText(prescriptionText('en', 'formulation')), { target: { value: 'tablet' } });
+  fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'search') }));
+  await screen.findByText(/Amox/);
+  sendMock.mockResolvedValueOnce({ outcome: 'warning', allergyStatus: 'unknown', findings: [{ kind: 'unresolved_ingredient', detail: 'x' }], catalogVersion: 'v1' });
+  fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'runAllergyCheck') }));
+  await screen.findByTestId('allergy-result');
+  fireEvent.change(screen.getByLabelText(prescriptionText('en', 'overrideReason')), { target: { value: 'reason' } });
+  fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseValue')), { target: { value: '1' } });
+  fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseUnit')), { target: { value: 'mg' } });
+  fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseRoute')), { target: { value: 'oral' } });
+  fireEvent.change(screen.getByLabelText(prescriptionText('en', 'frequency')), { target: { value: 'd' } });
+  fireEvent.change(screen.getByLabelText(prescriptionText('en', 'quantity')), { target: { value: '1' } });
+  fireEvent.change(screen.getByLabelText(prescriptionText('en', 'quantityUnit')), { target: { value: 'tab' } });
+  fireEvent.change(screen.getByLabelText(prescriptionText('en', 'instructions')), { target: { value: 'i' } });
+  sendMock.mockResolvedValueOnce({ id: 'draft-1', version: 2, patientId: 'pat-1', selectedEntryId: 'e1', drugGenericName: 'Amox', doseValue: '1', doseUnit: 'mg', route: 'oral', frequency: 'd', quantity: '1', quantityUnit: 'tab', instructions: 'i' });
+  fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'selectMedication') }));
+  await screen.findByText(prescriptionText('en', 'medicationSelected'));
+  sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 1, state: 'draft', submissionId: null, patientId: 'pat-1' });
+  fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'createPrescription') }));
+  await screen.findByText(prescriptionText('en', 'prescriptionCreated'));
+}
+
 describe('PrescribingPanel prescription actions', () => {
   it('handles attest, transmit, ambiguous verify/retry and print', async () => {
+    await createDraftAndSelectMedication();
+
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 2, state: 'attested', submissionId: null });
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 2, state: 'attested', submissionId: null }, events: [] });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'attestNote')), { target: { value: 'note' } });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'attestAction') }));
+    await screen.findByText(/attested/);
+
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 3, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: false });
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 3, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: false }, events: [{ id: 'e1', eventType: 'submitted' }] });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'transmitChannel')), { target: { value: 'printable' } });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'transmitAction') }));
+    expect(await screen.findByTestId('ambiguous-block')).toBeTruthy();
+    expect(screen.getByText(prescriptionText('en', 'noBlindResend'))).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'absent' } });
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 4, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true });
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 4, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true }, events: [] });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'verifyAction') }));
+    await screen.findByText(/ambiguous/);
+
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 5, state: 'submitted', submissionId: 'sub-1', retryAllowed: false });
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 5, state: 'submitted', submissionId: 'sub-1', retryAllowed: false }, events: [] });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'retryAction') }));
+    await screen.findByText(/submitted/);
+
+    sendMock.mockResolvedValueOnce({ prescriptionId: 'rx-1', channel: 'printable' });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'printAction') }));
+    expect(await screen.findByTestId('printable-ready')).toBeTruthy();
+  });
+
+
+  it('covers non-TransportError command errors and missing optional request fields', async () => {
+    wrap(<PrescribingPanel patientId="pat-1" />);
+    // non-TransportError rejection -> toTransportError fallback (correlationId undefined -> shows kind)
+    sendMock.mockRejectedValueOnce(new Error('boom'));
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'createDraft') }));
+    const err = await screen.findByTestId('command-error');
+    expect(err.textContent).toContain('server: server');
+
+    // create draft without encounterReference/destination
+    sendMock.mockResolvedValueOnce({ id: 'draft-1', version: 1, state: 'draft' });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'createDraft') }));
+    await screen.findAllByText(/Draft created/);
+
+    // search hit with missing entry fields to cover nullish display branches
+    sendMock.mockResolvedValueOnce([{ entry: { entryId: 'e1', genericName: undefined, tradeName: undefined, formulation: undefined }, alternatives: [] }]);
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'search') }));
+    await screen.findByRole('button', { name: prescriptionText('en', 'runAllergyCheck') });
+
+    // allergy check with missing outcome/allergyStatus/findings
+    sendMock.mockResolvedValueOnce({ outcome: undefined, allergyStatus: undefined, findings: undefined, catalogVersion: 'v1' });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'runAllergyCheck') }));
+    expect(await screen.findByTestId('allergy-result')).toBeTruthy();
+  });
+
+  it('covers prescription conflict reload, close compare, and missing prescription view fields', async () => {
+    Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
     wrap(<PrescribingPanel patientId="pat-1" />);
     sendMock.mockResolvedValueOnce({ id: 'draft-1', version: 1, patientId: 'pat-1' });
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'createDraft') }));
     await screen.findAllByText(/Draft created/);
 
-    // search empty
-    sendMock.mockResolvedValueOnce([]);
-    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'search') }));
-    expect(await screen.findByText(prescriptionText('en', 'noMatches'))).toBeTruthy();
-
-    // search with hit and select
     sendMock.mockResolvedValueOnce([{ entry: { entryId: 'e1', genericName: 'Amox', tradeName: 'Amoxil', formulation: 'tablet' }, alternatives: [] }]);
-    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'searchQuery')), { target: { value: 'amox' } });
-    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'formulation')), { target: { value: 'tablet' } });
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'search') }));
     await screen.findByText(/Amox/);
-    sendMock.mockResolvedValueOnce({ outcome: 'warning', allergyStatus: 'unknown', findings: [{ kind: 'unresolved_ingredient', detail: 'x' }], catalogVersion: 'v1' });
+    sendMock.mockResolvedValueOnce({ outcome: 'no_conflict', allergyStatus: 'verified_none', findings: [{ kind: 'cross_reactivity', detail: 'x' }, { kind: 'incomplete_assessment', detail: '' }, { kind: 'other', substanceId: 's1' }], catalogVersion: 'v1' });
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'runAllergyCheck') }));
     await screen.findByTestId('allergy-result');
+
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseValue')), { target: { value: '500' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseUnit')), { target: { value: 'mg' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseRoute')), { target: { value: 'oral' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'frequency')), { target: { value: 'daily' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'quantity')), { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'quantityUnit')), { target: { value: 'tab' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'refills')), { target: { value: 'abc' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'instructions')), { target: { value: 'i' } });
+    // select medication with NaN refills (toFiniteNumber returns null -> 0)
+    sendMock.mockResolvedValueOnce({ id: 'draft-1', version: 2, patientId: 'pat-1', selectedEntryId: 'e1', drugGenericName: 'Amox', doseValue: '500', doseUnit: 'mg', route: 'oral', frequency: 'daily', quantity: '10', quantityUnit: 'tab', instructions: 'i' });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'selectMedication') }));
+    await screen.findByText(prescriptionText('en', 'medicationSelected'));
+
+    // create prescription where draft has missing optional fields to cover buildPrescriptionRequest nullish branches
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 1, state: 'draft', submissionId: 'sub-1' });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'createPrescription') }));
+    await screen.findByText(prescriptionText('en', 'prescriptionCreated'));
+
+    // attest but refreshPrescription returns view without prescription (covers line 80 false branch)
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 2, state: 'attested', submissionId: 'sub-1' });
+    sendMock.mockResolvedValueOnce({ events: [] });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'attestNote')), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'attestAction') }));
+    await screen.findByText(/attested/);
+
+    // transmit conflict to get conflict block with prescription present, then close compare
+    sendMock.mockRejectedValueOnce(transportFailure('conflict', 'corr-c2'));
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'transmitAction') }));
+    expect(await screen.findByText(prescriptionText('en', 'staleNotice'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    expect(screen.getByTestId('compare-panel')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'close') }));
+    expect(screen.queryByTestId('compare-panel')).toBeNull();
+
+    // reload when prescription exists (line 96 hasText(id) true path)
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 3, state: 'attested', submissionId: 'sub-1' }, events: [{ id: undefined, eventType: undefined, occurredAt: undefined }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    await screen.findByText(prescriptionText('en', 'reloadNotice'));
+  });
+
+  it('covers nullish panel display fallbacks', async () => {
+    wrap(<PrescribingPanel patientId="pat-1" />);
+    sendMock.mockResolvedValueOnce({ id: undefined, version: undefined, patientId: undefined, state: 'draft' });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'createDraft') }));
+    await screen.findAllByText(/Draft created/);
+    sendMock.mockResolvedValueOnce([{ entry: { entryId: 'e1', genericName: undefined, tradeName: undefined, formulation: undefined }, alternatives: [] }]);
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'search') }));
+    await screen.findByRole('button', { name: prescriptionText('en', 'runAllergyCheck') });
+    sendMock.mockResolvedValueOnce({ outcome: 'no_conflict', allergyStatus: 'verified_none', findings: [{ kind: undefined, detail: undefined, substanceId: undefined }], catalogVersion: 'v1' });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'runAllergyCheck') }));
+    await screen.findByTestId('allergy-result');
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseValue')), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseUnit')), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseRoute')), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'frequency')), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'quantity')), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'quantityUnit')), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'refills')), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'instructions')), { target: { value: '' } });
+    sendMock.mockResolvedValueOnce({ id: undefined, version: undefined, selectedEntryId: 'e1', drugGenericName: undefined, doseValue: undefined, doseUnit: undefined, route: undefined, frequency: undefined, quantity: undefined, quantityUnit: undefined, instructions: undefined, patientId: undefined, prescriberSubject: undefined, destination: undefined });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'selectMedication') }));
+    await screen.findByText(prescriptionText('en', 'medicationSelected'));
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: undefined, state: undefined, submissionId: undefined });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'createPrescription') }));
+    await screen.findByText(prescriptionText('en', 'prescriptionCreated'));
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: undefined, state: undefined, submissionId: undefined });
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: undefined, state: undefined, submissionId: undefined }, events: undefined });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'attestAction') }));
+    await screen.findByRole('button', { name: prescriptionText('en', 'printAction') });
+    sendMock.mockResolvedValueOnce({ prescriptionId: 'rx-1', channel: undefined });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'printAction') }));
+    expect(await screen.findByTestId('printable-ready')).toBeTruthy();
+  });
+
+  it('disables retry unless partner status is verified absent', async () => {
+    await createDraftAndSelectMedication();
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 2, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true });
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 2, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true }, events: [] });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'attestAction') }));
+    await screen.findByText(/ambiguous/);
+    const retry = () => screen.getByRole<HTMLButtonElement>('button', { name: prescriptionText('en', 'retryAction') });
+    // default unknown + not verified => disabled
+    expect(retry().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'present' } });
+    expect(retry().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'absent' } });
+    // selected absent but not verified yet => still disabled
+    expect(retry().disabled).toBe(true);
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 3, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true });
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 3, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true }, events: [] });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'verifyAction') }));
+    await screen.findByText(/ambiguous/);
+    expect(retry().disabled).toBe(false);
+  });
+
+  it('covers unresolved override and precondition-required conflict', async () => {
+    wrap(<PrescribingPanel patientId="pat-1" />);
+    sendMock.mockResolvedValueOnce({ id: 'draft-1', version: 1, patientId: 'pat-1' });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'createDraft') }));
+    await screen.findAllByText(/Draft created/);
+    sendMock.mockResolvedValueOnce([{ entry: { entryId: 'e1', genericName: 'Amox', tradeName: 'A', formulation: 'tab' }, alternatives: [] }]);
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'search') }));
+    await screen.findByText(/Amox/);
+    sendMock.mockResolvedValueOnce({ outcome: 'unresolved', allergyStatus: 'unknown', findings: [{ kind: 'unresolved_ingredient', detail: 'x' }], catalogVersion: 'v1' });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'runAllergyCheck') }));
+    await screen.findByTestId('allergy-result');
+    expect(screen.getByText(prescriptionText('en', 'overrideRequired'))).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: prescriptionText('en', 'selectMedication') }).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(prescriptionText('en', 'overrideReason')), { target: { value: 'reason' } });
     fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseValue')), { target: { value: '1' } });
     fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseUnit')), { target: { value: 'mg' } });
@@ -178,45 +369,82 @@ describe('PrescribingPanel prescription actions', () => {
     fireEvent.change(screen.getByLabelText(prescriptionText('en', 'quantity')), { target: { value: '1' } });
     fireEvent.change(screen.getByLabelText(prescriptionText('en', 'quantityUnit')), { target: { value: 'tab' } });
     fireEvent.change(screen.getByLabelText(prescriptionText('en', 'instructions')), { target: { value: 'i' } });
-    sendMock.mockResolvedValueOnce({ id: 'draft-1', version: 2, patientId: 'pat-1', selectedEntryId: 'e1', drugGenericName: 'Amox', doseValue: '1', doseUnit: 'mg', route: 'oral', frequency: 'd', quantity: '1', quantityUnit: 'tab', instructions: 'i' });
+    sendMock.mockRejectedValueOnce(transportFailure('precondition-required', 'corr-p'));
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'selectMedication') }));
+    expect(await screen.findByText(prescriptionText('en', 'staleNotice'))).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(prescriptionText('en', 'instructions')).value).toBe('i');
+  });
+
+  it('covers buildPrescriptionRequest dose present without doseUnit and reload draft missing version', async () => {
+    wrap(<PrescribingPanel patientId="pat-1" />);
+    sendMock.mockResolvedValueOnce({ id: 'draft-1', version: 1, patientId: 'pat-1' });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'createDraft') }));
+    await screen.findAllByText(/Draft created/);
+
+    sendMock.mockResolvedValueOnce([{ entry: { entryId: 'e1', genericName: 'Amox', tradeName: 'A', formulation: 'tab' }, alternatives: [] }]);
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'search') }));
+    await screen.findByText(/Amox/);
+    sendMock.mockResolvedValueOnce({ outcome: 'no_conflict', allergyStatus: 'verified_none', findings: [{ kind: 'unresolved_ingredient', detail: undefined, substanceId: 'sub-1' }], catalogVersion: 'v1' });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'runAllergyCheck') }));
+    await screen.findByTestId('allergy-result');
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseValue')), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseUnit')), { target: { value: 'mg' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseRoute')), { target: { value: 'oral' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'frequency')), { target: { value: 'd' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'quantity')), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'quantityUnit')), { target: { value: 'tab' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'instructions')), { target: { value: 'i' } });
+    // select returns draft with doseValue but no doseUnit (covers L41 doseUnit ?? '')
+    sendMock.mockResolvedValueOnce({ id: 'draft-1', version: 2, patientId: 'pat-1', selectedEntryId: 'e1', drugGenericName: 'Amox', doseValue: '1', doseUnit: undefined, route: 'oral', frequency: 'd', quantity: '1', quantityUnit: 'tab', instructions: 'i' });
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'selectMedication') }));
     await screen.findByText(prescriptionText('en', 'medicationSelected'));
 
-    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 1, state: 'draft', submissionId: null, patientId: 'pat-1' });
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 1, state: 'draft', submissionId: null });
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'createPrescription') }));
     await screen.findByText(prescriptionText('en', 'prescriptionCreated'));
 
-    // attest
-    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 2, state: 'attested', submissionId: null });
-    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 2, state: 'attested', submissionId: null }, events: [] });
-    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'attestNote')), { target: { value: 'note' } });
+    // conflict then reload where draft exists but has no version (covers L96 version ?? fallback)
+    sendMock.mockRejectedValueOnce(transportFailure('conflict', 'corr-c'));
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'attestAction') }));
-    await screen.findByText(/attested/);
+    expect(await screen.findByText(prescriptionText('en', 'staleNotice'))).toBeTruthy();
+    // reload prescription path (has prescription id)
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: undefined, state: 'draft', submissionId: null }, events: [] });
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    await screen.findByText(prescriptionText('en', 'reloadNotice'));
+  });
 
-    // transmit -> ambiguous
-    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 3, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: false });
-    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 3, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: false }, events: [{ id: 'e1', eventType: 'submitted' }] });
-    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'transmitChannel')), { target: { value: 'printable' } });
-    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'transmitAction') }));
-    expect(await screen.findByTestId('ambiguous-block')).toBeTruthy();
-    expect(screen.getByText(prescriptionText('en', 'noBlindResend'))).toBeTruthy();
+  it('covers draft reload missing draft and missing entry id key fallback', async () => {
+    wrap(<PrescribingPanel patientId="pat-1" />);
+    sendMock.mockResolvedValueOnce({ id: undefined, version: undefined, patientId: 'pat-1' });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'createDraft') }));
+    await screen.findAllByText(/Draft created/);
 
-    // verify partner status -> absent, retryAllowed true
-    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'absent' } });
-    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 4, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true });
-    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 4, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true }, events: [] });
-    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'verifyAction') }));
-    await screen.findByText(/ambiguous/);
+    // search hit with missing entryId/genericName to cover key fallbacks
+    sendMock.mockResolvedValueOnce([{ entry: { entryId: undefined, genericName: undefined, tradeName: undefined, formulation: undefined }, alternatives: [] }]);
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'search') }));
+    await screen.findByRole('button', { name: prescriptionText('en', 'runAllergyCheck') });
 
-    // retry
-    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 5, state: 'submitted', submissionId: 'sub-1', retryAllowed: false });
-    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 5, state: 'submitted', submissionId: 'sub-1', retryAllowed: false }, events: [] });
-    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'retryAction') }));
-    await screen.findByText(/submitted/);
+    // real entry flow
+    sendMock.mockResolvedValueOnce([{ entry: { entryId: 'e1', genericName: 'Amox', tradeName: 'A', formulation: 'tab' }, alternatives: [] }]);
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'search') }));
+    await screen.findByText(/Amox/);
+    sendMock.mockResolvedValueOnce({ outcome: 'no_conflict', allergyStatus: 'verified_none', findings: [], catalogVersion: 'v1' });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'runAllergyCheck') }));
+    await screen.findByTestId('allergy-result');
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseValue')), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseUnit')), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'doseRoute')), { target: { value: 'oral' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'frequency')), { target: { value: 'd' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'quantity')), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'quantityUnit')), { target: { value: 'tab' } });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'instructions')), { target: { value: 'i' } });
+    sendMock.mockRejectedValueOnce(transportFailure('conflict', 'corr-c'));
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'selectMedication') }));
+    expect(await screen.findByText(prescriptionText('en', 'staleNotice'))).toBeTruthy();
 
-    // print
-    sendMock.mockResolvedValueOnce({ prescriptionId: 'rx-1', channel: 'printable' });
-    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'printAction') }));
-    expect(await screen.findByTestId('printable-ready')).toBeTruthy();
+    // reload returns draft with no version (covers version ?? fallback) and no draft id
+    sendMock.mockResolvedValueOnce({ draft: { id: undefined, version: undefined } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    await screen.findByText(prescriptionText('en', 'reloadNotice'));
   });
 });

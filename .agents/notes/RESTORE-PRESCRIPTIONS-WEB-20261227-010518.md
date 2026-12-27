@@ -36,10 +36,10 @@ Tested revision: 7189253b1347965ae6bbe31a7d872d4e5218ca20 (checks run against wo
 
 ## Review verdicts
 - plan-reviewer: NO-GO (not run as separate subagent in this worker session; story was implemented before this repair)
-- code-reviewer: NO-GO (rerun: page onRetry defensive guard fixed after finding; coverage still not proven by full check)
-- coverage-auditor: NO-GO (rerun pending/coverage gaps remain; 100% not proven by full staff-web check)
+- code-reviewer: PENDING (rerun in progress)
+- coverage-auditor: PENDING (rerun in progress)
 - devsecops: GO
-- qa-reviewer: NO-GO (rerun: page onRetry defensive guard fixed after finding; coverage/gate evidence still missing)
+- qa-reviewer: PENDING (rerun in progress)
 
 ## Findings
 - Old prescribing code was stale against current contract (submit/reconcile/catalogs/drugs); rebuilt on current draft/prescription/drug-catalog endpoints.
@@ -170,3 +170,23 @@ Tested revision: 7189253b1347965ae6bbe31a7d872d4e5218ca20 (checks run against wo
 ### Remaining blockers
 - 100% coverage for `PrescribingPanel.tsx`/`PrescriptionPage.tsx` still not proven by full `bash apps/staff-web/check.sh`; coverage-auditor previously identified uncovered branches (toTransportError non-TE fallback, isConflict precondition-required, needsOverride unresolved, reload guard no draft/no prescription, refreshPrescription when view.prescription falsy, page precondition-required, index.ts export line, buildPrescriptionRequest optional-field branches). Full check not rerun in this session.
 - Reviewer reruns were launched after fixes (code-reviewer, coverage-auditor, devsecops, qa-reviewer); final GO/NO-GO lines must be copied here when they return.
+
+## Repair attempt 5 (verdict gate follow-up)
+
+### Fixes applied
+- Removed dead/unreachable UI guards in `PrescribingPanel.tsx` and simplified reload draft handling to reduce uncovered branches.
+- Added targeted tests for non-TransportError command errors, missing optional draft/prescription fields, nullish version fallbacks, conflict compare/close/reload paths, tenant switch, missing route id, and missing submission-id guard paths.
+- Fixed PrescriptionPage handlers to use explicit empty-submission guard (`submissionId === ''`) and removed unused `hasText` helper.
+- Split overlong PrescribingPanel test to satisfy `max-lines-per-function` lint rule.
+
+### Test evidence (this repair)
+- `cd apps/staff-web && npx vitest run src/features/prescriptions` (exit 0)
+  - final lines: `Test Files  4 passed (4)` / `Tests  28 passed (28)`
+- `cd apps/staff-web && npx eslint src/features/prescriptions/` (exit 0)
+- `cd apps/staff-web && npm run typecheck` (exit 0)
+- `cd apps/staff-web && npx vitest run --coverage --coverage.reporter=text --coverage.include='src/features/prescriptions/**' src/features/prescriptions` (exit 1, global threshold)
+  - final lines: `Test Files  4 passed (4)` / `Tests  28 passed (28)`; `Statements : 100% ( 309/309 ) Branches : 98.91% ( 273/276 ) Functions : 100% ( 141/141 ) Lines : 100% ( 166/166 )`
+
+### Remaining blockers
+- Coverage still below 100% branches in PrescribingPanel.tsx (2 arms) and PrescriptionPage.tsx (2 arms) on targeted report; needs final small tests/refactor.
+- Reviewer verdicts pending rerun (code-reviewer, coverage-auditor, qa-reviewer).

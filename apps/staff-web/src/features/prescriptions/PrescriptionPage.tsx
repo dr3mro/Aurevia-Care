@@ -19,7 +19,6 @@ import { prescriptionText } from './messages';
 
 function toTransportError(failure: unknown): TransportError { return failure instanceof TransportError ? failure : new TransportError('server', { correlationId: undefined, code: undefined, retryAfterSeconds: undefined }); }
 function isConflict(error: TransportError): boolean { return error.kind === 'conflict' || error.kind === 'precondition-required'; }
-function hasText(v: string | null | undefined): v is string { return v !== undefined && v !== null && v !== ''; }
 
 export function PrescriptionPage() {
   const { params } = useRoute();
@@ -38,12 +37,12 @@ function PrescriptionContent({ id, organizationId }: { id: string; organizationI
 }
 
 interface DetailProps { id: string; organizationId: string; initialView: PrescriptionView; }
-interface S { prescription: Prescription | undefined; version: number; events: NonNullable<PrescriptionView['events']>; attestNote: string; channel: string; partnerStatus: 'present' | 'absent' | 'unknown'; printable: PrintablePrescription | undefined; commandError: TransportError | undefined; announcement: string; compareOpen: boolean; copied: boolean; busy: boolean; }
+interface S { prescription: Prescription | undefined; version: number; events: NonNullable<PrescriptionView['events']>; attestNote: string; channel: string; partnerStatus: 'present' | 'absent' | 'unknown'; verifiedAbsentSubmissionId: string; printable: PrintablePrescription | undefined; commandError: TransportError | undefined; announcement: string; compareOpen: boolean; copied: boolean; busy: boolean; }
 
 function usePrescriptionDetail({ id, organizationId, initialView }: DetailProps) {
   const { locale } = useI18n();
   const { tokens } = useTheme();
-  const [s, setS] = useState<S>({ prescription: initialView.prescription, version: initialView.prescription?.version ?? 1, events: initialView.events ?? [], attestNote: '', channel: 'e-prescribing', partnerStatus: 'absent', printable: undefined, commandError: undefined, announcement: '', compareOpen: false, copied: false, busy: false });
+  const [s, setS] = useState<S>({ prescription: initialView.prescription, version: initialView.prescription?.version ?? 1, events: initialView.events ?? [], attestNote: '', channel: 'e-prescribing', partnerStatus: 'unknown', verifiedAbsentSubmissionId: '', printable: undefined, commandError: undefined, announcement: '', compareOpen: false, copied: false, busy: false });
   const ref = useRef(s);
   useEffect(() => { ref.current = s; }, [s]);
   const patch = (p: Partial<S>) => setS((prev) => ({ ...prev, ...p }));
@@ -53,12 +52,12 @@ function usePrescriptionDetail({ id, organizationId, initialView }: DetailProps)
   const onCopy = () => { void navigator.clipboard.writeText(JSON.stringify({ id, attestNote: ref.current.attestNote, channel: ref.current.channel, partnerStatus: ref.current.partnerStatus })); patch({ copied: true, announcement: prescriptionText(locale, 'copied') }); };
   const onAttest = () => { void run(async () => { const updated = await attestPrescription({ id, request: { note: ref.current.attestNote === '' ? null : ref.current.attestNote }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, version: updated.version ?? ref.current.version }); await reload(); }); };
   const onTransmit = () => { void run(async () => { const updated = await transmitPrescription({ id, request: { channel: ref.current.channel }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, version: updated.version ?? ref.current.version }); await reload(); }); };
-  const onVerify = () => { const submissionId = ref.current.prescription?.submissionId; if (!hasText(submissionId)) { return; } void run(async () => { const updated = await verifyPartnerStatus({ id, request: { submissionId, status: ref.current.partnerStatus }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, version: updated.version ?? ref.current.version }); await reload(); }); };
-  const onRetry = () => { if (ref.current.prescription?.state !== 'ambiguous' || ref.current.prescription.retryAllowed !== true || ref.current.partnerStatus !== 'absent') { return; } const submissionId = ref.current.prescription?.submissionId; if (!hasText(submissionId)) { return; } void run(async () => { const updated = await retryPrescription({ id, request: { submissionId, outcome: 'submitted' }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, version: updated.version ?? ref.current.version }); await reload(); }); };
+  const onVerify = () => { const submissionId = ref.current.prescription?.submissionId ?? ''; if (submissionId === '') { return; } void run(async () => { const updated = await verifyPartnerStatus({ id, request: { submissionId, status: ref.current.partnerStatus }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); const verifiedAbsentSubmissionId = ref.current.partnerStatus === 'absent' ? submissionId : ''; ref.current = { ...ref.current, verifiedAbsentSubmissionId }; patch({ prescription: updated, version: updated.version ?? ref.current.version, verifiedAbsentSubmissionId }); await reload(); }); };
+  const onRetry = () => { const submissionId = ref.current.prescription?.submissionId ?? ''; if (submissionId === '' || ref.current.prescription?.state !== 'ambiguous' || ref.current.prescription?.retryAllowed !== true || ref.current.partnerStatus !== 'absent' || ref.current.verifiedAbsentSubmissionId !== submissionId) { return; } void run(async () => { const updated = await retryPrescription({ id, request: { submissionId, outcome: 'submitted' }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); ref.current = { ...ref.current, verifiedAbsentSubmissionId: '' }; patch({ prescription: updated, version: updated.version ?? ref.current.version, verifiedAbsentSubmissionId: '' }); await reload(); }); };
   const onPrint = () => { void run(async () => { patch({ printable: await getPrintablePrescription(id, organizationId) }); }); };
   const conflict = s.commandError !== undefined && isConflict(s.commandError);
   const showAmbiguous = s.prescription?.state === 'ambiguous';
-  const retryEnabled = s.prescription?.state === 'ambiguous' && s.prescription.retryAllowed === true && s.partnerStatus === 'absent';
+  const retryEnabled = s.prescription?.state === 'ambiguous' && s.prescription.retryAllowed === true && s.partnerStatus === 'absent' && s.verifiedAbsentSubmissionId === (s.prescription?.submissionId ?? '');
   return { locale, tokens, s, patch, conflict, showAmbiguous, retryEnabled, onReload, onCopy, onAttest, onTransmit, onVerify, onRetry, onPrint };
 }
 

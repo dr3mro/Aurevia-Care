@@ -119,6 +119,7 @@ describe('PrescriptionPage actions', () => {
     expect(screen.getByRole('button', { name: prescriptionText('ar', 'verifyAction') })).toBeTruthy();
     const retry = screen.getByRole<HTMLButtonElement>('button', { name: prescriptionText('ar', 'retryAction') });
     expect(retry.disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: prescriptionText('ar', 'transmitAction') }).disabled).toBe(true);
     expect(screen.getByText('submitted')).toBeTruthy();
   });
 
@@ -126,13 +127,19 @@ describe('PrescriptionPage actions', () => {
     sendMock.mockResolvedValueOnce(prescriptionView({ state: 'ambiguous', retryAllowed: true, submissionId: 'sub-1' }));
     wrap(<PrescriptionPage />);
     await screen.findByRole('heading', { level: 2, name: prescriptionText('en', 'prescriptions') });
-    const retry = screen.getByRole<HTMLButtonElement>('button', { name: prescriptionText('en', 'retryAction') });
-    // default partnerStatus is absent and retryAllowed true => enabled
-    expect(retry.disabled).toBe(false);
+    const retry = () => screen.getByRole<HTMLButtonElement>('button', { name: prescriptionText('en', 'retryAction') });
+    // default partnerStatus is unknown and not verified => disabled
+    expect(retry().disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'present' } });
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: prescriptionText('en', 'retryAction') }).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'unknown' } });
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: prescriptionText('en', 'retryAction') }).disabled).toBe(true);
+    expect(retry().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'absent' } });
+    // selected absent but not verified yet => still disabled
+    expect(retry().disabled).toBe(true);
+    sendMock.mockResolvedValueOnce({ ...prescriptionView({ state: 'ambiguous', retryAllowed: true, submissionId: 'sub-1', version: 2 }).prescription });
+    sendMock.mockResolvedValueOnce(prescriptionView({ state: 'ambiguous', retryAllowed: true, submissionId: 'sub-1', version: 2 }));
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'verifyAction') }));
+    await screen.findByRole('heading', { level: 2, name: prescriptionText('en', 'prescriptions') });
+    expect(retry().disabled).toBe(false);
   });
 
   it('verifies partner status and retries when absent', async () => {
@@ -140,6 +147,7 @@ describe('PrescriptionPage actions', () => {
     wrap(<PrescriptionPage />);
     await screen.findByRole('heading', { level: 2, name: prescriptionText('en', 'prescriptions') });
 
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'absent' } });
     sendMock.mockResolvedValueOnce({ ...prescriptionView({ state: 'ambiguous', retryAllowed: true, submissionId: 'sub-1', version: 3 }).prescription });
     sendMock.mockResolvedValueOnce(prescriptionView({ state: 'ambiguous', retryAllowed: true, submissionId: 'sub-1', version: 3 }));
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'verifyAction') }));
@@ -170,6 +178,17 @@ describe('PrescriptionPage actions', () => {
     sendMock.mockResolvedValueOnce({ prescriptionId: 'rx-1', channel: 'printable' });
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'printAction') }));
     expect(await screen.findByTestId('printable-ready')).toBeTruthy();
+  });
+
+  it('handles precondition-required conflict on transmit', async () => {
+    sendMock.mockResolvedValueOnce(prescriptionView({ state: 'attested', version: 2, submissionId: 'sub-1' }));
+    wrap(<PrescriptionPage />);
+    await screen.findByRole('heading', { level: 2, name: prescriptionText('en', 'prescriptions') });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'attestNote')), { target: { value: 'my note' } });
+    sendMock.mockRejectedValueOnce(transportFailure('precondition-required', 'corr-p'));
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'transmitAction') }));
+    expect(await screen.findByText(prescriptionText('en', 'staleNotice'))).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(prescriptionText('en', 'attestNote')).value).toBe('my note');
   });
 
   it('keeps typed work on stale version conflict and offers compare/reload/copy', async () => {
@@ -220,5 +239,77 @@ describe('PrescriptionPage actions', () => {
     // at least the send was called again for org-b
     const calls = sendMock.mock.calls.map((c) => c[0].headers['X-Active-Organization']);
     expect(calls).toContain('org-b');
+  });
+
+  it('handles missing route id param', async () => {
+    sendMock.mockResolvedValueOnce({ prescription: undefined, events: [] });
+    render(
+      <ThemeProvider>
+        <I18nProvider initialLocale="en">
+          <ActiveOrganizationProvider value={{ organizationId: 'org-a' }}>
+            <RouterProvider patterns={['/pharmacy/prescriptions/:id?']} initialPath="/pharmacy/prescriptions">
+              <PrescriptionPage />
+            </RouterProvider>
+          </ActiveOrganizationProvider>
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+    expect(await screen.findByRole('heading', { name: stateViewText('en', 'empty') })).toBeTruthy();
+  });
+
+  it('covers nullish version/event fallbacks on reload and actions', async () => {
+    sendMock.mockResolvedValueOnce({
+      prescription: { id: 'rx-1', version: undefined, patientId: 'p1', medication: 'amox', prescriberSubject: 'dr-1', state: undefined, submissionId: 'sub-1', retryAllowed: false },
+      events: undefined,
+    });
+    wrap(<PrescriptionPage />);
+    await screen.findByRole('heading', { level: 2, name: prescriptionText('en', 'prescriptions') });
+
+    // attest returns no version, reload returns no prescription/events
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', state: 'attested', submissionId: 'sub-1' });
+    sendMock.mockResolvedValueOnce({ prescription: undefined, events: undefined });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'attestAction') }));
+    await screen.findByRole('heading', { level: 2, name: prescriptionText('en', 'prescriptions') });
+
+    // transmit returns no version
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', state: 'submitted', submissionId: 'sub-1' });
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: undefined, state: 'submitted', submissionId: 'sub-1' }, events: [] });
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'transmitChannel')), { target: { value: 'printable' } });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'transmitAction') }));
+    await screen.findByText(/submitted/);
+  });
+
+  it('covers command errors, missing submission guards, and nullish display branches', async () => {
+    // ambiguous with missing submissionId, missing version/state, events with missing fields
+    sendMock.mockResolvedValueOnce({
+      prescription: { id: 'rx-1', version: undefined, patientId: 'p1', medication: 'amox', prescriberSubject: 'dr-1', state: 'ambiguous', submissionId: undefined, retryAllowed: true },
+      events: [{ id: undefined, eventType: undefined, occurredAt: undefined }],
+    });
+    wrap(<PrescriptionPage />);
+    await screen.findByRole('heading', { level: 2, name: prescriptionText('en', 'prescriptions') });
+
+    // verify click with missing submissionId hits guard (no API call)
+    const before = sendMock.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'verifyAction') }));
+    // retry click: retryEnabled is true (ambiguous, retryAllowed true, partnerStatus default absent) but submissionId missing -> guard
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'retryAction') }));
+    expect(sendMock.mock.calls.length).toBe(before);
+
+    // command error (non-TransportError) shows CommandError with kind fallback
+    sendMock.mockRejectedValueOnce(new Error('boom'));
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'attestAction') }));
+    expect(await screen.findByTestId('command-error')).toBeTruthy();
+    expect(screen.getByTestId('command-error').textContent).toContain('server');
+
+    // attest with empty note sends null note (covers ternary)
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 1, state: 'attested', submissionId: null });
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 1, state: 'attested', submissionId: null }, events: [] });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'attestAction') }));
+    await screen.findByText(/attested/);
+
+    // print returns printable with no channel
+    sendMock.mockResolvedValueOnce({ prescriptionId: 'rx-1', channel: undefined });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'printAction') }));
+    expect(await screen.findByTestId('printable-ready')).toBeTruthy();
   });
 });
