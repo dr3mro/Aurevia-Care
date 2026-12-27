@@ -191,6 +191,31 @@ final class QuarantineScanJobTest {
     }
 
     /**
+     * A scanner from another organization cannot record a verdict for an artifact
+     * it does not own (tenant isolation, ARC-06).
+     */
+    @Test
+    void crossTenantScannerIsDenied() {
+        Fixture fixture = new Fixture();
+        byte[] payload = "clean-pdf-content".getBytes(StandardCharsets.UTF_8);
+        Artifact quarantined = fixture.upload(payload);
+        fixture.scannerAdapter.allow(quarantined.checksum());
+        Actor otherOrgScanner = Actor.staff("99999999-9999-9999-9999-999999999999", "scanner-b", "security_scanner");
+
+        ApiException denied = assertThrows(ApiException.class,
+                () -> fixture.job.scan(otherOrgScanner, quarantined, payload, quarantined.version()));
+
+        assertEquals(404, denied.status());
+        assertEquals("NOT_FOUND", denied.code());
+        Artifact stored = fixture.store.artifact(ORG, quarantined.id()).orElseThrow();
+        assertEquals(ArtifactState.QUARANTINED, stored.state());
+        assertEquals(ScanVerdict.PENDING, stored.verdict());
+        assertFalse(fixture.store.events(ORG).stream()
+                .anyMatch(event -> event.eventType() == EventType.SCAN_CLEAN
+                        || event.eventType() == EventType.SCAN_FAILED));
+    }
+
+    /**
      * Audit detail includes engine provenance and is bounded.
      */
     @Test
