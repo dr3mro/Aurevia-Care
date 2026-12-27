@@ -1,5 +1,6 @@
-- [ ] RESTORE-CLINICAL-POLICY-WEB · Staff web: restore templates, field dictionaries and release policies
-  - attempts: 2
+- [-] RESTORE-CLINICAL-POLICY-WEB · Staff web: restore templates, field dictionaries and release policies
+  - agent: swarm-8
+  - attempts: 3
   - priority: normal
   - requirements: CLN-04, ADM-01, XCH-06, WEB-09
   - scope: apps/staff-web/src/features/policies
