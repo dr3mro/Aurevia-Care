@@ -204,6 +204,22 @@ describe('InvoicesPage list', () => {
     expect(screen.queryByRole('button', { name: financeText('en', 'loadMore') })).toBeNull();
   });
 
+  it('disables load more while loading and shows an error when loading more fails', async () => {
+    let rejectSecond!: (reason: unknown) => void;
+    sendMock.mockResolvedValueOnce(pageFor(['draft'], 'cursor-2'));
+    sendMock.mockReturnValueOnce(new Promise<InvoicePage>((_resolve, reject) => { rejectSecond = reject; }));
+
+    wrap();
+    expect(await screen.findByText('invoice-1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: financeText('en', 'loadMore') }));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: financeText('en', 'loadMore') }).disabled).toBe(true);
+
+    rejectSecond(failure('server', 'corr-load-more'));
+    expect(await screen.findByTestId('finance-list-error')).toBeTruthy();
+    expect(screen.getByText('corr-load-more')).toBeTruthy();
+    expect(screen.getByText('invoice-1')).toBeTruthy();
+  });
+
   it('renders Arabic right-to-left without losing the table', async () => {
     sendMock.mockResolvedValueOnce(pageFor(['paid']));
 
@@ -215,26 +231,98 @@ describe('InvoicesPage list', () => {
   });
 });
 
+describe('InvoicesPage create invoice', () => {
+  it('creates an invoice from /finance and reloads the list', async () => {
+    sendMock.mockResolvedValueOnce(pageFor(['issued']));
+    sendMock.mockResolvedValueOnce({ invoice: syntheticInvoice({ id: 'inv-new', state: 'draft' }), items: [], entries: [] });
+    sendMock.mockResolvedValueOnce(pageFor(['draft'], null, 9));
+
+    wrap();
+    expect(await screen.findByText('invoice-1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: financeText('en', 'createInvoice') }));
+    const form = await screen.findByRole('form', { name: financeText('en', 'createInvoiceForm') });
+    fireEvent.change(within(form).getByLabelText(financeText('en', 'patient')), { target: { value: 'patient-001' } });
+    fireEvent.change(within(form).getByLabelText(financeText('en', 'lineDescription')), { target: { value: 'Consultation' } });
+    fireEvent.change(within(form).getByLabelText(financeText('en', 'lineUnitAmount')), { target: { value: '10.00' } });
+    fireEvent.click(within(form).getByRole('button', { name: financeText('en', 'createDraft') }));
+
+    await waitFor(() => expect(sendMock).toHaveBeenCalledTimes(3));
+    const create = descriptorAt(1);
+    expect(create.url).toBe('/api/v1/finance/invoices');
+    expect(create.body).toEqual({
+      patientId: 'patient-001',
+      currency: 'USD',
+      serviceReference: null,
+      items: [{ description: 'Consultation', quantity: 1, unitAmountMinor: 1000 }],
+    });
+  });
+
+  it('normalizes an unexpected create failure to a server error', async () => {
+    sendMock.mockResolvedValueOnce(pageFor(['issued']));
+    sendMock.mockRejectedValueOnce(new Error('boom'));
+
+    wrap();
+    expect(await screen.findByText('invoice-1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: financeText('en', 'createInvoice') }));
+    const form = await screen.findByRole('form', { name: financeText('en', 'createInvoiceForm') });
+    fireEvent.change(within(form).getByLabelText(financeText('en', 'patient')), { target: { value: 'patient-001' } });
+    fireEvent.change(within(form).getByLabelText(financeText('en', 'lineDescription')), { target: { value: 'Consultation' } });
+    fireEvent.change(within(form).getByLabelText(financeText('en', 'lineUnitAmount')), { target: { value: '10.00' } });
+    fireEvent.click(within(form).getByRole('button', { name: financeText('en', 'createDraft') }));
+
+    expect(await screen.findByTestId('finance-create-command-error')).toBeTruthy();
+    expect(screen.getByText(stateViewText('en', 'error'))).toBeTruthy();
+  });
+
+  it('shows a transport error and keeps the form when create fails, then clears on tenant switch', async () => {
+    sendMock.mockResolvedValueOnce(pageFor(['issued']));
+    sendMock.mockRejectedValueOnce(failure('conflict', 'corr-create'));
+
+    const view = wrap();
+    expect(await screen.findByText('invoice-1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: financeText('en', 'createInvoice') }));
+    const form = await screen.findByRole('form', { name: financeText('en', 'createInvoiceForm') });
+    fireEvent.change(within(form).getByLabelText(financeText('en', 'patient')), { target: { value: 'patient-001' } });
+    fireEvent.change(within(form).getByLabelText(financeText('en', 'lineDescription')), { target: { value: 'Consultation' } });
+    fireEvent.change(within(form).getByLabelText(financeText('en', 'lineUnitAmount')), { target: { value: '10.00' } });
+    fireEvent.click(within(form).getByRole('button', { name: financeText('en', 'createDraft') }));
+
+    expect(await screen.findByTestId('finance-create-command-error')).toBeTruthy();
+    expect(screen.getByText(stateViewText('en', 'conflict'))).toBeTruthy();
+    // typed work remains
+    expect(within(form).getByLabelText<HTMLInputElement>(financeText('en', 'patient')).value).toBe('patient-001');
+
+    sendMock.mockResolvedValueOnce(pageFor(['issued']));
+    view.rerender(element(<InvoicesPage />, betaOrganizationId));
+    await waitFor(() => expect(screen.queryByTestId('finance-create-command-error')).toBeNull());
+  });
+});
+
 describe('finance route registration', () => {
-  it('registers both finance screens through the self-registering route module', async () => {
+  it('registers finance screens through the self-registering route module', async () => {
     sendMock.mockResolvedValue({
       items: [],
       nextCursor: null,
       invoice: syntheticInvoice(),
       entries: [],
+      days: [],
     });
     const routes = createRoutes(false);
     const listRoute = routes.find((route) => route.pattern === '/finance');
+    const reconciliationRoute = routes.find((route) => route.pattern === '/finance/reconciliation');
     const detailRoute = routes.find((route) => route.pattern === '/finance/:id');
     expect(listRoute).toBeDefined();
+    expect(reconciliationRoute).toBeDefined();
     expect(detailRoute).toBeDefined();
 
     const ListComponent = defined(listRoute, 'expected value').component;
+    const ReconciliationComponent = defined(reconciliationRoute, 'expected value').component;
     const DetailComponent = defined(detailRoute, 'expected value').component;
     const view = render(
       element(
         <Suspense fallback={<div>loading chunk</div>}>
           <ListComponent />
+          <ReconciliationComponent />
           <DetailComponent />
         </Suspense>,
       ),
