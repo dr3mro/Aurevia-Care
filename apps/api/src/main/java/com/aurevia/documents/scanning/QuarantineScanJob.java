@@ -12,7 +12,7 @@ import com.aurevia.documents.QuarantineService;
  * Background job that scans quarantined bytes and records the scanner verdict
  * (MSG-03, ARC-06, OPS-02).
  *
- * <p>The job examines the actual quarantined bytes with a {@link MalwareScanner}
+ * <p>The job examines the actual quarantined bytes with a {@link com.aurevia.documents.scanning.MalwareScanner}
  * and records the outcome only through a scanner identity. It never accepts a
  * caller-supplied verdict. A missing or timed-out scanner leaves the artifact in
  * quarantine by recording nothing. If the bytes no longer match the artifact
@@ -38,8 +38,8 @@ public final class QuarantineScanJob {
     /**
      * Scans quarantined bytes and records the verdict when the scanner is available.
      *
-     * <p>On {@link ScanUnavailableException} the method returns
-     * {@link Optional#empty()} and records nothing, leaving the artifact in
+     * <p>On {@link com.aurevia.documents.scanning.ScanUnavailableException} the method returns
+     * {@link java.util.Optional#empty()} and records nothing, leaving the artifact in
      * quarantine. When a verdict is produced, the job records it as the supplied
      * scanner identity and includes engine, version, checksum and scan time in the
      * audit detail.</p>

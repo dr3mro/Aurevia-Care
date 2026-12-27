@@ -23,10 +23,10 @@ import java.util.Objects;
  *
  * <p>The adapter sends the quarantined bytes to a ClamAV daemon and reads the
  * engine verdict. It never asks a caller what the verdict is. A connection,
- * timeout or protocol failure becomes {@link ScanUnavailableException} so the
+ * timeout or protocol failure becomes {@link com.aurevia.documents.scanning.ScanUnavailableException} so the
  * caller keeps the file in quarantine instead of treating the failure as clean.
  * The checksum is computed from the bytes that were actually sent and is
- * recorded in the {@link ScanReport}.</p>
+ * recorded in the {@link com.aurevia.documents.scanning.ScanReport}.</p>
  */
 public final class ClamAvNetworkScanner implements MalwareScanner {
 
