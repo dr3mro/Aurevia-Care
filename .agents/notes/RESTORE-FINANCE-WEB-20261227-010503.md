@@ -25,6 +25,7 @@ None. Frontend-only change under `apps/staff-web/src/features/finance`.
 Tested revision: 58b5d175d9dfbad51878f37066b0cf98e7bb05fe
 Tested on working tree based on the revision above plus the follow-up test/note fixes in this segment (no production code changes).
 - `cd apps/staff-web && npx vitest run src/features/finance --reporter=dot` (focused, after coverage-auditor fixes) -> 9 files, 128 tests passed.
+- `cd apps/staff-web && npx vitest run src/features/finance --reporter=dot` (QA re-run, this repair) -> 9 files, 128 tests passed.
 - `cd apps/staff-web && npx tsc --noEmit -p tsconfig.json` -> EXIT:0 (no type errors).
 - `bash apps/staff-web/check.sh` -> PASS (gen:api:check OK, typecheck OK, eslint --max-warnings 0 OK, prettier --check OK, tests+coverage OK). Final lines:
   - `Test Files  352 passed (352)`
@@ -81,6 +82,7 @@ Not required. No clinical data model, prescribing, critical-result, cross-org sh
 - code-reviewer: GO (re-review; previous NO-GO fixes confirmed: onRetry for non-conflict command errors and reload/load error surfaced while typed work remains mounted. Optional follow-ups noted in Findings.)
 - coverage-auditor: GO (after fixes: added missing named state tests for list/reconciliation read-conflict and invoice-detail initial load error/timeout/offline/invalid/rate-limited/session-expired/conflict; asserted create form submits serviceReference null when empty. Full check 100%.)
 - devsecops: GO (no PHI/clinical narrative in finance UI, tenant headers preserved via existing active-org/useApi, no secrets/unsafe HTML/new deps; clipboard copies draft summary only with visible fallback; route access not widened)
+- aurevia-qa-reviewer: GO (independent QA review: routes auto-registered via features glob and pages call real /api/v1/finance endpoints through shared client/useApi; no DB/migration in scope. Verified reachable behavior: invoice list/detail/create/issue/payment/refund/credit/void and daily reconciliation. States covered per tests/evidence: loading, empty, server/timeout/offline/invalid/rate-limited, forbidden, session-expired, conflict. Stale-version recovery keeps typed work and offers compare/reload/copy. Tenant switch clears list/create/detail state. English/Arabic rendered. Money uses integer minor units and validated currency; no clinical narrative/PHI. Focused finance tests re-run on this worktree: 9 files, 128 tests passed.)
 
 ## Findings
 - `createInvoice` API keeps existing contract (fresh idempotency key per call). The create form is a single submit action (not a retry-same-draft loop like payment/reversal forms); duplicate-create-on-timeout risk remains an API-contract limitation, noted for follow-up.
