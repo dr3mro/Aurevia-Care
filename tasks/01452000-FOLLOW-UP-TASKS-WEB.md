@@ -1,6 +1,7 @@
-- [ ] FOLLOW-UP-TASKS-WEB · Staff web: follow-up suggestions and care-team tasks
+- [-] FOLLOW-UP-TASKS-WEB · Staff web: follow-up suggestions and care-team tasks
+  - agent: swarm-1
+  - attempts: 1
   - priority: normal
-  - attempts: 0
   - requirements: CLN-06, WEB-09
   - scope: apps/staff-web/src/features/followups
   - details:
