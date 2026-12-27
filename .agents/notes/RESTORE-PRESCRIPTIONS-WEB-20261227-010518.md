@@ -68,3 +68,31 @@ Tested revision: 7189253b1347965ae6bbe31a7d872d4e5218ca20 (checks run against wo
   }
 ]
 ```
+
+## Repair attempt 1 (coverage/messageParity failure)
+
+### What failed
+- `tests/messageParity.test.ts > UX-01 staff-web message bundle registry > discovers every bilingual bundle file under src` failed because `src/features/prescriptions/messages.ts` existed but was not registered in the parity test's `BUNDLE_SOURCES` and `bundles` registry.
+
+### Fix
+- Registered `features/prescriptions/messages.ts` in `apps/staff-web/tests/messageParity.test.ts` (import + `BUNDLE_SOURCES` + `bundles` entry) so the parity gate covers the restored bundle.
+- Fixed `prescriptions.messages.changedTo` Arabic value from `'<-'` to `'إلى'` (`apps/staff-web/src/features/prescriptions/messages.ts`) because the parity checker correctly rejected a symbol-only Arabic value with no Arabic letters. English remains `'->'`.
+- Made `apps/staff-web/src/features/prescriptions/routes.ts` loader testable (`loadPrescriptionPage`) and covered it in `messages.test.ts` to close the routes.ts function/line gap.
+
+### Branch-to-test list (this repair)
+- `tests/messageParity.test.ts` registry includes `features/prescriptions/messages.ts` -> `tests/messageParity.test.ts` "discovers every bilingual bundle file under src" (passes).
+- `tests/messageParity.test.ts` checks every key in registered bundle (`en`/`ar` non-empty, placeholder parity, Arabic letters) -> "finds no English/Arabic parity violation in the real bundles" covers `prescriptionText` for every `prescriptionKeys` entry in both locales.
+- `messages.ts` `prescriptionText` lookup -> `src/features/prescriptions/messages.test.ts` "returns English and Arabic labels".
+- `routes.ts` default route export -> `src/features/prescriptions/messages.test.ts` "exports the prescription route and lazy loader".
+- `routes.ts` `loadPrescriptionPage()` resolves default component -> `src/features/prescriptions/messages.test.ts` "exports the prescription route and lazy loader" (awaits loader, asserts function).
+- `routes.ts` module-scope `lazy(loadPrescriptionPage)` registration -> covered by module import in `messages.test.ts`.
+
+### Test evidence (this repair)
+- `cd apps/staff-web && npx vitest run tests/messageParity.test.ts src/features/prescriptions` (exit 0)
+  - final lines: `Test Files  5 passed (5)` / `Tests  32 passed (32)`
+- `cd apps/staff-web && npx vitest run --coverage --coverage.reporter=text --coverage.include='src/features/prescriptions/**' src/features/prescriptions tests/messageParity.test.ts` (exit 1, coverage thresholds not met for PrescribingPanel.tsx/PrescriptionPage.tsx; routes.ts/messages.ts/api.ts/index.ts covered by this run)
+  - final lines: `Test Files  5 passed (5)` / `Tests  32 passed (32)`; coverage summary `Statements : 93.54% ( 319/341 ) Branches : 69.28% ( 194/280 ) Functions : 95.27% ( 121/127 ) Lines : 97.41% ( 151/155 )`
+
+### Remaining blocker (not fixed in this repair)
+- Full 100% coverage for `src/features/prescriptions/PrescribingPanel.tsx` and `PrescriptionPage.tsx` is still not proven; targeted coverage shows uncovered statements/branches in handler guard paths and JSX conditional branches (e.g. PrescribingPanel handlers/branches around lines 64-73,84,134,150; PrescriptionPage around 56-57,71,83 per coverage-final.json). The pre-existing lint failures noted above also still block `bash apps/staff-web/check.sh` before coverage.
+- Exact next step: add deterministic tests exercising each uncovered PrescribingPanel/PrescriptionPage handler guard and conditional branch (or simplify unreachable guards), then fix the 7 ESLint errors noted in the original note, then run `bash apps/staff-web/check.sh`.

@@ -247,7 +247,7 @@ const prescriptionMessages: Record<Locale, Record<PrescriptionMessageKey, string
     noEvents: 'لا توجد أحداث بعد.',
     compareTitle: 'مقارنة مسودتك',
     openedVersion: 'الإصدار الذي فتحته',
-    changedTo: '<-',
+    changedTo: 'إلى',
     close: 'إغلاق',
     copied: 'تغييراتك جاهزة للنسخ.',
     reloadNotice: 'تم تحميل أحدث سجل مع الاحتفاظ بعملك المكتوب.',

@@ -13,6 +13,7 @@ import { entryKeys, entryText } from '../src/features/orderentry/entry/messages'
 import { financeKeys, financeText } from '../src/features/finance/messages';
 import { patientMessages } from '../src/features/patients/messages';
 import { policyKeys, policyText } from '../src/features/policies/messages';
+import { prescriptionKeys, prescriptionText } from '../src/features/prescriptions/messages';
 import { printMessageKeys, printText } from '../src/features/print/components/messages';
 import { schedulingKeys, schedulingText } from '../src/features/scheduling/messages';
 import { systemMessages } from '../src/features/system/messages';
@@ -162,6 +163,7 @@ const BUNDLE_SOURCES: readonly string[] = [
   'features/scheduling/messages.ts',
   'features/finance/messages.ts',
   'features/policies/messages.ts',
+  'features/prescriptions/messages.ts',
   'app/navigation.ts',
   'app/shellText.ts',
 ];
@@ -196,6 +198,7 @@ const bundles: readonly MessageBundle[] = [
   fromKeysAndText('labcollection', labKeys, labText),
   fromKeysAndText('orderEntry', entryKeys, entryText),
   fromKeysAndText('scheduling', schedulingKeys, schedulingText),
+  fromKeysAndText('prescriptions', prescriptionKeys, prescriptionText),
   fromKeysAndText('print', printMessageKeys, printText),
   fromRecord('navigation', navigationLabels.en, navigationLabels.ar),
   fromRecord('shell', shellLabels.en, shellLabels.ar),

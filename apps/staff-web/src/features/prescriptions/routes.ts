@@ -1,9 +1,12 @@
 import { lazy } from 'react';
 import type { AppRoute } from '../../app/routes';
 
-const PrescriptionPage = lazy(() =>
-  import('./PrescriptionPage').then(({ PrescriptionPage: Page }) => ({ default: Page })),
-);
+/** Loads the prescribing page module for route-level code splitting. */
+export function loadPrescriptionPage() {
+  return import('./PrescriptionPage').then(({ PrescriptionPage: Page }) => ({ default: Page }));
+}
+
+const PrescriptionPage = lazy(loadPrescriptionPage);
 
 /** Routes owned by the prescribing feature. */
 export const routes: AppRoute[] = [

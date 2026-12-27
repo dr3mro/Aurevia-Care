@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { prescriptionText } from './messages';
-import { routes } from './routes';
+import { loadPrescriptionPage, routes } from './routes';
 
 describe('prescriptions messages and routes', () => {
   it('returns English and Arabic labels', () => {
@@ -8,7 +8,9 @@ describe('prescriptions messages and routes', () => {
     expect(prescriptionText('ar', 'prescriptions')).toBe('الوصفات الطبية');
   });
 
-  it('exports the prescription route', () => {
+  it('exports the prescription route and lazy loader', async () => {
     expect(routes[0]?.pattern).toBe('/pharmacy/prescriptions/:id');
+    const mod = await loadPrescriptionPage();
+    expect(typeof mod.default).toBe('function');
   });
 });
