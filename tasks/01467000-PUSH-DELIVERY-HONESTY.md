@@ -1,5 +1,4 @@
-- [-] PUSH-DELIVERY-HONESTY · Record a push notification as delivered only when a provider confirms it
-  - agent: swarm-5
+- [ ] PUSH-DELIVERY-HONESTY · Record a push notification as delivered only when a provider confirms it
   - attempts: 2
   - priority: high
   - requirements: PAT-01, MSG-05, OPS-05
