@@ -1,5 +1,6 @@
-- [ ] RESTORE-CARE-UNITS-WEB · Staff web: restore care-unit service hours, coverage and response targets
-  - attempts: 2
+- [-] RESTORE-CARE-UNITS-WEB · Staff web: restore care-unit service hours, coverage and response targets
+  - agent: swarm-7
+  - attempts: 3
   - priority: normal
   - requirements: MSG-06, WEB-09
   - scope: apps/staff-web/src/features/units
