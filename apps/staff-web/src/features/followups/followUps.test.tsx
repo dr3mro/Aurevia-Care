@@ -670,6 +670,24 @@ describe('FollowUpsPanel error branches', () => {
     });
   });
 
+  it('retries create-task after transport error and preserves draft', async () => {
+    await renderSuggested();
+    await screen.findByText('Owner: nurse-1');
+    fireEvent.change(screen.getByLabelText('Owner'), { target: { value: 'nurse-2' } });
+    fireEvent.change(screen.getByLabelText('Due date'), { target: { value: '2027-01-12' } });
+    fireEvent.change(screen.getByLabelText('Instruction'), { target: { value: 'Follow up' } });
+    sendMock.mockRejectedValueOnce(
+      new TransportError('timeout', { correlationId: 'corr-t', code: undefined, retryAfterSeconds: undefined }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
+    expect(await screen.findByRole('heading', { name: 'Something went wrong' })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('Owner').value).toBe('nurse-2');
+    sendMock.mockResolvedValueOnce(task({ id: 'task-2', owner: 'nurse-2', dueDate: '2027-01-12', instruction: 'Follow up' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Owner: nurse-2')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('Owner').value).toBe('');
+  });
+
   it('keeps completion outcome on transport error and retries', async () => {
     await renderSuggested();
     await screen.findByText('Owner: nurse-1');

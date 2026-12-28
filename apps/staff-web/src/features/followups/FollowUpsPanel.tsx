@@ -140,17 +140,16 @@ function useFollowUpsController(organizationId: string, onSignIn?: () => void): 
     try {
       const updated = await overrideFollowUp(current.id, { requestedDate: draft.requestedDate.trim(), reason: draft.reason.trim() }, organizationId);
       setSuggestion(updated); setOverrideDraft(emptyOverrideDraft); setNotice(followUpText(locale, 'overrideRecorded')); setCopied(null); setComparing(false);
-    } catch (caught) { conflictContextRef.current = 'override'; fail(caught, () => { void onOverride(latestRef.current.suggestion ?? current); }); }
+    } catch (caught) { conflictContextRef.current = 'override'; fail(caught, () => { void onOverride(current); }); }
     finally { setOverriding(false); }
   }
 
   async function onConfirm(current: FollowUpSuggestion): Promise<void> {
-    const target = latestRef.current.suggestion ?? current;
     setNotice(null); setConfirming(true); clearError();
     try {
-      const confirmed = await confirmFollowUp(target.id, target.version, organizationId);
+      const confirmed = await confirmFollowUp(current.id, current.version, organizationId);
       setSuggestion(confirmed); setNotice(followUpText(locale, 'confirmRecorded')); setCopied(null); setComparing(false);
-    } catch (caught) { conflictContextRef.current = 'confirm'; fail(caught, () => { void onConfirm(latestRef.current.suggestion ?? current); }); }
+    } catch (caught) { conflictContextRef.current = 'confirm'; fail(caught, () => { void onConfirm(current); }); }
     finally { setConfirming(false); }
   }
 
