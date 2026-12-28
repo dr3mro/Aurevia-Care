@@ -239,6 +239,9 @@ describe('PrescribingPanel prescription actions', () => {
     expect(await screen.findByTestId('allergy-result')).toBeTruthy();
   });
 
+});
+
+describe('PrescribingPanel prescription actions (2)', () => {
   it('covers prescription conflict reload, close compare, and missing prescription view fields', async () => {
     Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
     wrap(<PrescribingPanel patientId="pat-1" />);
@@ -327,6 +330,9 @@ describe('PrescribingPanel prescription actions', () => {
     expect(await screen.findByTestId('printable-ready')).toBeTruthy();
   });
 
+});
+
+describe('PrescribingPanel prescription actions (3)', () => {
   it('disables retry unless partner status is verified absent', async () => {
     await createDraftAndSelectMedication();
     sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 2, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true });

@@ -159,6 +159,9 @@ describe('PrescriptionPage actions', () => {
     await screen.findByText(/submitted/);
   });
 
+});
+
+describe('PrescriptionPage actions (2)', () => {
   it('attests, transmits and prints', async () => {
     sendMock.mockResolvedValueOnce(prescriptionView({ state: 'draft', submissionId: null, version: 1 }));
     wrap(<PrescriptionPage />);
@@ -218,6 +221,9 @@ describe('PrescriptionPage actions', () => {
     expect(screen.getByLabelText<HTMLInputElement>(prescriptionText('en', 'attestNote')).value).toBe('my note');
   });
 
+});
+
+describe('PrescriptionPage actions (3)', () => {
   it('clears data on tenant switch', async () => {
     sendMock.mockResolvedValue(prescriptionView({ state: 'draft', version: 1 }));
     const { rerender } = wrap(<PrescriptionPage />, 'org-a');
@@ -279,6 +285,9 @@ describe('PrescriptionPage actions', () => {
     await screen.findByText(/submitted/);
   });
 
+});
+
+describe('PrescriptionPage actions (4)', () => {
   it('covers command errors, missing submission guards, and nullish display branches', async () => {
     // ambiguous with missing submissionId, missing version/state, events with missing fields
     sendMock.mockResolvedValueOnce({
