@@ -1,6 +1,7 @@
-- [ ] RESULTS-WORKLIST-API · API: tenant lists for the results inbox and the critical-result queue
+- [-] RESULTS-WORKLIST-API · API: tenant lists for the results inbox and the critical-result queue
+  - agent: swarm-3
+  - attempts: 1
   - priority: high
-  - attempts: 0
   - requirements: XCH-04, XCH-05
   - scope: apps/api/src/main/java/com/aurevia/exchange/result, apps/api/src/main/java/com/aurevia/exchange/critical, apps/api/src/test/java/com/aurevia/exchange/worklist, contracts
   - details:
