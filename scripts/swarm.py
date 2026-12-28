@@ -7107,7 +7107,10 @@ def integrate_validate(
         result["rejected"] + result["already"] + result.get("merged", [])
         + result["conflict_details"]
     )
-    emit("report", json.dumps(report))
+    # Keep the workflow output compact: GitHub Actions expression evaluation
+    # exceeds its memory limit on the full decision list, and the manifest
+    # already carries the complete report for the publish job.
+    emit("report", json.dumps([1] if report else []))
     # The fresh seal job rebuilds the artifact from these exact, independently
     # re-verified PR heads. Candidate-produced files and reporting text never
     # cross the trust boundary.
