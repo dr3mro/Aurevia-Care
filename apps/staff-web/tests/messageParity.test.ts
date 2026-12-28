@@ -4,6 +4,7 @@ import { navigationLabels } from '../src/app/navigation';
 import { shellLabels } from '../src/app/shellText';
 import { stateViewMessages } from '../src/components/stateViewMessages';
 import { adminKeys, adminText } from '../src/features/admin/messages';
+import { schedulingAdminKeys, schedulingAdminText } from '../src/features/availability/messages';
 import { chartKeys, chartText } from '../src/features/chart/messages';
 import { chartEntryKeys, chartEntryText } from '../src/features/chartentries/messages';
 import { clinicVisitKeys, clinicVisitText } from '../src/features/clinicvisit/messages';
@@ -154,6 +155,7 @@ const BUNDLE_SOURCES: readonly string[] = [
   'features/patients/messages.ts',
   'features/print/components/messages.ts',
   'features/admin/messages.ts',
+  'features/availability/messages.ts',
   'features/system/messages.ts',
   'features/duplicates/messages.ts',
   'features/orderentry/entry/messages.ts',
@@ -190,6 +192,7 @@ const bundles: readonly MessageBundle[] = [
   fromRecord('stateView', stateViewMessages.en, stateViewMessages.ar),
   fromRecord('patients', patientMessages.en, patientMessages.ar),
   fromKeysAndText('admin', adminKeys, adminText),
+  fromKeysAndText('availability', schedulingAdminKeys, schedulingAdminText),
   fromKeysAndText('finance', financeKeys, financeText),
   fromKeysAndText('followups', followUpKeys, followUpText),
   fromKeysAndText('policies', policyKeys, policyText),
