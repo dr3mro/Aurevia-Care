@@ -66,6 +66,7 @@ describe('staff web navigation model (screen map section 2)', () => {
     );
     expect(adminItems.map((item) => item.id)).toEqual([
       'admin-facilities',
+      'admin-scheduling',
       'admin-staff',
       'admin-config',
       'admin-policies',
@@ -190,6 +191,7 @@ describe('staff web navigation rail', () => {
         .map((link) => link.textContent),
     ).toEqual([
       'Facilities',
+      'Scheduling setup',
       'Staff',
       'Configuration',
       'Clinical policies',

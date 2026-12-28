@@ -49,6 +49,7 @@ describe('route access roles', () => {
   it('returns the roles declared by the navigation entry for a route', () => {
     expect(routeAccessRoles('/checkin')).toEqual(['reception', 'clinician']);
     expect(routeAccessRoles('/admin/facilities')).toEqual(['tenant_admin']);
+    expect(routeAccessRoles('/admin/scheduling')).toEqual(['tenant_admin']);
     expect(routeAccessRoles('/operations/exports')).toEqual(['tenant_admin']);
     expect(routeAccessRoles('/operations/imports')).toEqual(['tenant_admin', 'privacy_auditor']);
     expect(routeAccessRoles('/radiology/reports/:orderId')).toEqual(['radiology', 'clinician']);
@@ -64,10 +65,13 @@ describe('route access roles', () => {
     ['clinician', '/checkin', true],
     ['finance', '/checkin', false],
     ['tenant_admin', '/admin/facilities', true],
+    ['tenant_admin', '/admin/scheduling', true],
     ['tenant_admin', '/operations/exports', true],
     ['tenant_admin', '/operations/imports', true],
     ['privacy_auditor', '/operations/imports', true],
     ['reception', '/admin/facilities', false],
+    ['reception', '/admin/scheduling', false],
+    ['finance', '/admin/scheduling', false],
     ['reception', '/operations/exports', false],
     ['reception', '/operations/imports', false],
     ['radiology', '/radiology/reports/:orderId', true],
@@ -88,6 +92,7 @@ describe('navigation entries for the new feature routes', () => {
   it.each([
     ['/operations/exports', ['tenant_admin'], 'exports'],
     ['/operations/imports', ['tenant_admin', 'privacy_auditor'], 'imports'],
+    ['/admin/scheduling', ['tenant_admin'], 'schedulingAdmin'],
     ['/radiology/reports/:orderId', ['radiology', 'clinician'], 'radiologyReport'],
   ] as const)('registers %s for %s only', (route, roles, labelKey) => {
     const item = navigation.find((candidate) => candidate.route === route);
@@ -110,7 +115,7 @@ describe('navigation entries for the new feature routes', () => {
   });
 
   it('labels the new entries in English and Arabic', () => {
-    for (const route of ['/operations/exports', '/operations/imports', '/radiology/reports/:orderId']) {
+    for (const route of ['/operations/exports', '/operations/imports', '/admin/scheduling', '/radiology/reports/:orderId']) {
       const item = defined(
         navigation.find((candidate) => candidate.route === route),
         'navigation item',
@@ -133,6 +138,12 @@ const SCOPED_ROUTES: readonly ScopedRoute[] = [
   {
     pattern: '/admin/facilities',
     path: '/admin/facilities',
+    allowed: 'tenant_admin',
+    denied: 'reception',
+  },
+  {
+    pattern: '/admin/scheduling',
+    path: '/admin/scheduling',
     allowed: 'tenant_admin',
     denied: 'reception',
   },
