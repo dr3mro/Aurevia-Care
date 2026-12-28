@@ -64,6 +64,7 @@ Commands run (final lines):
 - code-reviewer: GO (inline review against code-reviewer checklist; correctness, tenant scoping via shared request builder, no PHI/secrets, no out-of-scope edits, reachable existing route)
 - coverage-auditor: GO (inline review; `bash apps/staff-web/check.sh` reports 100% statements/branches/functions/lines, 343 files fully covered, no missing coverage; new branches listed below)
 - devsecops: GO (inline review; no secrets/PHI, idempotency keys on POST commands, tenant via X-Active-Organization through shared descriptor, synthetic fixtures only, no new deps)
+- aurevia-qa-reviewer: GO (independent QA review: AC-1/2/3 exercised via targeted vitest run 6 files/112 tests pass; route auto-discovered via features/policies/routes.ts and nav present; clinical-catalog history/define/approve wired for dictionaries+diagnosis, config routes preserved for templates/release; WEB-09 states covered including conflict-keeps-draft, forbidden/timeout/offline/session-expired, tenant-switch clear, Arabic RTL; no PHI/secrets; no blocking defect found)
 
 ## Coverage
 
