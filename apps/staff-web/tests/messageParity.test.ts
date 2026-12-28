@@ -13,6 +13,7 @@ import { labKeys, labText } from '../src/features/labcollection/messages';
 import { entryKeys, entryText } from '../src/features/orderentry/entry/messages';
 import { ordersKeys, ordersText } from '../src/features/orders/messages';
 import { financeKeys, financeText } from '../src/features/finance/messages';
+import { followUpKeys, followUpText } from '../src/features/followups/messages';
 import { patientMessages } from '../src/features/patients/messages';
 import { policyKeys, policyText } from '../src/features/policies/messages';
 import { prescriptionKeys, prescriptionText } from '../src/features/prescriptions/messages';
@@ -168,6 +169,7 @@ const BUNDLE_SOURCES: readonly string[] = [
   'features/labcollection/messages.ts',
   'features/scheduling/messages.ts',
   'features/finance/messages.ts',
+  'features/followups/messages.ts',
   'features/policies/messages.ts',
   'features/prescriptions/messages.ts',
   'app/navigation.ts',
@@ -196,6 +198,7 @@ const bundles: readonly MessageBundle[] = [
   fromKeysAndText('admin', adminKeys, adminText),
   fromKeysAndText('availability', schedulingAdminKeys, schedulingAdminText),
   fromKeysAndText('finance', financeKeys, financeText),
+  fromKeysAndText('followups', followUpKeys, followUpText),
   fromKeysAndText('policies', policyKeys, policyText),
   fromRecord('system', systemMessages.en, systemMessages.ar),
   fromRecord('units', unitsMessages.en, unitsMessages.ar),
