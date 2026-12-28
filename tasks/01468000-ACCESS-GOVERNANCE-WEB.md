@@ -1,6 +1,7 @@
-- [ ] ACCESS-GOVERNANCE-WEB · Staff web: emergency access review, legal holds and message governance
+- [-] ACCESS-GOVERNANCE-WEB · Staff web: emergency access review, legal holds and message governance
+  - agent: swarm-1
+  - attempts: 1
   - priority: normal
-  - attempts: 0
   - requirements: IAM-06, MSG-07, OPS-07, WEB-09
   - scope: apps/staff-web/src/features/governance
   - details:
