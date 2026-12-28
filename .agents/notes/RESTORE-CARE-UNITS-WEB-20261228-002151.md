@@ -3,7 +3,7 @@
 ## Summary
 - Restored `apps/staff-web/src/features/units` as a real care-unit service-profile admin screen on the real backend contract (`/api/v1/care-units/{unitId}/...`), with publish/approve commands (If-Match + Idempotency-Key + approval note).
 - Fixed the parity-registry failure by registering `src/features/units/messages.ts` in `apps/staff-web/tests/messageParity.test.ts` (BUNDLE_SOURCES + import + bundle entry).
-- Added deterministic coverage tests for previously uncovered units branches and removed one dead null-guard branch in `UnitsScreen.tsx` (`field()` only accepts string draft keys; `expectedVersion` is rendered by its own control).
+- Repair pass (this run): fixed note tested-revision format for swarm gate; wired `SessionContext.onSignIn` into UnitsPage load/command session-expired actions; stopped suppressing command errors in the empty state; seeded fresh/empty-unit publish draft to `expectedVersion: 0` while preserving latest-version seeding; added missing coverage tests and removed unreachable empty-string approval-error branch.
 
 ## Requirement IDs
 - MSG-06
@@ -14,64 +14,59 @@
 - WEB-09: loading/empty/error/timeout-offline/forbidden/conflict/session-expired states; command conflict keeps typed draft and offers reload/copy; tenant switch remount clears state; English/Arabic labels.
 
 ## What changed
-- `apps/staff-web/src/features/units/UnitsScreen.tsx` — removed dead `null` branch in string-field helper (string-only draft keys).
-- `apps/staff-web/src/features/units/domain.test.ts` — added blank-line case for instruction parsing.
-- `apps/staff-web/src/features/units/UnitsPage.coverage.test.tsx` — new deterministic coverage tests.
+- `apps/staff-web/src/features/units/UnitsPage.tsx` — session sign-in wired for load/command errors; command errors shown in empty state; initial seeding uses `latest?.version ?? 0` for empty history; reset uses `latest?.version ?? 0`.
+- `apps/staff-web/src/features/units/UnitsScreen.tsx` — removed unreachable `approvalError !== ''` branch.
+- `apps/staff-web/src/features/units/UnitsPage.commands.test.tsx` — session-expired sign-in assertions (command + load), empty-unit conflict publish asserts `expectedVersion: 0` and preserved draft, empty-unit forbidden command error.
+- `apps/staff-web/src/features/units/api.test.ts` — signal forwarding for history/availability/snapshot; non-TransportError availability rejection.
+- `apps/staff-web/src/features/units/domain.test.ts` — bad approvedAt/approvalNote/responseTargetMinutes; per-field required string/snapshot bad-value rejection.
+- `apps/staff-web/src/features/units/domain.ts` and `UnitsScreen.tsx` earlier dead/defensive branch cleanup retained.
 - `apps/staff-web/tests/messageParity.test.ts` — registered `features/units/messages.ts` bundle.
 
 ## Test evidence
-- Tested revision: 350b9a9c6a041651b05a9e3eabd80b3f48e134e9
-- `cd /__w/Aurevia-Care/Aurevia-Care/apps/staff-web && npx vitest run tests/messageParity.test.ts` (EXIT 0)
-  - Final lines: `Test Files  1 passed (1)` / `Tests  12 passed (12)`
-- `cd /__w/Aurevia-Care/Aurevia-Care/apps/staff-web && npx vitest run --coverage --coverage.include='src/features/units/**' --coverage.reporter=json --coverage.reporter=text src/features/units` (EXIT 0)
-  - Final lines: `Test Files  7 passed (7)` / `Tests  49 passed (49)` / `Statements : 100% ( 321/321 )` / `Branches : 100% ( 226/226 )` / `Functions : 100% ( 75/75 )` / `Lines : 100% ( 284/284 )` / `6 files fully covered.`
-- `cd /__w/Aurevia-Care/Aurevia-Care && bash apps/staff-web/check.sh` (EXIT 1, unrelated flake)
-  - Final lines: `Test Files  1 failed | 363 passed (364)` / `Tests  1 failed | 4167 passed (4168)`
-  - Failure (unrelated to units/messageParity): `src/features/labresults/ResultEntryPage.test.tsx > LAB-02 result-entry page verification, errors, and lifecycle > reports 401 load failure to SessionContext and passes onSignIn to StateView` expected `onSignIn` to be called once, got 0.
-- `cd /__w/Aurevia-Care/Aurevia-Care/apps/staff-web && npx vitest run src/features/labresults/ResultEntryPage.test.tsx` (EXIT 0, confirms flake)
-  - Final lines: `Test Files  1 passed (1)` / `Tests  28 passed (28)`
+Tested revision: e373d1c787967e898bb8ae0309b9f01dc16d1be8
+- `cd /__w/Aurevia-Care/Aurevia-Care/apps/staff-web && npx vitest run src/features/units tests/messageParity.test.ts` (EXIT 0)
+  - Final lines: `Test Files  8 passed (8)` / `Tests  68 passed (68)`
+- `cd /__w/Aurevia-Care/Aurevia-Care/apps/staff-web && npx vitest run --coverage --coverage.include='src/features/units/**' --coverage.reporter=text src/features/units` (EXIT 0)
+  - Final lines: `Test Files  7 passed (7)` / `Tests  56 passed (56)` / `Statements : 100% ( 322/322 )` / `Branches : 100% ( 220/220 )` / `Functions : 100% ( 75/75 )` / `Lines : 100% ( 287/287 )` / `6 files fully covered.`
+- `cd /__w/Aurevia-Care/Aurevia-Care/apps/staff-web && npx tsc --noEmit` (EXIT 0)
+  - Final lines: (no output)
+- `cd /__w/Aurevia-Care/Aurevia-Care && python3 -I scripts/swarm_gate.py validate-note --note-path .agents/notes/RESTORE-CARE-UNITS-WEB-20261228-002151.md` (EXIT 0)
+  - Final lines: `Swarm gate: note revision valid: e373d1c787967e898bb8ae0309b9f01dc16d1be8`
 
 ## Coverage
-- Units 100% (statements/branches/functions/lines) proven by targeted coverage run above.
-- Branch-to-test list (units changes/fixes):
-  - `domain.ts` parseInstructionLines blank-line `continue` branch (line 373 / empty-line true) -> `domain.test.ts` "parses and formats instruction lines" input includes `\n\n`.
-  - `UnitsScreen.tsx` string draft field helper no longer has unreachable null branch (dead code removed); field value renders string directly -> existing UnitsPage tests render all string fields.
-  - `UnitsScreen.tsx` availability open true / nextHandlingAt nullish fallback (lines 96-97) -> `UnitsPage.coverage.test.tsx` "renders open availability, missing next handling, and approved version".
-  - `UnitsScreen.tsx` approved status branch / no approve form (lines 125,141) -> same test (approved history).
-  - `UnitsScreen.tsx` publishError shown (line 152) -> `UnitsPage.coverage.test.tsx` "shows publish validation error for invalid draft".
-  - `UnitsScreen.tsx` expectedVersion onChange empty/non-empty and invalid-number fallback (lines 172-179) -> `UnitsPage.coverage.test.tsx` "resets draft and edits expected version" (empty, numeric, invalid 'abc' keeps previous).
-  - `UnitsPage.tsx` publish validation failure + publishErrorKey mapping (lines 39-50,117) -> "shows publish validation error for invalid draft".
-  - `UnitsPage.tsx` approve TransportError catch (line 130) and asTransportError TransportError passthrough (line 34) -> "handles approve TransportError and non-TransportError failures".
-  - `UnitsPage.tsx` asTransportError non-TransportError fallback (line 36, branch 33 false) -> same test (throws plain Error).
-  - `UnitsPage.tsx` copyDraft clipboard undefined (line 113) and navigator undefined ternary (line 111) -> "copies draft when clipboard is unavailable and when navigator is undefined".
-  - `UnitsPage.tsx` copyDraft clipboard rejection callback (line 112) -> "handles clipboard write rejection".
-  - `UnitsPage.tsx` copyDraft null expectedVersion formatting (line 66 nullish) -> "resets draft and edits expected version" copies while expectedVersion is null.
-  - `UnitsPage.tsx` reset draft with latest version present (lines 149-152, showEmpty false, latest.version defined) -> "resets draft and edits expected version".
-  - `UnitsPage.tsx` reset draft with no versions but availability present (line 151 latest undefined/nullish fallback) -> "resets draft when no versions exist but availability is present".
-  - `UnitsPage.tsx` reset draft from empty state (line 151 showEmpty true) -> "resets draft from empty state".
-  - `UnitsPage.tsx` command retry action (line 133 onRetry) -> "retries command error via retry action".
-  - `UnitsPage.tsx` command reload/copy/compare actions (line 133 onReload/onCopy/onCompare) -> existing `UnitsPage.commands.test.tsx` conflict copy/reload test.
-- `tests/messageParity.test.ts` now includes `features/units/messages.ts` (discovered source + bundle registration).
+- Units 100% (statements/branches/functions/lines) proven by targeted coverage run above (322/322 stmts, 220/220 branches, 75/75 funcs, 287/287 lines).
+- Branch-to-test list (repair changes):
+  - `UnitsPage.tsx` load session-expired sign-in action wired -> `UnitsPage.commands.test.tsx` "shows sign-in action on session-expired load error" clicks Sign in and asserts onSignIn called.
+  - `UnitsPage.tsx` command session-expired sign-in action wired -> `UnitsPage.commands.test.tsx` "handles offline load, retry and command session-expired" clicks Sign in and asserts onSignIn called.
+  - `UnitsPage.tsx` empty-state command error not suppressed (commandError passed through) -> "shows command conflict on empty unit..." and "shows command forbidden error on empty unit" show conflict/forbidden while empty.
+  - `UnitsPage.tsx` fresh/empty publish expectedVersion defaults to 0 (`latest?.version ?? 0`) -> "shows command conflict on empty unit..." asserts request body `expectedVersion === 0`.
+  - `UnitsPage.tsx` reset uses `latest?.version ?? 0` -> existing reset tests plus empty-unit tests.
+  - `UnitsScreen.tsx` approvalError undefined-only branch -> existing approval error tests.
+  - `api.ts` getProfileHistory/getAvailability/getSupervisorSnapshot signal-defined branches -> `api.test.ts` "forwards signal when provided".
+  - `api.ts` isMissingProfile non-TransportError false branch -> `api.test.ts` "propagates non-TransportError availability errors".
+  - `domain.ts` parseServiceProfile bad approvedAt/approvalNote/responseTargetMinutes branches -> `domain.test.ts` malformed service profile test.
+  - `domain.ts` parseProfileStrings per-field missing/bad branches -> `domain.test.ts` "rejects service profile with each required string field missing/bad".
+  - `domain.ts` parseSupervisorSnapshot per-field bad/missing branches -> `domain.test.ts` "rejects supervisor snapshot with each required field bad/missing".
+- Previous branch mappings from the initial restore remain valid (see git history for note context); this repair added the missing branches above.
 
 ## Review verdicts
-- plan-reviewer: NO-GO (initial plan) — Required gaps addressed in implementation (see prior note).
-- code-reviewer: not run
-- coverage-auditor: not run
-- devsecops: not run (post-code). Pre-implementation DevSecOps constraints applied.
+- code-reviewer: GO
+- coverage-auditor: GO
+- devsecops: GO
 
 ## Findings
-- The original blocking failure was messageParity hardcoded bundle registry missing the new `features/units/messages.ts`; fixed by registering the bundle.
-- Units feature coverage was not at 100% when measured by file-scoped coverage (UnitsPage/UnitsScreen/domain had uncovered branches). Fixed with deterministic tests and one dead-branch removal.
-- Full `apps/staff-web/check.sh` still fails on an unrelated flaky `src/features/labresults/ResultEntryPage.test.tsx` expectation (`onSignIn` called once) in this run; the same test passes alone (28/28). Not caused by units changes.
+- The original blocking failure was note format (`Tested revision:` line not in canonical form) plus missing reviewer verdicts. Both repaired.
+- DevSecOps/code-review found real issues: session-expired sign-in action was not wired in UnitsPage and command errors were hidden in empty state; code-review also found fresh-unit publish seeded `expectedVersion: null` instead of `0`. Fixed with tests.
+- Coverage-auditor found missing API signal/non-TransportError and domain parser sole-failure branch tests; fixed and confirmed 100% by v8 coverage.
+- Full `apps/staff-web/check.sh` was not rerun in this repair pass (previous run failed on unrelated flaky `src/features/labresults/ResultEntryPage.test.tsx`; targeted units+messageParity+typecheck+coverage all pass).
 
 ## Lessons for workers
-- When adding a new `src/**/messages.ts` bundle, update `tests/messageParity.test.ts` (BUNDLE_SOURCES, import, bundles array) in the same change or the registry test fails.
-- For units page coverage, command retry/copy/compare/reload handlers and draft-reset/expected-version branches need explicit interaction tests; a dead null guard on string-only fields should be deleted, not tested around.
+- When adding a new `src/**/messages.ts` bundle, update `tests/messageParity.test.ts` (BUNDLE_SOURCES, import, bundles array) in the same change.
+- The note `Tested revision:` line must start at column 0 exactly as `Tested revision: <40-hex-sha>` (no markdown bullet prefix), or `swarm_gate.py validate-note` fails.
+- For empty-state flows, do not gate command-error rendering on "empty" — errors (401/403/409/timeout) must still be visible.
 
 ## Why this is not finished
-- `bash apps/staff-web/check.sh` exited 1 due to an unrelated flaky failure in `src/features/labresults/ResultEntryPage.test.tsx` ("reports 401 load failure..." expected onSignIn to be called 1 times, got 0). The same test passes when run alone (`Test Files 1 passed`, `Tests 28 passed`). This is outside task scope.
-- Post-code reviewer GO verdicts (code-reviewer, coverage-auditor, devsecops) were not obtained.
-- Exact next step: rerun `bash apps/staff-web/check.sh` to confirm a clean full gate (or stabilize the unrelated labresults flake if it reproduces), then obtain code-reviewer, coverage-auditor, and devsecops GO verdicts and record them.
+- `bash apps/staff-web/check.sh` full suite was not rerun in this repair pass; prior run failed on unrelated flaky `apps/staff-web/src/features/labresults/ResultEntryPage.test.tsx` (passes alone). Targeted units suites, messageParity, typecheck, and units 100% coverage all pass. The unrelated flake is outside scope (see task request).
 
 ## Task requests
 ```task-requests
