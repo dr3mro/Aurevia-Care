@@ -11,6 +11,9 @@
 #   build [tag]        Build the image from Dockerfile.app (default aurevia-app:latest).
 #   run [tag]          Create and start the container (pulls the image if it is missing).
 #                      A tag such as v0.0.2 selects that release of the image; a name with / or : is a full image.
+#                      If the tag differs from the running container's image, the container is recreated
+#                      (upgrade or downgrade) so versions can be switched. With no tag, the last used
+#                      version is used (defaulting to latest when there is none).
 #   stop               Stop the container. With persistence the database is saved first.
 #   restart            Stop and start again.
 #   delete             Remove the container (asks first). Saved databases are kept.
@@ -204,36 +207,121 @@ cmd_build() {
 
 cmd_run() {
   pick_runtime
-  if [[ -n "${1:-}" ]]; then
+  local requested_version="${1:-}"
+  if [[ -z "$requested_version" ]]; then
+    requested_version=$(read_last_version 2>/dev/null || true)
+  fi
+  if [[ -n "$requested_version" ]]; then
     # `run v0.0.2` names a tag of the release image; a name with / or : is a full image.
-    case $1 in */*|*:*) IMAGE=$1 ;; *) IMAGE=${REMOTE_IMAGE%:*}:$1 ;; esac
+    case $requested_version in */*|*:*) IMAGE=$requested_version ;; *) IMAGE=${REMOTE_IMAGE%:*}:$requested_version ;; esac
   fi
+
+  local target
+  target=$(image_ref)
+
   if exists; then
-    if running; then ok "already running: web http://127.0.0.1:$WEB_PORT"; return 0; fi
-    warn "$NAME already exists; its image, ports and persistence setting are kept (use delete to change them)"
-    step "starting the existing container $NAME"
-    run rt start "$NAME" >/dev/null
-  else
-    local image data
-    image=$(image_ref)
-    image_exists "$image" || { step "pulling $image"; pull_image "$image"; }
-    data=$DATA_DIR/$NAME
-    mkdir -p "$data"; chmod 777 "$data"
-    local -a args=(-d --name "$NAME"
-      -p "127.0.0.1:$WEB_PORT:3000" -p "127.0.0.1:$API_PORT:8080"
-      -v "$data:/dumps" -e "AUREVIA_PERSIST=$PERSIST"
-      -e "AUREVIA_PROFILE=synthetic-auth" -e "AUREVIA_ALLOW_SYNTHETIC_AUTH=true")
-    if [[ $RT == docker ]]; then
-      # The database lives in a memory-backed directory; Apple container has no tmpfs option, so
-      # there the database sits on the container's own disk and is wiped at every start.
-      args+=(--cpus "$CPUS" --memory "${MEMORY_GB}g" --tmpfs /pgdata:rw,size=1g,uid=70,gid=70,mode=0700)
+    local current
+    current=$(current_image)
+    if [[ -n "$current" && "$current" == "$target" ]]; then
+      if running; then
+        ok "already running: web http://127.0.0.1:$WEB_PORT"
+        save_last_version "${requested_version:-$target}"
+        return 0
+      fi
+      step "starting the existing container $NAME"
+      run rt start "$NAME" >/dev/null
     else
-      args+=(-c "$CPUS" -m "${MEMORY_GB}G")
+      if [[ -n "$current" ]]; then
+        warn "switching $NAME from $current to $target (upgrade/downgrade)"
+      else
+        warn "$NAME exists with an unknown image; recreating it as $target"
+      fi
+      if running; then run rt stop -t 60 "$NAME" >/dev/null; fi
+      if [[ $RT == docker ]]; then run docker rm "$NAME" >/dev/null; else run container delete "$NAME" >/dev/null; fi
+      create_container "$target"
     fi
-    step "creating $NAME from $image with $RT (persistence $([[ $PERSIST == 1 ]] && echo on || echo off))"
-    run rt run "${args[@]}" "$image" >/dev/null
+  else
+    create_container "$target"
   fi
+  save_last_version "${requested_version:-$target}"
   ok "started: web http://127.0.0.1:$WEB_PORT · API http://127.0.0.1:$API_PORT"
+}
+
+create_container() {
+  local image=${1:-$(image_ref)} data
+  image_exists "$image" || { step "pulling $image"; pull_image "$image"; }
+  data=$DATA_DIR/$NAME
+  mkdir -p "$data"; chmod 777 "$data"
+  local -a args=(-d --name "$NAME"
+    -p "127.0.0.1:$WEB_PORT:3000" -p "127.0.0.1:$API_PORT:8080"
+    -v "$data:/dumps" -e "AUREVIA_PERSIST=$PERSIST"
+    -e "AUREVIA_PROFILE=synthetic-auth" -e "AUREVIA_ALLOW_SYNTHETIC_AUTH=true")
+  if [[ $RT == docker ]]; then
+    args+=(--cpus "$CPUS" --memory "${MEMORY_GB}g" --tmpfs /pgdata:rw,size=1g,uid=70,gid=70,mode=0700)
+  else
+    args+=(-c "$CPUS" -m "${MEMORY_GB}G")
+  fi
+  step "creating $NAME from $image with $RT (persistence $([[ $PERSIST == 1 ]] && echo on || echo off))"
+  run rt run "${args[@]}" "$image" >/dev/null
+}
+
+current_image() {
+  if [[ $RT == docker ]]; then
+    docker container inspect -f '{{.Config.Image}}' "$NAME" 2>/dev/null
+  else
+    container inspect "$NAME" 2>/dev/null | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+d = d[0] if isinstance(d, list) and d else d
+if not isinstance(d, dict):
+    print(d)
+    sys.exit(0)
+for path in (["configuration","image","reference"],
+             ["configuration","image"],
+             ["image","reference"],
+             ["image"],
+             ["Config","Image"],
+             ["config","image"]):
+    x = d
+    ok = True
+    for k in path:
+        if isinstance(x, dict) and k in x:
+            x = x[k]
+        else:
+            ok = False
+            break
+    if ok and isinstance(x, str) and x:
+        print(x)
+        break
+' 2>/dev/null
+  fi
+}
+
+read_last_version() {
+  local f v
+  for f in "${AUREVIA_LAST_VERSION_FILE:-}" "$DATA_DIR/last-version" "$DATA_DIR/../last-version" "$HOME/.local/share/aurevia/last-version" "$HOME/.local/share/aurevia/dumps/last-version" "$HOME_DIR/last-version" "$ROOT/.aurevia-last-version"; do
+    [[ -n "$f" && -f "$f" ]] || continue
+    v=$(tr -d '[:space:]' < "$f" 2>/dev/null || true)
+    [[ -n "$v" ]] && { printf '%s\n' "$v"; return 0; }
+  done
+  return 1
+}
+
+save_last_version() {
+  local v=$1 f
+  [[ -n "$v" ]] || return 0
+  mkdir -p "$HOME/.local/share/aurevia" 2>/dev/null || true
+  mkdir -p "$DATA_DIR" 2>/dev/null || true
+  for f in "$DATA_DIR/last-version" "$DATA_DIR/../last-version" "$HOME/.local/share/aurevia/last-version" "$HOME/.local/share/aurevia/dumps/last-version" "$HOME_DIR/last-version"; do
+    printf '%s\n' "$v" > "$f" 2>/dev/null || true
+  done
+  if [[ -n "${AUREVIA_LAST_VERSION_FILE:-}" ]]; then
+    mkdir -p "$(dirname "$AUREVIA_LAST_VERSION_FILE")" 2>/dev/null || true
+    printf '%s\n' "$v" > "$AUREVIA_LAST_VERSION_FILE" 2>/dev/null || true
+  fi
 }
 
 cmd_stop() {
