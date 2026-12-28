@@ -1,5 +1,7 @@
-- [-] RESTORE-CARE-UNITS-WEB · Staff web: restore care-unit service hours, coverage and response targets
+- [x] RESTORE-CARE-UNITS-WEB · Staff web: restore care-unit service hours, coverage and response targets
   - agent: swarm-6
+  - pr: 2196
+  - evidence: PR #2196 merged 2026-12-28; lint fix pushed (UnitsPage.commands.test.tsx describe split); CI frontend passed after rerun
   - attempts: 4
   - priority: normal
   - requirements: MSG-06, WEB-09
