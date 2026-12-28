@@ -4,26 +4,28 @@ import { useI18n } from '../../i18n/I18nProvider';
 import { useTheme } from '../../theme/ThemeProvider';
 import type { PolicyChangeDraft, PolicyVersion } from './domain';
 import { policyText } from './messages';
-import { VersionHistory } from './VersionHistory';
+import { ApprovalActions, VersionHistory } from './VersionHistory';
 import { PolicyEditor } from './PolicyEditor';
 
-/** Props for the field dictionary review screen. */
+/** Props for the field dictionary / diagnosis catalog review screen. */
 export interface FieldDictionaryScreenProps {
   versions: readonly PolicyVersion[];
   effectiveVersionNumber: number | undefined;
   onDefine: (draft: PolicyChangeDraft) => Promise<boolean>;
+  /** When provided, pending versions can be approved (versioned clinical catalogs). */
+  onApprove?: (version: number) => void;
 }
 
 /**
- * Show historical field meanings beside a code-and-meaning definition form.
- * The catalog list endpoint exposes effective approved entries, so this screen
- * reviews history and appends pending versions; approval happens in the
- * configuration history screen.
+ * Show version history beside a code-and-meaning definition form. Versioned
+ * clinical catalogs (dictionaries and diagnosis) also expose approval actions
+ * for pending versions; callers omit onApprove when approval is not applicable.
  */
 export function FieldDictionaryScreen({
   versions,
   effectiveVersionNumber,
   onDefine,
+  onApprove,
 }: FieldDictionaryScreenProps) {
   const { locale } = useI18n();
   const { tokens } = useTheme();
@@ -35,6 +37,7 @@ export function FieldDictionaryScreen({
         versions={versions}
         effectiveVersionNumber={effectiveVersionNumber}
       />
+      {onApprove === undefined ? null : <ApprovalActions versions={versions} onApprove={onApprove} />}
       <PolicyEditor
         title={policyText(locale, 'defineField')}
         submitLabel={policyText(locale, 'defineField')}
