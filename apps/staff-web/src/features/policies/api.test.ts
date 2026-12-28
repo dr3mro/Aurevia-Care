@@ -5,16 +5,24 @@ import { TransportError, send } from '../../api/transport';
 import type * as TransportModule from '../../api/transport';
 import type { ConfigurationVersion } from '../admin/domain';
 import {
+  approveClinicalCatalogVersion,
+  approveDiagnosisVersion,
+  approveDictionaryVersion,
   approvePolicyVersion,
   asPolicyTransportError,
+  defineDiagnosisEntry,
   defineDictionaryField,
+  getClinicalCatalogHistory,
   getPolicyHistory,
   isValidCatalogFamily,
   isValidConfigKey,
   listDictionaryFamily,
+  loadClinicalCatalogVersions,
+  loadDiagnosisVersions,
   loadDictionaryVersions,
   loadPolicyVersions,
   proposePolicyVersion,
+  toClinicalCatalogVersions,
   toDictionaryVersions,
   toPolicyVersions,
 } from './api';
@@ -141,6 +149,121 @@ describe('toDictionaryVersions', () => {
   });
 });
 
+describe('toClinicalCatalogVersions', () => {
+  it('maps approved and pending dictionary versions defensively', () => {
+    const rows = toClinicalCatalogVersions(
+      [
+        {
+          version: 2,
+          entries: [
+            { code: 'LMP', label: { text: 'Last menstrual period', languageTag: 'en' }, requiredness: 'REQUIRED', allowedValues: [] },
+          ],
+          author: 'Synthetic author',
+          approval: { approver: 'Synthetic approver', approvedAt: '2026-04-01T00:00:00Z', note: 'ok' },
+        },
+        { version: 1, entries: [], author: 'Synthetic drafter', approval: null },
+      ],
+      'obstetric_history',
+      alphaOrganizationId,
+      'dictionaries',
+    );
+    expect(rows[0]).toEqual({
+      organizationId: alphaOrganizationId,
+      key: 'obstetric_history',
+      version: 2,
+      value: 'LMP: Last menstrual period',
+      effectiveFrom: '',
+      approval: 'approved',
+      approver: 'Synthetic approver',
+      proposedBy: 'Synthetic author',
+    });
+    expect(rows[1]?.approval).toBe('pending');
+    expect(rows[1]).not.toHaveProperty('approver');
+    expect(rows[1]?.proposedBy).toBe('Synthetic drafter');
+    expect(rows[1]?.value).toBe('');
+  });
+
+  it('maps diagnosis entries and handles missing optional fields', () => {
+    const rows = toClinicalCatalogVersions(
+      [
+        {
+          version: 1,
+          entries: [{ code: 'A00', originalText: { text: 'Cholera', languageTag: 'en' } }],
+          author: 'Synthetic clinician',
+          approval: { approver: 'Synthetic reviewer', approvedAt: '2026-05-01T00:00:00Z', note: null },
+        },
+      ],
+      'diagnosis-icd10',
+      alphaOrganizationId,
+      'diagnosis',
+    );
+    expect(rows[0]?.value).toBe('A00: Cholera');
+    expect(rows[0]?.approval).toBe('approved');
+  });
+
+  it('falls back safely for null/missing/odd entries', () => {
+    expect(toClinicalCatalogVersions(null, 'k', alphaOrganizationId, 'dictionaries')).toEqual([]);
+    expect(toClinicalCatalogVersions(undefined, 'k', alphaOrganizationId, 'diagnosis')).toEqual([]);
+    const rows = toClinicalCatalogVersions(
+      [
+        { version: undefined, entries: null, author: null, approval: null },
+        { version: 3, entries: [null, 'raw', { code: 'X' }], author: '', approval: { approver: '', approvedAt: null, note: null } },
+      ],
+      'k',
+      alphaOrganizationId,
+      'dictionaries',
+    );
+    expect(rows[0]?.version).toBe(0);
+    expect(rows[0]?.value).toBe('');
+    expect(rows[0]).not.toHaveProperty('proposedBy');
+    expect(rows[1]?.value).toBe('null; raw; X');
+    expect(rows[1]?.approval).toBe('approved');
+    expect(rows[1]).not.toHaveProperty('approver');
+  });
+
+  it('summarizes dictionary entry fallbacks (label text only, code only, unstructured)', () => {
+    const rows = toClinicalCatalogVersions(
+      [
+        {
+          version: 1,
+          entries: [
+            { label: { text: 'Only label' } },
+            { code: 'ONLY' },
+            { foo: 'bar' },
+          ],
+          author: 'a',
+          approval: null,
+        },
+      ],
+      'k',
+      alphaOrganizationId,
+      'dictionaries',
+    );
+    expect(rows[0]?.value).toBe('Only label; ONLY; {"foo":"bar"}');
+  });
+
+  it('summarizes diagnosis entry fallbacks (original text only, code only, unstructured)', () => {
+    const rows = toClinicalCatalogVersions(
+      [
+        {
+          version: 1,
+          entries: [
+            { originalText: { text: 'Only text' } },
+            { code: 'ONLY' },
+            { foo: 'bar' },
+          ],
+          author: 'a',
+          approval: null,
+        },
+      ],
+      'k',
+      alphaOrganizationId,
+      'diagnosis',
+    );
+    expect(rows[0]?.value).toBe('Only text; ONLY; {"foo":"bar"}');
+  });
+});
+
 describe('read commands', () => {
   it('reads configuration history through the contract path', async () => {
     const response = { key: holdReleaseKey, entries: [] };
@@ -153,12 +276,31 @@ describe('read commands', () => {
     });
   });
 
-  it('reads a catalog family through the contract path', async () => {
+  it('reads legacy catalog family through the contract path', async () => {
     sendMock.mockResolvedValueOnce([]);
     expect(await listDictionaryFamily('obstetric_history', alphaOrganizationId)).toEqual([]);
     expect(descriptorAt(0)).toMatchObject({
       method: 'GET',
       url: '/api/v1/catalogs/obstetric_history',
+    });
+  });
+
+  it('reads clinical-dictionary history through the clinical-catalog path', async () => {
+    sendMock.mockResolvedValueOnce([]);
+    expect(await getClinicalCatalogHistory('dictionaries', 'obstetric_history', alphaOrganizationId)).toEqual([]);
+    expect(descriptorAt(0)).toMatchObject({
+      method: 'GET',
+      url: '/api/v1/clinical-catalog/dictionaries/obstetric_history/history',
+      headers: { 'X-Active-Organization': alphaOrganizationId },
+    });
+  });
+
+  it('reads diagnosis history through the clinical-catalog path', async () => {
+    sendMock.mockResolvedValueOnce([]);
+    expect(await getClinicalCatalogHistory('diagnosis', 'diagnosis-icd10', alphaOrganizationId)).toEqual([]);
+    expect(descriptorAt(0)).toMatchObject({
+      method: 'GET',
+      url: '/api/v1/clinical-catalog/diagnosis/diagnosis-icd10/history',
     });
   });
 
@@ -173,13 +315,31 @@ describe('read commands', () => {
     expect(versions[0]?.mode).toBe('hold');
   });
 
-  it('projects a loaded catalog family into display versions', async () => {
+  it('projects clinical-dictionary history into display versions', async () => {
     sendMock.mockResolvedValueOnce([
-      { code: 'GRAVIDA', version: 1, value: 'Synthetic gravida', effectiveFrom: '2026-02-01T00:00:00Z' },
+      { version: 1, entries: [{ code: 'GRAVIDA', label: { text: 'Gravida', languageTag: 'en' }, requiredness: 'OPTIONAL', allowedValues: [] }], author: 'a', approval: { approver: 'b', approvedAt: '2026-01-01T00:00:00Z', note: '' } },
     ]);
     const versions = await loadDictionaryVersions('obstetric_history', alphaOrganizationId);
-    expect(versions[0]?.key).toBe('obstetric_history.GRAVIDA');
-    expect(versions[0]?.effectiveFrom).toBe('2026-02-01');
+    expect(versions[0]?.key).toBe('obstetric_history');
+    expect(versions[0]?.value).toBe('GRAVIDA: Gravida');
+    expect(versions[0]?.approval).toBe('approved');
+  });
+
+  it('projects diagnosis history into display versions', async () => {
+    sendMock.mockResolvedValueOnce([
+      { version: 2, entries: [{ code: 'B01', originalText: { text: 'Varicella', languageTag: 'en' } }], author: 'a', approval: null },
+    ]);
+    const versions = await loadDiagnosisVersions('diagnosis-icd10', alphaOrganizationId);
+    expect(versions[0]?.key).toBe('diagnosis-icd10');
+    expect(versions[0]?.value).toBe('B01: Varicella');
+    expect(versions[0]?.approval).toBe('pending');
+  });
+
+  it('loads clinical-catalog versions via the generic loader', async () => {
+    sendMock.mockResolvedValueOnce([{ version: 1, entries: [], author: 'a', approval: null }]);
+    const versions = await loadClinicalCatalogVersions('diagnosis', 'dx', alphaOrganizationId);
+    expect(versions).toHaveLength(1);
+    expect(descriptorAt(0).url).toBe('/api/v1/clinical-catalog/diagnosis/dx/history');
   });
 });
 
@@ -205,21 +365,62 @@ describe('write commands', () => {
     expect(descriptorAt(0).body).toEqual({ note: 'Synthetic approval note' });
   });
 
-  it('defines a dictionary field with an effective instant when one is given', async () => {
-    sendMock.mockResolvedValueOnce({ code: 'LMP' });
+  it('defines a clinical-dictionary version with the real field shape', async () => {
+    sendMock.mockResolvedValueOnce(1);
     await defineDictionaryField('obstetric_history', draft, alphaOrganizationId);
-    expect(descriptorAt(0).url).toBe('/api/v1/catalogs/obstetric_history/entries');
+    expect(descriptorAt(0)).toMatchObject({
+      method: 'POST',
+      url: '/api/v1/clinical-catalog/dictionaries/obstetric_history/versions',
+      headers: { 'X-Active-Organization': alphaOrganizationId },
+    });
     expect(descriptorAt(0).body).toEqual({
-      code: 'LMP',
-      value: 'Synthetic new value',
-      effectiveFrom: '2026-07-01T00:00:00Z',
+      fields: [
+        {
+          code: 'LMP',
+          label: { text: 'Synthetic new value', languageTag: 'en' },
+          requiredness: 'OPTIONAL',
+          allowedValues: [],
+        },
+      ],
+    });
+    expect(typeof descriptorAt(0).headers['Idempotency-Key']).toBe('string');
+  });
+
+  it('defines a diagnosis-catalog version with the real code shape', async () => {
+    sendMock.mockResolvedValueOnce(1);
+    await defineDiagnosisEntry('diagnosis-icd10', { ...draft, code: 'A00' }, alphaOrganizationId);
+    expect(descriptorAt(0)).toMatchObject({
+      method: 'POST',
+      url: '/api/v1/clinical-catalog/diagnosis/diagnosis-icd10/versions',
+    });
+    expect(descriptorAt(0).body).toEqual({
+      codes: [
+        {
+          code: 'A00',
+          originalText: { text: 'Synthetic new value', languageTag: 'en' },
+        },
+      ],
     });
   });
 
-  it('omits an absent effective instant from a dictionary definition', async () => {
-    sendMock.mockResolvedValueOnce({ code: 'LMP' });
-    await defineDictionaryField('obstetric_history', { ...draft, effectiveFrom: '' }, alphaOrganizationId);
-    expect(descriptorAt(0).body).toEqual({ code: 'LMP', value: 'Synthetic new value' });
+  it('approves a clinical-dictionary version', async () => {
+    sendMock.mockResolvedValueOnce({});
+    await approveDictionaryVersion('obstetric_history', 2, 'note', alphaOrganizationId);
+    expect(descriptorAt(0).url).toBe('/api/v1/clinical-catalog/dictionaries/obstetric_history/versions/2/approve');
+    expect(descriptorAt(0).body).toEqual({ note: 'note' });
+  });
+
+  it('approves a diagnosis-catalog version', async () => {
+    sendMock.mockResolvedValueOnce({});
+    await approveDiagnosisVersion('diagnosis-icd10', 3, '', alphaOrganizationId);
+    expect(descriptorAt(0).url).toBe('/api/v1/clinical-catalog/diagnosis/diagnosis-icd10/versions/3/approve');
+    expect(descriptorAt(0).body).toEqual({ note: '' });
+  });
+
+  it('approves via the generic clinical-catalog helper', async () => {
+    sendMock.mockResolvedValueOnce({});
+    await approveClinicalCatalogVersion({ kind: 'diagnosis', key: 'dx', version: 1, note: 'n', organizationId: alphaOrganizationId });
+    expect(descriptorAt(0).url).toBe('/api/v1/clinical-catalog/diagnosis/dx/versions/1/approve');
   });
 });
 

@@ -13,11 +13,15 @@ import { StateView } from '../../components/StateViews';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useTheme } from '../../theme/ThemeProvider';
 import {
-  asPolicyTransportError,
+  approveDiagnosisVersion,
+  approveDictionaryVersion,
   approvePolicyVersion,
+  asPolicyTransportError,
+  defineDiagnosisEntry,
   defineDictionaryField,
   isValidCatalogFamily,
   isValidConfigKey,
+  loadDiagnosisVersions,
   loadDictionaryVersions,
   loadPolicyVersions,
   proposePolicyVersion,
@@ -29,10 +33,11 @@ import { FieldDictionaryScreen } from './FieldDictionaryScreen';
 import { ReleasePolicyScreen } from './ReleasePolicyScreen';
 import { TemplateScreen } from './TemplateScreen';
 
-/** The three review areas, in the order staff see them. */
+/** The four review areas, in the order staff see them. */
 const AREAS = [
   { id: 'templates', labelKey: 'areaTemplates' },
   { id: 'dictionaries', labelKey: 'areaDictionaries' },
+  { id: 'diagnosis', labelKey: 'areaDiagnosis' },
   { id: 'release', labelKey: 'areaRelease' },
 ] as const;
 
@@ -63,8 +68,14 @@ type RunCommand = (command: () => Promise<unknown>) => Promise<boolean>;
 const DEFAULT_KEY_BY_AREA: Record<PolicyArea, string> = {
   templates: 'template.soap',
   dictionaries: 'obstetric_history',
+  diagnosis: 'diagnosis_icd10',
   release: 'release.hold',
 };
+
+/** True when the area is a versioned clinical catalog (dictionary or diagnosis). */
+function isClinicalCatalogArea(area: PolicyArea): area is 'dictionaries' | 'diagnosis' {
+  return area === 'dictionaries' || area === 'diagnosis';
+}
 
 /** Props for the approval dialog of one reviewed key. */
 interface ApprovalDialogProps {
@@ -130,9 +141,31 @@ function PolicyReview({ applied, organizationId, reloadToken, runCommand }: Poli
 
   async function confirmApproval(target: PendingApproval) {
     setApproval(undefined);
+    if (applied.area === 'dictionaries') {
+      await runCommand(() =>
+        approveDictionaryVersion(applied.key, target.version, target.note, organizationId),
+      );
+      return;
+    }
+    if (applied.area === 'diagnosis') {
+      await runCommand(() =>
+        approveDiagnosisVersion(applied.key, target.version, target.note, organizationId),
+      );
+      return;
+    }
     await runCommand(() =>
       approvePolicyVersion(applied.key, target.version, target.note, organizationId),
     );
+  }
+
+  function load() {
+    if (applied.area === 'dictionaries') {
+      return loadDictionaryVersions(applied.key, organizationId);
+    }
+    if (applied.area === 'diagnosis') {
+      return loadDiagnosisVersions(applied.key, organizationId);
+    }
+    return loadPolicyVersions(applied.key, organizationId);
   }
 
   return (
@@ -140,10 +173,7 @@ function PolicyReview({ applied, organizationId, reloadToken, runCommand }: Poli
       <ApiPage
         resource={{
           label: policyText(locale, 'history'),
-          load: () =>
-            applied.area === 'dictionaries'
-              ? loadDictionaryVersions(applied.key, organizationId)
-              : loadPolicyVersions(applied.key, organizationId),
+          load,
           deps: [applied.area, applied.key, organizationId, reloadToken],
         }}
         isEmpty={(versions) => versions.length === 0}
@@ -161,6 +191,8 @@ function PolicyReview({ applied, organizationId, reloadToken, runCommand }: Poli
             runCommand(() => proposePolicyVersion(applied.key, draft, organizationId));
           const defineField = (draft: PolicyChangeDraft) =>
             runCommand(() => defineDictionaryField(applied.key, draft, organizationId));
+          const defineDiagnosis = (draft: PolicyChangeDraft) =>
+            runCommand(() => defineDiagnosisEntry(applied.key, draft, organizationId));
           if (applied.area === 'templates') {
             return (
               <TemplateScreen
@@ -177,6 +209,17 @@ function PolicyReview({ applied, organizationId, reloadToken, runCommand }: Poli
                 versions={versions}
                 effectiveVersionNumber={effectiveNumber}
                 onDefine={defineField}
+                onApprove={openApproval}
+              />
+            );
+          }
+          if (applied.area === 'diagnosis') {
+            return (
+              <FieldDictionaryScreen
+                versions={versions}
+                effectiveVersionNumber={effectiveNumber}
+                onDefine={defineDiagnosis}
+                onApprove={openApproval}
               />
             );
           }
@@ -232,9 +275,9 @@ function PolicyContent({ organizationId }: { organizationId: string }) {
       setLookupError('keyRequired');
       return;
     }
-    const valid = area === 'dictionaries' ? isValidCatalogFamily(trimmed) : isValidConfigKey(trimmed);
+    const valid = isClinicalCatalogArea(area) ? isValidCatalogFamily(trimmed) : isValidConfigKey(trimmed);
     if (!valid) {
-      setLookupError(area === 'dictionaries' ? 'invalidDictionaryFamily' : 'invalidPolicyKey');
+      setLookupError(isClinicalCatalogArea(area) ? 'invalidDictionaryFamily' : 'invalidPolicyKey');
       return;
     }
     setLookupError(undefined);
@@ -265,7 +308,7 @@ function PolicyContent({ organizationId }: { organizationId: string }) {
           {
             id: 'policy-key',
             label:
-              area === 'dictionaries'
+              isClinicalCatalogArea(area)
                 ? policyText(locale, 'dictionaryFamily')
                 : policyText(locale, 'resourceKey'),
             message: policyText(locale, lookupError),
@@ -293,7 +336,7 @@ function PolicyContent({ organizationId }: { organizationId: string }) {
           <FormField
             id="policy-key"
             label={
-              area === 'dictionaries'
+              isClinicalCatalogArea(area)
                 ? policyText(locale, 'dictionaryFamily')
                 : policyText(locale, 'resourceKey')
             }
@@ -324,7 +367,10 @@ function PolicyContent({ organizationId }: { organizationId: string }) {
   );
 }
 
-/** API-backed policies page; the tenant key prevents cross-tenant state. */
+/**
+ * Page that renders per area, mounting by active organization so a tenant
+ * switch never shows another organization's data.
+ */
 export function PolicyPage() {
   const organizationId = useActiveOrganization();
   return <PolicyContent key={organizationId} organizationId={organizationId} />;
