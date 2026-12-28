@@ -376,6 +376,9 @@ describe('SchedulingAdminPage edge cases', () => {
     expect(await screen.findByRole('button', { name: 'Selected resource' })).toBeTruthy();
   });
 
+});
+
+describe('SchedulingAdminPage edge cases (2)', () => {
   it('shows visit type command error without code', async () => {
     wrap(<SchedulingAdminPage />);
     sendMock.mockRejectedValueOnce(new TransportError('server', { correlationId: undefined, code: undefined, retryAfterSeconds: undefined }));
@@ -427,6 +430,9 @@ describe('SchedulingAdminPage edge cases', () => {
     expect(screen.getAllByText(/Enter an end time as HH:MM/).length).toBeGreaterThan(0);
   });
 
+});
+
+describe('SchedulingAdminPage edge cases (3)', () => {
   it('uses fallback values when create responses omit fields', async () => {
     wrap(<SchedulingAdminPage />);
     // load facility
@@ -452,7 +458,7 @@ describe('SchedulingAdminPage edge cases', () => {
     expect(await screen.findByText('Visit type CONSULT created (15 minutes).')).toBeTruthy();
     // The list entry must show the normalized fallback (not an empty code / 0 minutes).
     const visitTypeItems = screen.getAllByRole('listitem');
-    expect(visitTypeItems.some((item) => item.textContent?.includes('CONSULT') && item.textContent.includes('15'))).toBe(true);
+    expect(visitTypeItems.some((item) => item.textContent.includes('CONSULT') && item.textContent.includes('15'))).toBe(true);
   });
 
   it('replaces duplicate visit type code in session list', async () => {
@@ -470,7 +476,7 @@ describe('SchedulingAdminPage edge cases', () => {
     expect(await screen.findByText('Visit type FOLLOW_UP created (30 minutes).')).toBeTruthy();
 
     // only one list item for FOLLOW_UP (notice text also contains it, so count list items)
-    const followUpItems = screen.getAllByRole('listitem').filter((item) => item.textContent?.includes('FOLLOW_UP'));
+    const followUpItems = screen.getAllByRole('listitem').filter((item) => item.textContent.includes('FOLLOW_UP'));
     expect(followUpItems).toHaveLength(1);
     expect(followUpItems[0]?.textContent).toContain('30');
   });
@@ -489,6 +495,9 @@ describe('SchedulingAdminPage edge cases', () => {
     expect(screen.getAllByText((_, node) => node?.tagName === 'LI' && (node.textContent.includes('Tuesday 08:00–12:00'))).length).toBeGreaterThan(0);
   });
 
+});
+
+describe('SchedulingAdminPage edge cases (4)', () => {
   it('shows resource command error without code', async () => {
     wrap(<SchedulingAdminPage />);
     fireEvent.change(screen.getByLabelText('Facility code (for resource)'), { target: { value: 'MAIN' } });
