@@ -426,7 +426,7 @@ describe('LAB-02 result-entry page verification, errors, and lifecycle', () => {
     verifyReport.mockRejectedValueOnce(new TransportError('session-expired', { correlationId: 'c4', code: 'UNAUTH', retryAfterSeconds: undefined }));
     fireEvent.click(screen.getByRole('button', { name: 'Verify and prepare release' }));
     expect((await screen.findByTestId('result-error')).textContent).toContain('session has expired');
-    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
 
     verifyReport.mockRejectedValueOnce(new TransportError('invalid', { correlationId: 'c5', code: 'SELF_VERIFICATION', retryAfterSeconds: undefined }));
     fireEvent.click(screen.getByRole('button', { name: 'Verify and prepare release' }));
@@ -488,7 +488,7 @@ describe('LAB-02 result-entry page verification, errors, and lifecycle', () => {
     readReport.mockRejectedValue(new TransportError('session-expired', { correlationId: 'c5', code: 'UNAUTH', retryAfterSeconds: undefined }));
     renderPage({ onSessionExpired, onSignIn });
     expect((await screen.findByRole('alert')).textContent).toContain('Sign in');
-    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(onSignIn).toHaveBeenCalledTimes(1);
   });
