@@ -11,4 +11,3 @@
     - Clinic and finance: insurance eligibility, claims, card payments and an accounting ledger.
     - Patients: guardian and proxy access for children and dependants, video visits.
     Next action: the owner marks each item as next version, later or never. Suggested order: proxy access, pharmacy stock and dispensing, insurance claims, then imaging. Accepted items need a specification revision with requirement IDs before any task is written.
-
