@@ -17,6 +17,7 @@ import { policyKeys, policyText } from '../src/features/policies/messages';
 import { printMessageKeys, printText } from '../src/features/print/components/messages';
 import { schedulingKeys, schedulingText } from '../src/features/scheduling/messages';
 import { systemMessages } from '../src/features/system/messages';
+import { unitsMessages } from '../src/features/units/messages';
 import { messages } from '../src/i18n/messages';
 import type { Locale } from '../src/i18n/messages';
 
@@ -154,6 +155,7 @@ const BUNDLE_SOURCES: readonly string[] = [
   'features/print/components/messages.ts',
   'features/admin/messages.ts',
   'features/system/messages.ts',
+  'features/units/messages.ts',
   'features/duplicates/messages.ts',
   'features/orderentry/entry/messages.ts',
   'features/orders/messages.ts',
@@ -191,6 +193,7 @@ const bundles: readonly MessageBundle[] = [
   fromKeysAndText('finance', financeKeys, financeText),
   fromKeysAndText('policies', policyKeys, policyText),
   fromRecord('system', systemMessages.en, systemMessages.ar),
+  fromRecord('units', unitsMessages.en, unitsMessages.ar),
   fromRecord('duplicates', duplicateMessages.en, duplicateMessages.ar),
   fromKeysAndText('chart', chartKeys, chartText),
   fromKeysAndText('chartentries', chartEntryKeys, chartEntryText),

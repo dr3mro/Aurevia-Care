@@ -130,7 +130,7 @@ describe('units domain helpers', () => {
   });
 
   it('parses and formats instruction lines', () => {
-    expect(parseInstructionLines('en|Call\nar|اتصل\nbad\n|x\nen|')).toEqual([
+    expect(parseInstructionLines('en|Call\n\nar|اتصل\nbad\n|x\nen|')).toEqual([
       { language: 'en', value: 'Call' },
       { language: 'ar', value: 'اتصل' },
     ]);

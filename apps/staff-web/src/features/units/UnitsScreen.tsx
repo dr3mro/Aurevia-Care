@@ -59,16 +59,18 @@ export function UnitsScreen({
   const { tokens } = useTheme();
   const t = (key: UnitsMessageKey): string => unitsText(locale, key);
 
-  function update(field: keyof PublishProfileDraft, value: string) {
+  type StringDraftKey = Exclude<keyof PublishProfileDraft, 'expectedVersion'>;
+
+  function update(field: StringDraftKey, value: string) {
     onDraftChange({ ...draft, [field]: value });
   }
 
-  function field(id: string, key: UnitsMessageKey, fieldName: keyof PublishProfileDraft): ReactNode {
+  function field(id: string, key: UnitsMessageKey, fieldName: StringDraftKey): ReactNode {
     return (
       <FormField
         id={id}
         label={t(key)}
-        value={draft[fieldName] === null ? '' : String(draft[fieldName])}
+        value={draft[fieldName]}
         onChange={(value) => { update(fieldName, value); }}
       />
     );
