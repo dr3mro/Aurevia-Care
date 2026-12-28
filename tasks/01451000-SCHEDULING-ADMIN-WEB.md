@@ -1,5 +1,6 @@
-- [-] SCHEDULING-ADMIN-WEB · Staff web: manage resources, availability and visit types
-  - agent: swarm-7
+- [x] SCHEDULING-ADMIN-WEB · Staff web: manage resources, availability and visit types
+  - pr: #2163
+  - evidence: PR #2163; integrator ran scripts/integrator-gate.sh on the merge result (tool evidence); Delivery re-verifies main after the push; notes in docs/swarm/SCHEDULING-ADMIN-WEB.md; simulated review only
   - attempts: 2
   - priority: high
   - requirements: CLN-01, ADM-01, WEB-09
