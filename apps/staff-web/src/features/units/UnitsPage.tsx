@@ -4,6 +4,7 @@ import { useActiveOrganization } from '../../api/activeOrganization';
 import { TransportError } from '../../api/transport';
 import { useApi } from '../../api/useApi';
 import { useBreakpoint } from '../../theme/useBreakpoint';
+import { useSession } from '../../components/SessionContext';
 import { EmptyState, LoadingState, StateView } from '../../components/StateViews';
 import type { StateViewActions } from '../../components/StateViews';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -87,6 +88,7 @@ function UnitsPageContent({ organizationId, unitId }: UnitsPageContentProps) {
   const { locale } = useI18n();
   const { tokens } = useTheme();
   const breakpoint = useBreakpoint();
+  const session = useSession();
   const [commandError, setCommandError] = useState<TransportError | undefined>(undefined);
   const [statusMessage, setStatusMessage] = useState('');
   const [draft, setDraft] = useState<PublishProfileDraft>(() => initialPublishDraft(undefined, null));
@@ -101,7 +103,7 @@ function UnitsPageContent({ organizationId, unitId }: UnitsPageContentProps) {
   const effectiveDraft = useMemo(() => {
     if (draftDirty || result.status !== 'ready' || draft.expectedVersion !== null) { return draft; }
     const latest = result.data.history.versions[result.data.history.versions.length - 1];
-    return latest === undefined ? draft : initialPublishDraft(latest, latest.version);
+    return initialPublishDraft(latest, latest?.version ?? 0);
   }, [draft, draftDirty, result]);
   function updateDraft(next: PublishProfileDraft): void { setDraft(next); setDraftDirty(true); setPublishError(undefined); }
   function updateApprovalNote(profileId: string, value: string): void { setApprovalNotes((current) => ({ ...current, [profileId]: value })); setApprovalError(undefined); }
@@ -130,10 +132,16 @@ function UnitsPageContent({ organizationId, unitId }: UnitsPageContentProps) {
     } catch (failure: unknown) { setStatusMessage(''); setCommandError(asTransportError(failure)); }
   }
   const label = unitsText(locale, 'unitsAdmin');
-  const commandActions: StateViewActions = { onReload: () => { resetCommandState(); reload(); }, onCopy: copyDraft, onCompare: copyDraft, onRetry: () => { resetCommandState(); reload(); } };
+  const commandActions: StateViewActions = {
+    onReload: () => { resetCommandState(); reload(); },
+    onCopy: copyDraft,
+    onCompare: copyDraft,
+    onRetry: () => { resetCommandState(); reload(); },
+    onSignIn: session.onSignIn,
+  };
   let content: ReactNode;
   if (result.status === 'loading') { content = <LoadingState />; }
-  else if (result.status === 'error') { content = StateView.forTransportError(result.error, { onReload: reload, onRetry: reload }); }
+  else if (result.status === 'error') { content = StateView.forTransportError(result.error, { onReload: reload, onRetry: reload, onSignIn: session.onSignIn }); }
   else {
     const data = result.data;
     const showEmpty = isUnitAdminEmpty(data);
@@ -141,14 +149,14 @@ function UnitsPageContent({ organizationId, unitId }: UnitsPageContentProps) {
       <UnitsScreen
         unitId={unitId} data={data} draft={effectiveDraft} publishError={publishError}
         approvalNotes={approvalNotes} approvalError={approvalError} statusMessage={statusMessage}
-        commandError={showEmpty ? undefined : commandError} commandActions={commandActions} copiedNotice={copiedNotice}
+        commandError={commandError} commandActions={commandActions} copiedNotice={copiedNotice}
         onDraftChange={updateDraft} onApprovalNoteChange={updateApprovalNote}
         onPublish={() => { void handlePublish(); }}
         onApprove={(profileId, version) => { void handleApprove(profileId, version); }}
         onCopyDraft={copyDraft}
         onResetDraft={() => {
           const latest = data.history.versions[data.history.versions.length - 1];
-          setDraft(initialPublishDraft(latest, showEmpty ? 0 : latest?.version ?? 0));
+          setDraft(initialPublishDraft(latest, latest?.version ?? 0));
           setDraftDirty(false); setPublishError(undefined);
         }}
       />

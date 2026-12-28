@@ -1,9 +1,10 @@
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ActiveOrganizationProvider } from '../../api/activeOrganization';
 import { TransportError, send } from '../../api/transport';
 import type * as TransportModule from '../../api/transport';
+import { SessionContext } from '../../components/SessionContext';
 import { stateViewText } from '../../components/stateViewMessages';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import { ThemeProvider } from '../../theme/ThemeProvider';
@@ -99,13 +100,19 @@ describe('UnitsPage commands (MSG-06, WEB-09)', () => {
 
   it('handles offline load, retry and command session-expired', async () => {
     sendMock.mockRejectedValue(new TransportError('offline', { correlationId: 'corr-off', code: undefined, retryAfterSeconds: undefined }));
-    wrap();
+    const first = wrap();
     await screen.findByRole('heading', { name: stateViewText('en', 'error') });
     fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'retry') }));
     await waitFor(() => expect(sendMock.mock.calls.length).toBeGreaterThan(1));
+    first.unmount();
 
     mockLoadSuccess();
-    wrap(<UnitsPage unitId="unit-2" />);
+    const onSignIn = vi.fn();
+    render(
+      <SessionContext.Provider value={{ onSessionExpired: () => undefined, onSignIn }}>
+        {element(<UnitsPage unitId="unit-2" />, 'org-1', 'en')}
+      </SessionContext.Provider>,
+    );
     await screen.findByText(unitsText('en', 'versionHistory'));
     fireEvent.change(screen.getByLabelText(unitsText('en', 'queueOwner')), { target: { value: 'Changed' } });
     sendMock.mockImplementation(async (descriptor) => { await Promise.resolve();
@@ -119,5 +126,86 @@ describe('UnitsPage commands (MSG-06, WEB-09)', () => {
     fireEvent.click(screen.getByRole('button', { name: unitsText('en', 'publishDraft') }));
     await screen.findByRole('heading', { name: stateViewText('en', 'sessionExpired') });
     expect(screen.getByLabelText<HTMLInputElement>(unitsText('en', 'queueOwner')).value).toBe('Changed');
+    fireEvent.click(within(screen.getByTestId('units-command-error')).getByRole('button', { name: stateViewText('en', 'signIn') }));
+    expect(onSignIn).toHaveBeenCalledOnce();
+  });
+
+  it('shows sign-in action on session-expired load error', async () => {
+    const onSignIn = vi.fn();
+    sendMock.mockRejectedValue(new TransportError('session-expired', { correlationId: 'corr-401', code: undefined, retryAfterSeconds: undefined }));
+    render(
+      <SessionContext.Provider value={{ onSessionExpired: () => undefined, onSignIn }}>
+        {element(<UnitsPage unitId="unit-sess" />, 'org-1', 'en')}
+      </SessionContext.Provider>,
+    );
+    await screen.findByRole('heading', { name: stateViewText('en', 'sessionExpired') });
+    fireEvent.click(screen.getByRole('button', { name: stateViewText('en', 'signIn') }));
+    expect(onSignIn).toHaveBeenCalledOnce();
+  });
+
+  it('shows command conflict on empty unit and preserves draft with expectedVersion 0', async () => {
+    sendMock.mockImplementation(async (descriptor) => { await Promise.resolve();
+      const url = descriptor.url;
+      if (url.includes('/service-profile/versions')) { return { versions: [] }; }
+      if (url.includes('/availability')) { throw new TransportError('not-found', { correlationId: 'c-404', code: 'NOT_FOUND', retryAfterSeconds: undefined }); }
+      if (url.includes('/supervisor-snapshot')) { return { ...snapshot, backlog: 0, unassigned: 0, failedNotifications: 0, overdueResponses: 0 }; }
+      throw new Error('unexpected ' + url);
+    });
+    wrap(<UnitsPage unitId="unit-empty" />);
+    await screen.findByRole('heading', { name: stateViewText('en', 'empty') });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'timeZone')), { target: { value: 'Africa/Cairo' } });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'windows')), { target: { value: 'MONDAY|09:00|17:00' } });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'responseTargetMinutes')), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'queueOwner')), { target: { value: 'Nurse A' } });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'escalationChannel')), { target: { value: 'phone' } });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'urgentChannel')), { target: { value: 'phone' } });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'downtimeChannel')), { target: { value: 'sms' } });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'effectiveFrom')), { target: { value: '2026-01-01T00:00:00Z' } });
+    sendMock.mockImplementation(async (descriptor) => { await Promise.resolve();
+      const url = descriptor.url;
+      if (url.includes('/service-profiles') && (descriptor as { method: string }).method === 'POST' && !url.includes('/approve')) {
+        expect((descriptor as { body: Record<string, unknown> }).body.expectedVersion).toBe(0);
+        throw new TransportError('conflict', { correlationId: 'corr-409-empty', code: 'STALE_VERSION', retryAfterSeconds: undefined });
+      }
+      if (url.includes('/service-profile/versions')) { return { versions: [] }; }
+      if (url.includes('/availability')) { throw new TransportError('not-found', { correlationId: 'c-404', code: 'NOT_FOUND', retryAfterSeconds: undefined }); }
+      if (url.includes('/supervisor-snapshot')) { return { ...snapshot, backlog: 0, unassigned: 0, failedNotifications: 0, overdueResponses: 0 }; }
+      throw new Error('unexpected ' + url);
+    });
+    fireEvent.click(screen.getByRole('button', { name: unitsText('en', 'publishDraft') }));
+    await screen.findByRole('heading', { name: stateViewText('en', 'conflict') });
+    expect(screen.getByLabelText<HTMLInputElement>(unitsText('en', 'queueOwner')).value).toBe('Nurse A');
+  });
+
+  it('shows command forbidden error on empty unit', async () => {
+    sendMock.mockImplementation(async (descriptor) => { await Promise.resolve();
+      const url = descriptor.url;
+      if (url.includes('/service-profile/versions')) { return { versions: [] }; }
+      if (url.includes('/availability')) { throw new TransportError('not-found', { correlationId: 'c-404', code: 'NOT_FOUND', retryAfterSeconds: undefined }); }
+      if (url.includes('/supervisor-snapshot')) { return { ...snapshot, backlog: 0, unassigned: 0, failedNotifications: 0, overdueResponses: 0 }; }
+      throw new Error('unexpected ' + url);
+    });
+    wrap(<UnitsPage unitId="unit-empty-403" />);
+    await screen.findByRole('heading', { name: stateViewText('en', 'empty') });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'timeZone')), { target: { value: 'Africa/Cairo' } });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'windows')), { target: { value: 'MONDAY|09:00|17:00' } });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'responseTargetMinutes')), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'queueOwner')), { target: { value: 'Nurse A' } });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'escalationChannel')), { target: { value: 'phone' } });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'urgentChannel')), { target: { value: 'phone' } });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'downtimeChannel')), { target: { value: 'sms' } });
+    fireEvent.change(screen.getByLabelText(unitsText('en', 'effectiveFrom')), { target: { value: '2026-01-01T00:00:00Z' } });
+    sendMock.mockImplementation(async (descriptor) => { await Promise.resolve();
+      const url = descriptor.url;
+      if (url.includes('/service-profiles') && (descriptor as { method: string }).method === 'POST' && !url.includes('/approve')) {
+        throw new TransportError('forbidden', { correlationId: 'corr-403-empty', code: 'FORBIDDEN', retryAfterSeconds: undefined });
+      }
+      if (url.includes('/service-profile/versions')) { return { versions: [] }; }
+      if (url.includes('/availability')) { throw new TransportError('not-found', { correlationId: 'c-404', code: 'NOT_FOUND', retryAfterSeconds: undefined }); }
+      if (url.includes('/supervisor-snapshot')) { return { ...snapshot, backlog: 0, unassigned: 0, failedNotifications: 0, overdueResponses: 0 }; }
+      throw new Error('unexpected ' + url);
+    });
+    fireEvent.click(screen.getByRole('button', { name: unitsText('en', 'publishDraft') }));
+    await screen.findByRole('heading', { name: stateViewText('en', 'forbidden') });
   });
 });

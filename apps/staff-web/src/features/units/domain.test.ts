@@ -79,6 +79,15 @@ describe('units domain parsers', () => {
     expect(parseServiceProfile({ ...makeProfile(), version: '2' })).toBeNull();
     expect(parseServiceProfile({ ...makeProfile(), backupCoverage: 'x' })).toBeNull();
     expect(parseServiceProfile({ ...makeProfile(), approvedBy: 1 })).toBeNull();
+    expect(parseServiceProfile({ ...makeProfile(), approvedAt: 1 })).toBeNull();
+    expect(parseServiceProfile({ ...makeProfile(), approvalNote: 1 })).toBeNull();
+    expect(parseServiceProfile({ ...makeProfile(), responseTargetMinutes: '30' })).toBeNull();
+  });
+
+  it('rejects service profile with each required string field missing/bad', () => {
+    for (const field of ['id', 'organizationId', 'unitId', 'queueOwner', 'escalationChannel', 'urgentChannel', 'downtimeChannel', 'createdBy', 'effectiveFrom', 'createdAt'] as const) {
+      expect(parseServiceProfile({ ...makeProfile(), [field]: undefined })).toBeNull();
+    }
   });
 
   it('parses profile history', () => {
@@ -117,6 +126,24 @@ describe('units domain parsers', () => {
     expect(parseSupervisorSnapshot(snapshot)).toEqual(snapshot);
     expect(parseSupervisorSnapshot(null)).toBeNull();
     expect(parseSupervisorSnapshot({ ...snapshot, backlog: '2' })).toBeNull();
+  });
+
+  it('rejects supervisor snapshot with each required field bad/missing', () => {
+    const snapshot = {
+      organizationId: 'org-1',
+      unitId: 'unit-1',
+      backlog: 2,
+      unassigned: 1,
+      failedNotifications: 0,
+      overdueResponses: 3,
+      generatedAt: '2026-01-01T00:00:00Z',
+    };
+    for (const field of ['organizationId', 'unitId', 'generatedAt'] as const) {
+      expect(parseSupervisorSnapshot({ ...snapshot, [field]: 1 })).toBeNull();
+    }
+    for (const field of ['backlog', 'unassigned', 'failedNotifications', 'overdueResponses'] as const) {
+      expect(parseSupervisorSnapshot({ ...snapshot, [field]: 'x' })).toBeNull();
+    }
   });
 });
 

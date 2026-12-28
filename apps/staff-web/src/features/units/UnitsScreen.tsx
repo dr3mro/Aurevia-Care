@@ -136,7 +136,7 @@ export function UnitsScreen({
                           label={t('approveNote')}
                           value={noteValue}
                           onChange={(value) => { onApprovalNoteChange(profile.id, value); }}
-                          {...(approvalError !== undefined && approvalError !== '' ? { error: approvalError } : {})}
+                          {...(approvalError !== undefined ? { error: approvalError } : {})}
                         />
                         <div><Button onClick={() => { onApprove(profile.id, profile.version); }}>{t('approve')}</Button></div>
                       </div>

@@ -104,6 +104,12 @@ describe('units api', () => {
     await expect(getAvailability('unit-1', 'org-1')).rejects.toBe(err);
   });
 
+  it('propagates non-TransportError availability errors', async () => {
+    const err = new Error('boom');
+    sendMock.mockRejectedValueOnce(err);
+    await expect(getAvailability('unit-1', 'org-1')).rejects.toBe(err);
+  });
+
   it('rejects malformed availability payload', async () => {
     sendMock.mockResolvedValueOnce({ bad: true });
     await expect(getAvailability('unit-1', 'org-1')).rejects.toMatchObject({ kind: 'server', code: 'INVALID_RESPONSE' });
@@ -191,5 +197,20 @@ describe('units api', () => {
         idempotencyKey: 'idem-2',
       }),
     ).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+
+  it('forwards signal when provided', async () => {
+    const signal = new AbortController().signal;
+    sendMock.mockResolvedValueOnce(history);
+    await getProfileHistory('unit-1', 'org-1', signal);
+    expect(sendMock.mock.calls[0]?.[1]).toEqual({ signal });
+
+    sendMock.mockResolvedValueOnce(availability);
+    await getAvailability('unit-1', 'org-1', signal);
+    expect(sendMock.mock.calls[1]?.[1]).toEqual({ signal });
+
+    sendMock.mockResolvedValueOnce(snapshot);
+    await getSupervisorSnapshot('unit-1', 'org-1', signal);
+    expect(sendMock.mock.calls[2]?.[1]).toEqual({ signal });
   });
 });
