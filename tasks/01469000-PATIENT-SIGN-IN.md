@@ -1,5 +1,4 @@
-- [-] PATIENT-SIGN-IN · Patient app: real sign-in, verified patient and configured API address
-  - agent: swarm-4
+- [ ] PATIENT-SIGN-IN · Patient app: real sign-in, verified patient and configured API address
   - attempts: 5
   - priority: high
   - requirements: PAT-02, PAT-03, WEB-03
