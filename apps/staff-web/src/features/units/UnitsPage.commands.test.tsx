@@ -129,6 +129,11 @@ describe('UnitsPage commands (MSG-06, WEB-09)', () => {
     fireEvent.click(within(screen.getByTestId('units-command-error')).getByRole('button', { name: stateViewText('en', 'signIn') }));
     expect(onSignIn).toHaveBeenCalledOnce();
   });
+});
+
+describe('UnitsPage commands (MSG-06, WEB-09) - errors and empty unit', () => {
+  beforeEach(() => { sendMock.mockReset(); Object.defineProperty(globalThis.navigator, 'clipboard', { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true }); });
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it('shows sign-in action on session-expired load error', async () => {
     const onSignIn = vi.fn();
