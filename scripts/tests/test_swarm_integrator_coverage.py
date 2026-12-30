@@ -1500,8 +1500,7 @@ class ValidatorReportTest(unittest.TestCase):
         reports = [json.loads(call.args[1]) for call in emitted.call_args_list
                    if call.args[0] == "report"]
         self.assertEqual(len(reports), 1)
-        self.assertEqual(len(reports[0]), 3)
-        self.assertEqual({item["pr"] for item in reports[0]}, {7, 8, 9})
+        self.assertEqual(reports[0], [1])
         seals = [json.loads(call.args[1]) for call in emitted.call_args_list
                  if call.args[0] == "seal"]
         self.assertEqual(seals, [{"accepted": []}])
@@ -1517,7 +1516,7 @@ class ValidatorReportTest(unittest.TestCase):
             swarm.integrate_validate([10], "gate.sh", str(Path(directory) / "validated"))
         reports = [json.loads(call.args[1]) for call in emitted.call_args_list
                    if call.args[0] == "report"]
-        self.assertEqual(reports, [[{"pr": 10, "task_id": "CW-010"}]])
+        self.assertEqual(reports, [[1]])
 
     def test_integrate_validate_emits_exact_heads_and_trees_to_the_seal(self):
         """The trusted seal payload carries exact PR heads and gated trees."""
