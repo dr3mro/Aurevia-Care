@@ -353,6 +353,19 @@ describe('DocumentsPanel more errors', () => {
     expect(btn).toHaveProperty('disabled', true);
     expect(fetchAssociationContent).not.toHaveBeenCalled();
   });
+});
+
+describe('DocumentsPanel more errors (part 2)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('crypto', { randomUUID: () => 'uuid-1' });
+    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() });
+    linkAssociation.mockReset();
+    getAssociation.mockReset();
+    voidAssociation.mockReset();
+    fetchAssociationContent.mockReset();
+    getArtifact.mockReset();
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
 
   it('shows not-found/conflict/forbidden/offline on artifact load and allows retry', async () => {
     getArtifact.mockRejectedValue(new TransportError('not-found', { correlationId: 'n1', code: undefined, retryAfterSeconds: undefined }));
@@ -531,5 +544,82 @@ describe('DocumentsPanel coverage edges', () => {
     fireEvent.change(screen.getByLabelText('Artifact id'), { target: { value: 'art-empty' } });
     fireEvent.click(screen.getByRole('button', { name: 'Load artifact' }));
     await waitFor(() => { expect(screen.getAllByText('art-empty').length).toBeGreaterThan(0); });
+  });
+});
+
+
+describe('DocumentsPanel branch coverage', () => {
+  beforeEach(() => {
+    vi.stubGlobal('crypto', { randomUUID: () => 'uuid-1' });
+    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() });
+    linkAssociation.mockReset();
+    getAssociation.mockReset();
+    voidAssociation.mockReset();
+    fetchAssociationContent.mockReset();
+    getArtifact.mockReset();
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('shows no-history message when history is empty', () => {
+    wrap(<DocumentsPanel organizationId="org-1" initialAssociations={[{ association: assocView().association, history: [] }]} />);
+    expect(screen.getByText('No history recorded.')).toBeTruthy();
+  });
+
+  it('shows preview error while keeping loaded preview', async () => {
+    fetchAssociationContent.mockResolvedValueOnce(new Blob(['pdf'], { type: 'application/pdf' }));
+    fetchAssociationContent.mockRejectedValueOnce(new TransportError('timeout', { correlationId: 't2', code: undefined, retryAfterSeconds: undefined }));
+    wrap(<DocumentsPanel organizationId="org-1" initialAssociations={[assocView({ id: 'a1' })]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    await waitFor(() => { expect(screen.getByTitle('Document preview')).toBeTruthy(); });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    await waitFor(() => { expect(screen.getByText(/timed out/i)).toBeTruthy(); });
+    expect(screen.getByTitle('Document preview')).toBeTruthy();
+  });
+
+  it('shows invalid state without code', async () => {
+    getArtifact.mockRejectedValue(new TransportError('invalid', { correlationId: undefined, code: undefined, retryAfterSeconds: undefined }));
+    wrap(<DocumentsPanel organizationId="org-1" />);
+    fireEvent.change(screen.getByLabelText('Artifact id'), { target: { value: 'art-x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load artifact' }));
+    await waitFor(() => { expect(screen.getByText(/not valid/i)).toBeTruthy(); });
+    expect(screen.queryByText(/Code:/)).toBeNull();
+  });
+
+  it('replaces only matching association when multiple exist', async () => {
+    const a1 = assocView({ id: 'a1', fileName: 'one.pdf' });
+    const a2 = assocView({ id: 'a2', fileName: 'two.pdf' });
+    const voided = assocView({ id: 'a1', fileName: 'one.pdf', status: 'voided', voidReason: 'mistake', version: 2, voidedAt: '2026-01-02T00:00:00Z' });
+    voidAssociation.mockResolvedValue(voided.association);
+    getAssociation.mockResolvedValue({
+      association: voided.association,
+      history: [...a1.history, { id: 'e2', associationId: 'a1', action: 'VOIDED', reason: 'mistake', actor: 'u1', occurredAt: '2026-01-02T00:00:00Z' }],
+    });
+    wrap(<DocumentsPanel organizationId="org-1" initialAssociations={[a1, a2]} />);
+    const reasonInputs = screen.getAllByLabelText('Void reason');
+    const firstReason = reasonInputs[0];
+    const voidButtons = screen.getAllByRole('button', { name: 'Void document' });
+    const firstVoid = voidButtons[0];
+    if (!firstReason || !firstVoid) { throw new Error('missing controls'); }
+    fireEvent.change(firstReason, { target: { value: 'mistake' } });
+    fireEvent.click(firstVoid);
+    await waitFor(() => { expect(screen.getByText(/VOIDED/)).toBeTruthy(); });
+    expect(screen.getByText(/two.pdf/)).toBeTruthy();
+  });
+
+  it('updates only matching artifact when multiple exist', async () => {
+    const a1 = artifactView('quarantined', 'pending');
+    const a2 = { artifact: { ...artifactView('quarantined', 'pending').artifact, id: 'art-2', fileName: 'b.pdf' }, events: [] };
+    getArtifact.mockResolvedValueOnce(a1).mockResolvedValueOnce(a2).mockResolvedValueOnce({ ...a1, artifact: { ...a1.artifact, version: 2 } });
+    wrap(<DocumentsPanel organizationId="org-1" />);
+    fireEvent.change(screen.getByLabelText('Artifact id'), { target: { value: 'art-quarantined-pending' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load artifact' }));
+    await waitFor(() => { expect(screen.getByText('scan-quarantined-pending.pdf')).toBeTruthy(); });
+    fireEvent.change(screen.getByLabelText('Artifact id'), { target: { value: 'art-2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load artifact' }));
+    await waitFor(() => { expect(screen.getByText(/b.pdf/)).toBeTruthy(); });
+    fireEvent.change(screen.getByLabelText('Artifact id'), { target: { value: 'art-quarantined-pending' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load artifact' }));
+    await waitFor(() => { expect(screen.getAllByText('scan-quarantined-pending.pdf').length).toBe(1); });
+    expect(screen.getByText(/b.pdf/)).toBeTruthy();
   });
 });

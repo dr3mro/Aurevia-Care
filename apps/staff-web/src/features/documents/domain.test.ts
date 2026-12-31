@@ -287,5 +287,9 @@ describe('document domain normalizers', () => {
     expect(fallback.artifact.state).toBe('quarantined');
     expect(fallback.artifact.verdict).toBe('pending');
     expect(fallback.artifact.fileType).toBe('application/pdf');
+
+    const missing = toArtifactView(null);
+    expect(missing.artifact.id).toBe('');
+    expect(missing.events).toEqual([]);
   });
 });
