@@ -103,7 +103,9 @@ export default function OrdersWorkspacePanel({
   const ordersResult = useApi(() => listOrders({}, organizationId), [organizationId]);
   const loadedTracked: TrackedOrder[] =
     ordersResult.status === 'ready'
-      ? (ordersResult.data.items ?? []).map((order) => toTrackedOrder(order, organizationId))
+      ? (ordersResult.data.items ?? [])
+          .filter((order) => order.patientId === patientId)
+          .map((order) => toTrackedOrder(order, organizationId))
       : [];
   const tracked = [...localTracked, ...loadedTracked];
 

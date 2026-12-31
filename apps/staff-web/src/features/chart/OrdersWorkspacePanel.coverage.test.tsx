@@ -89,7 +89,14 @@ describe('OrdersWorkspacePanel coverage', () => {
         if (ordersCall > 1) {
           return Promise.resolve({ items: undefined, nextCursor: null });
         }
-        return Promise.resolve({ items: [{ id: undefined, orderCode: undefined }, { id: 'o2', orderCode: 'ORD-2' }], nextCursor: null });
+        return Promise.resolve({
+          items: [
+            { id: undefined, orderCode: undefined, patientId: 'patient-1' },
+            { id: 'o2', orderCode: 'ORD-2', patientId: 'patient-1' },
+            { id: 'o-other', orderCode: 'ORD-OTHER', patientId: 'patient-other' },
+          ],
+          nextCursor: null,
+        });
       }
       return Promise.resolve({});
     });
@@ -185,6 +192,8 @@ describe('OrdersWorkspacePanel coverage', () => {
     );
 
     await screen.findByRole('button', { name: 'save' });
+    // two matching orders load; one other-patient order is filtered out
+    await waitFor(() => expect(screen.getByTestId('tracked-count').textContent).toBe('2'));
     fireEvent.click(screen.getByRole('button', { name: 'save' }));
     fireEvent.click(screen.getByRole('button', { name: 'reload' }));
     fireEvent.click(screen.getByRole('button', { name: 'confirm-e' }));
