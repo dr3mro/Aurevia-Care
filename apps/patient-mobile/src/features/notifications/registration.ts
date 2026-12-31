@@ -6,7 +6,7 @@
  * cross-patient device mutation and ensuring sign-out revokes push delivery.
  */
 import { withRegisteredDevice, withRevokedDevice } from '../appointments/devices';
-import type { DeviceToken } from '../appointments/types';
+import type { DeviceToken, OrganizationId } from '../appointments/types';
 import type { RegistrationCommand, SessionEvent } from './types';
 
 /**
@@ -49,4 +49,32 @@ export function applyRegistration(
     command.device.id,
     command.device.patientId,
   );
+}
+
+/**
+ * Project host-supplied device registrations into a tenant-keyed registry.
+ *
+ * The host owns the authoritative registration source; this function only
+ * projects each supplied registration through the verified session command and
+ * the tenant/patient-scoped registration helpers. It does not bypass
+ * {@link commandForSession} or {@link applyRegistration}, and it never marks a
+ * device eligible on its own. Callers must still filter the result with
+ * {@link ../appointments/devices.eligibleTokens} for the verified patient.
+ *
+ * @param organizationId active organization that owns the tenant key
+ * @param registrations host-supplied registrations to project
+ * @returns a new tenant-keyed registry containing the projected registrations
+ */
+export function projectRegistrations(
+  organizationId: OrganizationId,
+  registrations: readonly DeviceToken[],
+): ReadonlyMap<string, DeviceToken> {
+  let devices: ReadonlyMap<string, DeviceToken> = new Map<string, DeviceToken>();
+  for (const device of registrations) {
+    devices = applyRegistration(
+      devices,
+      commandForSession({ kind: 'signed_in', organizationId, device }),
+    );
+  }
+  return devices;
 }

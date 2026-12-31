@@ -358,28 +358,66 @@ describe('installed device revocation', () => {
     };
   }
 
-  it('offers the signed-in device for revocation on the installed appointments tab', async () => {
+  it('offers no synthetic device when no host registration source is provided', async () => {
     const view = await render(<RootNavigator locale="en" />);
-    await waitFor(() => expect(view.getByTestId('revoke-dev-1')).toBeTruthy());
+    await waitFor(() => expect(view.getByTestId('appointment-list')).toBeTruthy());
+    expect(view.queryByTestId('revoke-dev-1')).toBeNull();
+  });
+
+  it('offers no device when the host registration source is explicitly empty', async () => {
+    const view = await render(
+      <RootNavigator locale="en" deviceRegistrationSource={{ registrations: [] }} />,
+    );
+    await waitFor(() => expect(view.getByTestId('appointment-list')).toBeTruthy());
+    expect(view.queryByTestId('revoke-dev-1')).toBeNull();
   });
 
   it('does not offer a device registered to another patient', async () => {
     const foreign: DeviceToken = { ...signedInDevice, patientId: 'other-patient' };
-    const view = await render(<RootNavigator locale="en" registeredDevice={foreign} />);
+    const view = await render(
+      <RootNavigator locale="en" deviceRegistrationSource={{ registrations: [foreign] }} />,
+    );
     await waitFor(() => expect(view.getByTestId('appointment-list')).toBeTruthy());
     expect(view.queryByTestId('revoke-dev-1')).toBeNull();
   });
 
   it('does not offer a revoked device', async () => {
     const revoked: DeviceToken = { ...signedInDevice, state: 'revoked' };
-    const view = await render(<RootNavigator locale="en" registeredDevice={revoked} />);
+    const view = await render(
+      <RootNavigator locale="en" deviceRegistrationSource={{ registrations: [revoked] }} />,
+    );
     await waitFor(() => expect(view.getByTestId('appointment-list')).toBeTruthy());
     expect(view.queryByTestId('revoke-dev-1')).toBeNull();
   });
 
-  it('sends no DELETE when the patient cancels on the installed tab', async () => {
+  it('offers only the verified patient active device from a mixed host source', async () => {
+    const ownActive: DeviceToken = { ...signedInDevice, id: 'dev-own-active' };
+    const ownRevoked: DeviceToken = { ...signedInDevice, id: 'dev-own-revoked', state: 'revoked' };
+    const otherPatientActive: DeviceToken = {
+      ...signedInDevice,
+      id: 'dev-other-active',
+      patientId: 'other-patient',
+    };
+    const view = await render(
+      <RootNavigator
+        locale="en"
+        deviceRegistrationSource={{ registrations: [ownActive, ownRevoked, otherPatientActive] }}
+      />,
+    );
+    await waitFor(() => expect(view.getByTestId('revoke-dev-own-active')).toBeTruthy());
+    expect(view.queryByTestId('revoke-dev-own-revoked')).toBeNull();
+    expect(view.queryByTestId('revoke-dev-other-active')).toBeNull();
+  });
+
+  it('sends no DELETE when the patient cancels a host-provided device on the installed tab', async () => {
     const { client, remove } = writePort();
-    const view = await render(<RootNavigator locale="en" deviceClient={client} />);
+    const view = await render(
+      <RootNavigator
+        locale="en"
+        deviceClient={client}
+        deviceRegistrationSource={{ registrations: [signedInDevice] }}
+      />,
+    );
     await waitFor(() => expect(view.getByTestId('revoke-dev-1')).toBeTruthy());
 
     await fireEvent.press(view.getByTestId('revoke-dev-1'));
@@ -391,9 +429,15 @@ describe('installed device revocation', () => {
     expect(remove).not.toHaveBeenCalled();
   });
 
-  it('sends one scoped DELETE and refreshes devices from the installed tab', async () => {
+  it('sends one scoped DELETE and refreshes a host-provided device from the installed tab', async () => {
     const { client, remove } = writePort();
-    const view = await render(<RootNavigator locale="en" deviceClient={client} />);
+    const view = await render(
+      <RootNavigator
+        locale="en"
+        deviceClient={client}
+        deviceRegistrationSource={{ registrations: [signedInDevice] }}
+      />,
+    );
     await waitFor(() => expect(view.getByTestId('revoke-dev-1')).toBeTruthy());
 
     await fireEvent.press(view.getByTestId('revoke-dev-1'));

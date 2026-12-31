@@ -25,6 +25,21 @@ export type {
 };
 
 /**
+ * Host-owned source of device registrations for the signed-in patient session.
+ *
+ * The host (identity/account layer) owns the authoritative device registry; the
+ * patient shell must not invent or fall back to synthetic registrations. The
+ * shell projects registrations through tenant- and patient-scoped eligibility
+ * helpers (`commandForSession`/`applyRegistration` then `eligibleTokens`) so a
+ * foreign-tenant, foreign-patient or inactive device is never offered as a
+ * revocation target or delivery recipient.
+ */
+export interface DeviceRegistrationSource {
+  /** Registrations known to the host for projection into the tenant registry. */
+  readonly registrations: readonly DeviceToken[];
+}
+
+/**
  * A verified session transition that can change push registration.
  *
  * Only a verified sign-in or sign-out may register or revoke a device; the
