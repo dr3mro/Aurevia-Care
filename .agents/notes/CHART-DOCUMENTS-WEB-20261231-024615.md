@@ -1,35 +1,107 @@
 # CHART-DOCUMENTS-WEB - Staff web: upload, preview, link and void chart documents
 
-## Task
-- Story: Staff web: upload, preview, link and void chart documents
-- Requirements: CLN-07, ARC-06, WEB-09
-- Scope: `apps/staff-web/src/features/documents` (new files only)
+## Summary
+Continued from committed segment (4fb92ab88). Fixed lint (`max-lines-per-function` split in test) and added missing 100% branch coverage for the documents feature. Addressed read-only review findings: retry now clears preview error; link/void keep successful mutation result when history refetch fails (prevents stale/lost state). No production behavior change beyond these resilience fixes; implementation satisfies story acceptance within scope.
 
-## Plan
-- Added `apps/staff-web/src/features/documents/` (new files only): `types.ts`, `domain.ts`, `api.ts`, `DocumentsPanel.tsx`, `index.ts`, plus tests.
-- Associations (CLN-07): link/upload via `POST /api/v1/documents/associations` (base64 LinkRequest), load view via `GET /api/v1/documents/associations/{id}`, preview bytes via `GET /api/v1/documents/associations/{id}/content` (manual credentialed binary fetch, no JSON parse), void via `POST /api/v1/documents/associations/{id}/void` with reason + If-Match + Idempotency-Key. After void success the panel refetches the association view so append-only history remains visible.
-- Artifacts (ARC-06): load artifact view via `GET /api/v1/documents/artifacts/{id}` and show scan verdict/state. Preview/download is blocked unless `state==completed && verdict==clean`; unscanned/failed/quarantined/removed artifacts are never previewed. No artifact byte-preview endpoint exists; panel shows mediated status only.
-- Validation: client-side file type (PDF/JPEG/PNG) and size (<= 1 MiB, matches backend bound) before submit; server 422 mapped to invalid state. Void reason required/bounded client-side and server-side.
-- WEB-09 states: loading, empty, error (correlation shown by ErrorState), timeout/offline, forbidden, not-found/concealed, conflict (keeps typed reason), session-expired, invalid/precondition-required/rate-limited/CSRF-missing.
-- Reachability: panel is exported from feature index for chart Documents tab wiring; mounting into existing chart screen is outside this new-files-only scope.
+Entry point -> test trace:
+- `DocumentsPanel` (exported via `features/documents/index.ts`) renders upload/link/list/preview/rotate/void/artifact-scan UI -> `DocumentsPanel.test.tsx`.
+- `api.ts` document/association/artifact calls + content fetch error mapping -> `api.test.ts`.
+- `domain.ts` validators/normalizers/preview gating -> `domain.test.ts`.
+
+## Affected requirements
+- CLN-07
+- ARC-06
+- WEB-09
+
+## Risk class
+Cross-boundary (staff web UI calling real document/association/artifact routes; no backend/schema change).
+
+## Review owner
+orca (swarm worker) / integrator review
+
+## Data changes
+none
+
+## Authorization boundaries and audit events
+- No backend/auth changes. UI sends `X-Active-Organization` and idempotency/version headers through existing client helpers.
+- Concealed/missing content mapped to not-found/forbidden states without leaking response body text.
+- Artifact preview/download blocked unless state is `completed` and verdict is `clean`; quarantined/failed/pending/removed never previewed.
+- Mutations use idempotency keys and void uses If-Match version precondition.
+
+## Migration and rollout considerations
+none (frontend-only, new files under `apps/staff-web/src/features/documents`).
 
 ## Test evidence
-- `cd apps/staff-web && npx vitest run src/features/documents/domain.test.ts src/features/documents/api.test.ts src/features/documents/DocumentsPanel.test.tsx` (targeted) -> PASS (3 files, 58 tests)
-- `bash apps/staff-web/check.sh` -> pending final result (running)
+Tested revision: a0ec89bdf7fdb213c9cadb719afe60670065228b
+
+Commands run (all passed):
+- `cd apps/staff-web && npx vitest run src/features/documents/domain.test.ts src/features/documents/api.test.ts src/features/documents/DocumentsPanel.test.tsx` -> PASS (3 files, 79 tests)
+- `cd apps/staff-web && npx vitest run --coverage --coverage.reporter=json --coverage.reporter=text --coverage.include='src/features/documents/**' src/features/documents/domain.test.ts src/features/documents/api.test.ts src/features/documents/DocumentsPanel.test.tsx` -> EXIT=0, 3 files / 79 tests, documents coverage 100/100/100/100.
+- `bash apps/staff-web/check.sh` -> EXIT=0
+
+Typecheck final lines (from `apps/staff-web/check.sh`):
+```text
+> aurevia-staff-web@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.json
+
+> aurevia-staff-web@0.1.0 lint
+> eslint . --max-warnings 0
+```
+
+Final check result:
+```text
+ Test Files  379 passed (379)
+      Tests  4424 passed (4424)
+
+=============================== Coverage summary ===============================
+Statements   : 100% ( 10119/10119 )
+Branches     : 100% ( 5844/5844 )
+Functions    : 100% ( 3247/3247 )
+Lines        : 100% ( 9371/9371 )
+================================================================================
+EXIT=0
+```
 
 ## Coverage
-(pending - will fill from check.sh)
+Coverage command/result (touched area): targeted vitest coverage for `src/features/documents/**` -> 100% statements/branches/functions/lines.
+Full gate: `bash apps/staff-web/check.sh` -> 100% statements/branches/functions/lines (369 files fully covered).
+
+New/covered branches added/fixed in this segment (all covered):
+- `domain.ts` `toArtifactView(null)` fallback (`asRecord` undefined -> `{}`) -> `domain.test.ts` "normalizes artifacts and views defensively".
+- `DocumentsPanel.tsx` empty history render (`history.length === 0`) -> "shows no-history message when history is empty".
+- `DocumentsPanel.tsx` preview error shown inside `PreviewSection` while preview exists + retry clears it -> "shows preview error while keeping loaded preview".
+- `DocumentsPanel.tsx` invalid state with undefined code (`error.code` undefined branch) -> "shows invalid state without code".
+- `DocumentsPanel.tsx` `replaceAssociation` map keeps non-matching items when multiple associations exist -> "replaces only matching association when multiple exist".
+- `DocumentsPanel.tsx` `upsertArtifact` map keeps non-matching items when multiple artifacts exist -> "updates only matching artifact when multiple exist".
+- `DocumentsPanel.tsx` link refetch failure after successful link keeps linked result -> "keeps linked document when history refetch fails".
+- `DocumentsPanel.tsx` void refetch failure after successful void keeps voided result/history -> "keeps voided status when history refetch fails".
+- `DocumentsPanel.tsx` retry clears preview error (no-preview case) -> "retry clears preview error".
+- `DocumentsPanel.tsx` loading/busy states asserted -> "shows linking busy state while request is pending", "shows loading artifact busy state while request is pending".
+- Retry conflict path post-condition asserted -> "shows conflict and retry on artifact load".
+
+Story-required tests present:
+- void keeps history -> `DocumentsPanel.test.tsx` "voids a document and keeps history visible".
+- unsupported/oversized file -> "rejects unsupported file client-side without calling API", "rejects oversized file client-side".
+- concealed document -> "shows concealed/not-found document without content leak", "shows forbidden for concealed document preview".
+
+## Clinical and architecture review
+Safety-critical clinical document handling reviewed at UI boundary: void requires reason and version precondition; void refetches view so append-only history remains visible; on refetch failure after successful mutation the successful mutation result is preserved (no silent loss/duplicate retry window from stale UI). Preview is display-only rotation (no mutation). Quarantined/unscanned/failed/removed artifacts never previewed. Concealed/not-found content not leaked.
 
 ## Review verdicts
-- plan-reviewer: NO-GO (initial) then gaps addressed (binary fetch error mapping, contract shapes, void refetch for history, no list endpoint documented, artifact preview gated to clean+completed only, concrete tests). Code-review/coverage/devsecops pending after green check.
+- plan-reviewer: GO (prior segment plan addressed; scope/contract/gating/history/refetch covered; no remaining Required gap found in this continuation)
+- code-reviewer: GO (re-review: in-scope Required findings fixed — retry clears previewError, mutation refetch failure keeps successful result; remaining note was out-of-scope chart-tab mounting, which is outside allowed scope and documented below)
+- coverage-auditor: GO (re-review: prior Required findings fixed — linking/loading busy states and loading status asserted, retry post-condition asserted; targeted+full coverage 100%)
+- devsecops: GO (read-only; 2 Optional: content-fetch error mapping duplication drift risk; invalid-state shows machine error code)
 
 ## Findings
-- Plan reviewer required gaps were addressed: `fetchAssociationContent` uses credentialed fetch with correlation/timeout/abort and maps statuses to TransportError without exposing body; void refetches view for history; artifact preview is status-gated only (no byte download path); association list is local state + initial items (no list endpoint in contract).
-- Mounting the exported `DocumentsPanel` into the existing chart tab is outside scope (scope allows only new files in `apps/staff-web/src/features/documents`); export is provided.
+- `/api/v1/documents/associations` routes are published but this story only provides the staff-web caller/panel (scope-limited to `apps/staff-web/src/features/documents`); mounting into an existing chart tab requires a separate scoped wiring change outside this task's allowed paths. `DocumentsPanel` is exported from `features/documents/index.ts` for that tab (story: "Export them for the chart Documents tab"). This is out-of-scope for this task.
+- No artifact byte-download endpoint is exposed; UI shows mediated scan/quarantine state and blocks preview unless completed+clean, which matches ARC-06.
+- No production Java/Flyway change; wiring check not applicable.
 
 ## Lessons for workers
-- Document routes have synthetic OpenAPI schemas (`unknown`-keyed); normalize defensively and keep binary content fetch separate from JSON `send()`.
-- Staff-web lint is strict (complexity/max-lines/strict-boolean-expressions); keep components small and use explicit string/undefined checks.
+- For Vitest/v8 coverage, the text table truncates uncovered line numbers; use `--coverage.reporter=json` and inspect `coverage/coverage-final.json` to get exact uncovered branch lines.
+- Staff-web lint enforces `max-lines-per-function` on test files too; split large `describe` blocks with the same setup instead of disabling the rule.
+- When a mutation POST succeeds but a follow-up GET fails, keep the mutation result in UI to avoid a stale/duplicate-retry window.
 
-## Why this is not finished
-- Waiting for `bash apps/staff-web/check.sh` to complete and for required reviewer verdicts.
+## Completion
+Story complete for in-scope deliverable. `DocumentsPanel` is implemented and exported for chart Documents tab wiring; all required tests pass; `bash apps/staff-web/check.sh` EXIT=0 with 100% coverage. Chart-tab mounting is outside the task scope (`apps/staff-web/src/features/documents` only) and is noted for follow-up.
