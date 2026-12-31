@@ -27,10 +27,11 @@ import {
   SYNTHETIC_ACCOUNT_ID,
   SYNTHETIC_CONTACT_DIGEST,
 } from '../features/enrollment/PatientAccessFlows';
-import { applyRegistration, commandForSession } from '../features/notifications/registration';
+import { projectRegistrations } from '../features/notifications/registration';
 import type { StatusNoticeSeam } from '../features/notifications/statusChangeTrigger';
 import type {
   DeliveryDisposition,
+  DeviceRegistrationSource,
   NoticeLogger,
   PushGateway,
 } from '../features/notifications/types';
@@ -82,23 +83,6 @@ const SYNTHETIC_ORGANIZATION_ID = 'synthetic-organization';
 const SYNTHETIC_PATIENT_ID = 'synthetic-patient';
 
 /**
- * Device registered for the synthetic signed-in session in the installed shell.
- *
- * V1 publishes no server device-list route and account identity is not wired,
- * so the synthetic shell has no authoritative registration to project. Keeping
- * this fixture beside the synthetic organization and patient ids means the
- * seeded device still travels through the real registration command and the
- * tenant/patient eligibility helpers before it reaches the appointments tab.
- * A clinic-supplied device source replaces it when identity is wired.
- */
-const SYNTHETIC_REGISTERED_DEVICE: DeviceToken = {
-  id: 'dev-1',
-  patientId: SYNTHETIC_PATIENT_ID,
-  state: 'active',
-  token: 'synthetic-device-token',
-};
-
-/**
  * Synthetic push port for the installed V1 shell. No provider is wired yet, so
  * a send is inert and reports acceptance; no provider token is involved.
  */
@@ -131,10 +115,11 @@ function idleStatusDetail(): Promise<unknown> {
  * V1 has no push provider and no authoritative status-change stream, so the
  * default source accepts a listener but never emits; a wired host supplies its
  * own emitter through the seam prop. The registry passed here is the tenant-keyed
- * result of `applyRegistration`; `dispatchNotice` re-filters it with
- * `eligibleTokens` against the verified organization and patient ids, so
- * delivery can never select another tenant's or another patient's device. The
- * notice remains the fixed generic template throughout.
+ * result of projecting the host registration source (`projectRegistrations`);
+ * `dispatchNotice` re-filters it with `eligibleTokens` against the verified
+ * organization and patient ids, so delivery can never select another tenant's or
+ * another patient's device. The notice remains the fixed generic template
+ * throughout.
  *
  * @param devices tenant-keyed registrations verified for the signed-in session
  * @returns an inert, content-free seam for the installed patient shell
@@ -174,11 +159,12 @@ export interface RootNavigatorProps {
   /** Injectable transport; the shell builds a real one when omitted. */
   readonly transport?: Transport;
   /**
-   * Device registered for the signed-in session. The installed shell omits this
-   * and uses its synthetic registration; tests inject a device to prove that
-   * only the verified patient's active device becomes a revoke control.
+   * Host-owned authoritative device registration source for the signed-in
+   * session. The installed shell omits it and offers no device controls because
+   * no synthetic fallback is allowed; a wired host supplies registrations and the
+   * shell projects them through tenant/patient eligibility before display.
    */
-  readonly registeredDevice?: DeviceToken;
+  readonly deviceRegistrationSource?: DeviceRegistrationSource;
   /** Injectable device write port; the appointments page builds a real one when omitted. */
   readonly deviceClient?: DeviceWriteClient;
   /**
@@ -423,7 +409,7 @@ function TabViewport({
 export function RootNavigator({
   locale,
   transport,
-  registeredDevice,
+  deviceRegistrationSource,
   deviceClient,
   statusNotices,
   onSessionExpired,
@@ -473,18 +459,16 @@ export function RootNavigator({
   ];
   const tabBarStyle = { minHeight: TOUCH_TARGET };
 
-  // Register the signed-in device and project it through the same tenant- and
-  // patient-scoped helpers the notification and appointment domains use, so a
-  // foreign or revoked registration can never become a revoke control. A plain const (not a hook)
-  // keeps the early return above free of a conditional hook call, and the page
-  // reads this mount-time seed before it renders any device action.
-  const registeredDevices = applyRegistration(
-    new Map<string, DeviceToken>(),
-    commandForSession({
-      kind: 'signed_in',
-      organizationId: SYNTHETIC_ORGANIZATION_ID,
-      device: registeredDevice ?? SYNTHETIC_REGISTERED_DEVICE,
-    }),
+  // Project host-owned registrations through the same tenant- and patient-scoped
+  // helpers the notification and appointment domains use, so a foreign or
+  // revoked registration can never become a revoke control. The host source is
+  // authoritative; when no source is supplied the shell offers no devices. A
+  // plain const (not a hook) keeps the early return above free of a conditional
+  // hook call, and the page reads this mount-time seed before it renders any
+  // device action.
+  const registeredDevices = projectRegistrations(
+    SYNTHETIC_ORGANIZATION_ID,
+    deviceRegistrationSource?.registrations ?? [],
   );
   const devices = eligibleTokens(
     registeredDevices,
