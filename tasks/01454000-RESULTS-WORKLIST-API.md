@@ -1,5 +1,4 @@
-- [-] RESULTS-WORKLIST-API · API: tenant lists for the results inbox and the critical-result queue
-  - agent: swarm-2
+- [ ] RESULTS-WORKLIST-API · API: tenant lists for the results inbox and the critical-result queue
   - attempts: 5
   - priority: high
   - requirements: XCH-04, XCH-05
