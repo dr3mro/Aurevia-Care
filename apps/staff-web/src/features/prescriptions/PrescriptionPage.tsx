@@ -16,6 +16,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { attestPrescription, getPrintablePrescription, getPrescription, retryPrescription, transmitPrescription, verifyPartnerStatus } from './api';
 import type { Prescription, PrescriptionView, PrintablePrescription } from './api';
 import { prescriptionText } from './messages';
+import { canRetryPrescription, runRetryIfAllowed } from './retryPolicy';
 
 function toTransportError(failure: unknown): TransportError { return failure instanceof TransportError ? failure : new TransportError('server', { correlationId: undefined, code: undefined, retryAfterSeconds: undefined }); }
 function isConflict(error: TransportError): boolean { return error.kind === 'conflict' || error.kind === 'precondition-required'; }
@@ -53,11 +54,11 @@ function usePrescriptionDetail({ id, organizationId, initialView }: DetailProps)
   const onAttest = () => { void run(async () => { const updated = await attestPrescription({ id, request: { note: ref.current.attestNote === '' ? null : ref.current.attestNote }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, version: updated.version ?? ref.current.version }); await reload(); }); };
   const onTransmit = () => { void run(async () => { const updated = await transmitPrescription({ id, request: { channel: ref.current.channel }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); patch({ prescription: updated, version: updated.version ?? ref.current.version }); await reload(); }); };
   const onVerify = () => { const submissionId = ref.current.prescription?.submissionId ?? ''; if (submissionId === '') { return; } void run(async () => { const updated = await verifyPartnerStatus({ id, request: { submissionId, status: ref.current.partnerStatus }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); const verifiedAbsentSubmissionId = ref.current.partnerStatus === 'absent' ? submissionId : ''; ref.current = { ...ref.current, verifiedAbsentSubmissionId }; patch({ prescription: updated, version: updated.version ?? ref.current.version, verifiedAbsentSubmissionId }); await reload(); }); };
-  const onRetry = () => { const submissionId = ref.current.prescription?.submissionId ?? ''; if (submissionId === '' || ref.current.prescription?.state !== 'ambiguous' || ref.current.prescription.retryAllowed !== true || ref.current.partnerStatus !== 'absent' || ref.current.verifiedAbsentSubmissionId !== submissionId) { return; } void run(async () => { const updated = await retryPrescription({ id, request: { submissionId, outcome: 'submitted' }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); ref.current = { ...ref.current, verifiedAbsentSubmissionId: '' }; patch({ prescription: updated, version: updated.version ?? ref.current.version, verifiedAbsentSubmissionId: '' }); await reload(); }); };
+  const onRetry = () => { runRetryIfAllowed(ref.current.prescription, ref.current.partnerStatus, ref.current.verifiedAbsentSubmissionId, (submissionId) => { void run(async () => { const updated = await retryPrescription({ id, request: { submissionId, outcome: 'submitted' }, version: ref.current.version, organizationId, idempotencyKey: crypto.randomUUID() }); ref.current = { ...ref.current, verifiedAbsentSubmissionId: '' }; patch({ prescription: updated, version: updated.version ?? ref.current.version, verifiedAbsentSubmissionId: '' }); await reload(); }); }); };
   const onPrint = () => { void run(async () => { patch({ printable: await getPrintablePrescription(id, organizationId) }); }); };
   const conflict = s.commandError !== undefined && isConflict(s.commandError);
   const showAmbiguous = s.prescription?.state === 'ambiguous';
-  const retryEnabled = s.prescription?.state === 'ambiguous' && s.prescription.retryAllowed === true && s.partnerStatus === 'absent' && s.verifiedAbsentSubmissionId === (s.prescription.submissionId ?? '');
+  const retryEnabled = canRetryPrescription(s.prescription, s.partnerStatus, s.verifiedAbsentSubmissionId);
   return { locale, tokens, s, patch, conflict, showAmbiguous, retryEnabled, onReload, onCopy, onAttest, onTransmit, onVerify, onRetry, onPrint };
 }
 

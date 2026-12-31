@@ -311,7 +311,9 @@ describe('PolicyPage clinical catalog and error states', () => {
     expect(definePost).toBeDefined();
     expect((definePost?.[0].body as { codes: { code: string }[] }).codes[0]?.code).toBe('A01');
 
-    fireEvent.click(screen.getByRole('button', { name: `${policyText('en', 'approve')} 2` }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: `${policyText('en', 'approve')} 2` }),
+    );
     const dialog = screen.getByRole('dialog');
     fireEvent.change(screen.getByLabelText(policyText('en', 'approveNote')), { target: { value: 'Synthetic diagnosis approval' } });
     fireEvent.click(withinDialog(dialog, policyText('en', 'approve')));
