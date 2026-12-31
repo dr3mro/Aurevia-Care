@@ -1,5 +1,6 @@
-- [-] CHART-WORKSPACE-MOUNTS · Staff web: mount orders, prescriptions, imaging reports and printing in the patient chart
-  - agent: swarm-3
+- [x] CHART-WORKSPACE-MOUNTS · Staff web: mount orders, prescriptions, imaging reports and printing in the patient chart
+  - pr: #2215
+  - evidence: PR #2215; integrator ran scripts/integrator-gate.sh on the merge result (tool evidence); Delivery re-verifies main after the push; notes in docs/swarm/CHART-WORKSPACE-MOUNTS.md; simulated review only
   - attempts: 1
   - priority: high
   - requirements: CLN-03, XCH-01, RX-02, RAD-01, WEB-09

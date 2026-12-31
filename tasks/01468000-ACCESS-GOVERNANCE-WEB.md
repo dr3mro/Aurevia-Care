@@ -1,5 +1,6 @@
-- [-] ACCESS-GOVERNANCE-WEB · Staff web: emergency access review, legal holds and message governance
-  - agent: swarm-7
+- [x] ACCESS-GOVERNANCE-WEB · Staff web: emergency access review, legal holds and message governance
+  - pr: #2213
+  - evidence: PR #2213; integrator ran scripts/integrator-gate.sh on the merge result (tool evidence); Delivery re-verifies main after the push; notes in docs/swarm/ACCESS-GOVERNANCE-WEB.md; simulated review only
   - attempts: 2
   - priority: normal
   - requirements: IAM-06, MSG-07, OPS-07, WEB-09

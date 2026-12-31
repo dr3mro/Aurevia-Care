@@ -1,5 +1,6 @@
-- [-] CHART-DOCUMENTS-WEB · Staff web: upload, preview, link and void chart documents
-  - agent: swarm-5
+- [x] CHART-DOCUMENTS-WEB · Staff web: upload, preview, link and void chart documents
+  - pr: #2212
+  - evidence: PR #2212; integrator ran scripts/integrator-gate.sh on the merge result (tool evidence); Delivery re-verifies main after the push; notes in docs/swarm/CHART-DOCUMENTS-WEB.md; simulated review only
   - attempts: 5
   - priority: normal
   - requirements: CLN-07, ARC-06, WEB-09
