@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ActiveOrganizationProvider } from '../../api/activeOrganization';
 import { TransportError, send } from '../../api/transport';
 import type * as TransportModule from '../../api/transport';
@@ -44,21 +44,20 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function prescriptionView(overrides: Partial<NonNullable<PrescriptionView['prescription']>> = {}, events: NonNullable<PrescriptionView['events']> = []): PrescriptionView {
-  return {
-    prescription: {
-      id: 'rx-1',
-      version: 1,
-      patientId: 'p1',
-      medication: 'amox',
-      prescriberSubject: 'dr-1',
-      state: 'draft',
-      submissionId: 'sub-1',
-      retryAllowed: false,
-      ...overrides,
-    },
-    events,
+function prescriptionView(overrides: Omit<Partial<NonNullable<PrescriptionView['prescription']>>, 'version'> & { version?: number | undefined } = {}, events: NonNullable<PrescriptionView['events']> = []): PrescriptionView {
+  const { version, ...fields } = overrides;
+  const prescription = {
+    id: 'rx-1',
+    patientId: 'p1',
+    medication: 'amox',
+    prescriberSubject: 'dr-1',
+    state: 'draft' as const,
+    submissionId: 'sub-1',
+    retryAllowed: false,
+    ...fields,
+    ...(Object.hasOwn(overrides, 'version') ? (version === undefined ? {} : { version }) : { version: 1 }),
   };
+  return { prescription, events };
 }
 
 beforeEach(() => {
@@ -138,8 +137,7 @@ describe('PrescriptionPage actions', () => {
     sendMock.mockResolvedValueOnce({ ...prescriptionView({ state: 'ambiguous', retryAllowed: true, submissionId: 'sub-1', version: 2 }).prescription });
     sendMock.mockResolvedValueOnce(prescriptionView({ state: 'ambiguous', retryAllowed: true, submissionId: 'sub-1', version: 2 }));
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'verifyAction') }));
-    await screen.findByRole('heading', { level: 2, name: prescriptionText('en', 'prescriptions') });
-    expect(retry().disabled).toBe(false);
+    await waitFor(() => expect(retry().disabled).toBe(false));
   });
 
   it('verifies partner status and retries when absent', async () => {
@@ -147,14 +145,20 @@ describe('PrescriptionPage actions', () => {
     wrap(<PrescriptionPage />);
     await screen.findByRole('heading', { level: 2, name: prescriptionText('en', 'prescriptions') });
 
-    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'absent' } });
-    sendMock.mockResolvedValueOnce({ ...prescriptionView({ state: 'ambiguous', retryAllowed: true, submissionId: 'sub-1', version: 3 }).prescription });
-    sendMock.mockResolvedValueOnce(prescriptionView({ state: 'ambiguous', retryAllowed: true, submissionId: 'sub-1', version: 3 }));
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'present' } });
+    sendMock.mockResolvedValueOnce({ ...prescriptionView({ state: 'ambiguous', retryAllowed: true, submissionId: 'sub-1', version: undefined }).prescription });
+    sendMock.mockResolvedValueOnce(prescriptionView({ state: 'ambiguous', retryAllowed: true, submissionId: 'sub-1', version: undefined }));
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'verifyAction') }));
-    await screen.findByRole('heading', { level: 2, name: prescriptionText('en', 'prescriptions') });
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: prescriptionText('en', 'retryAction') }).disabled).toBe(true));
 
-    sendMock.mockResolvedValueOnce({ ...prescriptionView({ state: 'submitted', retryAllowed: false, submissionId: 'sub-1', version: 4 }).prescription });
-    sendMock.mockResolvedValueOnce(prescriptionView({ state: 'submitted', retryAllowed: false, submissionId: 'sub-1', version: 4 }));
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'absent' } });
+    sendMock.mockResolvedValueOnce({ ...prescriptionView({ state: 'ambiguous', retryAllowed: true, submissionId: 'sub-1', version: undefined }).prescription });
+    sendMock.mockResolvedValueOnce(prescriptionView({ state: 'ambiguous', retryAllowed: true, submissionId: 'sub-1', version: undefined }));
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'verifyAction') }));
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: prescriptionText('en', 'retryAction') }).disabled).toBe(false));
+
+    sendMock.mockResolvedValueOnce({ ...prescriptionView({ state: 'submitted', retryAllowed: false, submissionId: 'sub-1', version: undefined }).prescription });
+    sendMock.mockResolvedValueOnce(prescriptionView({ state: 'submitted', retryAllowed: false, submissionId: 'sub-1', version: undefined }));
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'retryAction') }));
     await screen.findByText(/submitted/);
   });
@@ -300,7 +304,9 @@ describe('PrescriptionPage actions (4)', () => {
     // verify click with missing submissionId hits guard (no API call)
     const before = sendMock.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'verifyAction') }));
-    // retry click: retryEnabled is true (ambiguous, retryAllowed true, partnerStatus default absent) but submissionId missing -> guard
+    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'absent' } });
+    const retry = screen.getByRole<HTMLButtonElement>('button', { name: prescriptionText('en', 'retryAction') });
+    expect(retry.disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'retryAction') }));
     expect(sendMock.mock.calls.length).toBe(before);
 
