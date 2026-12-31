@@ -42,6 +42,7 @@ Tested revision: 97fa49572a81cd754864864155477bb766670553 (uncommitted working t
 - code-reviewer: GO
 - coverage-auditor: GO
 - devsecops: GO
+- qa-reviewer: GO
 
 ## Findings
 - Scope is limited to `apps/staff-web/src/features/governance`; cannot edit `apps/staff-web/src/app/navigation.ts` or routeAccess tests. `/admin/governance` is auto-discovered by `app/routes.tsx` glob but there is no navigation entry and `canAccessRoute` will treat the unknown pattern as open to any signed-in role (current routeAccess behavior). This is a security/UX gap outside scope; server-side authorization on audited endpoints remains the enforcing control.
