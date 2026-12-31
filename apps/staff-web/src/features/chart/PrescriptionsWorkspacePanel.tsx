@@ -21,12 +21,7 @@ import {
   syntheticPendingProposalView,
   syntheticOpenThreadView,
 } from '../prescriberstatus/fixtures';
-import type {
-  AnswerDraft,
-  DecisionDraft,
-  ProposalViewResponse,
-  ThreadViewResponse,
-} from '../prescriberstatus/types';
+import type { AnswerDraft, DecisionDraft, ProposalViewResponse, ThreadViewResponse } from '../prescriberstatus/types';
 import type { StatusViewResponse } from '../pharmacyinbox/types';
 import { chartText } from './messages';
 
@@ -71,61 +66,6 @@ export default function PrescriptionsWorkspacePanel({
   const currentProposal =
     proposal ?? (proposalResult.status === 'ready' ? proposalResult.data : null);
 
-  function onSendAnswer(draft: AnswerDraft): void {
-    if (currentThread === null) {
-      return;
-    }
-    void answerClarification(
-      currentThread.thread.id,
-      currentThread.thread.version,
-      draft,
-      organizationId,
-    )
-      .then((next) => {
-        setThread(next);
-        setThreadError(undefined);
-      })
-      .catch((error: unknown) => {
-        setThreadError(asPrescriberTransportError(error));
-      });
-  }
-  function onApprove(draft: DecisionDraft): void {
-    if (currentProposal === null) {
-      return;
-    }
-    void approveSubstitution(
-      currentProposal.proposal.id,
-      currentProposal.proposal.version,
-      draft,
-      organizationId,
-    )
-      .then((next) => {
-        setProposal(next);
-        setProposalError(undefined);
-      })
-      .catch((error: unknown) => {
-        setProposalError(asPrescriberTransportError(error));
-      });
-  }
-  function onDecline(draft: DecisionDraft): void {
-    if (currentProposal === null) {
-      return;
-    }
-    void declineSubstitution(
-      currentProposal.proposal.id,
-      currentProposal.proposal.version,
-      draft.note,
-      organizationId,
-    )
-      .then((next) => {
-        setProposal(next);
-        setProposalError(undefined);
-      })
-      .catch((error: unknown) => {
-        setProposalError(asPrescriberTransportError(error));
-      });
-  }
-
   return (
     <div style={{ display: 'grid', gap: tokens.spacing.lg }}>
       <section
@@ -140,7 +80,21 @@ export default function PrescriptionsWorkspacePanel({
             locale={locale}
             timeZone="UTC"
             {...err(threadError)}
-            onSend={onSendAnswer}
+            onSend={(draft: AnswerDraft) => {
+              void answerClarification(
+                currentThread.thread.id,
+                currentThread.thread.version,
+                draft,
+                organizationId,
+              )
+                .then((next) => {
+                  setThread(next);
+                  setThreadError(undefined);
+                })
+                .catch((error: unknown) => {
+                  setThreadError(asPrescriberTransportError(error));
+                });
+            }}
           />
         ) : null}
         {currentProposal !== null && role === 'clinician' ? (
@@ -149,8 +103,36 @@ export default function PrescriptionsWorkspacePanel({
             locale={locale}
             timeZone="UTC"
             {...err(proposalError)}
-            onApprove={onApprove}
-            onDecline={onDecline}
+            onApprove={(draft: DecisionDraft) => {
+              void approveSubstitution(
+                currentProposal.proposal.id,
+                currentProposal.proposal.version,
+                draft,
+                organizationId,
+              )
+                .then((next) => {
+                  setProposal(next);
+                  setProposalError(undefined);
+                })
+                .catch((error: unknown) => {
+                  setProposalError(asPrescriberTransportError(error));
+                });
+            }}
+            onDecline={(draft: DecisionDraft) => {
+              void declineSubstitution(
+                currentProposal.proposal.id,
+                currentProposal.proposal.version,
+                draft.note,
+                organizationId,
+              )
+                .then((next) => {
+                  setProposal(next);
+                  setProposalError(undefined);
+                })
+                .catch((error: unknown) => {
+                  setProposalError(asPrescriberTransportError(error));
+                });
+            }}
           />
         ) : null}
       </section>

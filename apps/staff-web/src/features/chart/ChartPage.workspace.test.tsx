@@ -261,12 +261,28 @@ describe('ChartPage workspace mounts', () => {
     expect(screen.queryByRole('button', { name: chartPrintText('en', 'chartPrint') })).toBeNull();
   });
 
+  it('shows notes tab', async () => {
+    resolveByUrl();
+    render(element(<ChartPage />, alphaOrganizationId));
+    expect((await screen.findAllByText('Layla Haddad')).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: chartText('en', 'notes') }));
+    expect(await screen.findByRole('heading', { name: chartText('en', 'notes') })).toBeTruthy();
+  });
+});
+
+describe('ChartPage workspace mounts - order actions', () => {
   it('covers order delivery modes, cancel and amend actions', async () => {
     sendMock.mockImplementation((request) => {
       const url = (request as { url: string }).url;
-      if (url.startsWith('/api/v1/patients/')) return Promise.resolve(patientView());
-      if (url.startsWith('/api/v1/chart/records/patients/')) return Promise.resolve(chartView());
-      if (url.startsWith('/api/v1/orders')) return Promise.resolve({ items: [], nextCursor: null });
+      if (url.startsWith('/api/v1/patients/')) {
+        return Promise.resolve(patientView());
+      }
+      if (url.startsWith('/api/v1/chart/records/patients/')) {
+        return Promise.resolve(chartView());
+      }
+      if (url.startsWith('/api/v1/orders')) {
+        return Promise.resolve({ items: [], nextCursor: null });
+      }
       return Promise.resolve({});
     });
     render(element(<ChartPage />, entryAlphaOrganizationId));

@@ -216,7 +216,7 @@ function ChartTabContent(props: ChartTabContentProps) {
   }
   return (
     <Suspense fallback={<LoadingState />}>
-      <DocumentsWorkspacePanel documents={[]} onVoid={() => undefined} onRotate={() => undefined} />
+      <DocumentsWorkspacePanel />
     </Suspense>
   );
 }

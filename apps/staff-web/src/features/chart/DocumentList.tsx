@@ -18,6 +18,8 @@ export interface DocumentListProps {
   locale: Locale;
   onVoid: (id: string) => void;
   onRotate: (id: string) => void;
+  /** When false, mutating actions are hidden (read-only view). */
+  canManage?: boolean;
 }
 
 /** Every displayed value of one association, shared by cards and table. */
@@ -86,7 +88,7 @@ function CardField({ label, value }: { label: string; value: ReactNode }) {
  * keep the wrapped title, both actions, the empty state and the DOM focus order
  * (WEB-07, UX-01).
  */
-export function DocumentList({ documents, locale, onVoid, onRotate }: DocumentListProps) {
+export function DocumentList({ documents, locale, onVoid, onRotate, canManage = true }: DocumentListProps) {
   const { tokens } = useTheme();
   const breakpoint = useBreakpoint();
   const headers = [
@@ -98,7 +100,7 @@ export function DocumentList({ documents, locale, onVoid, onRotate }: DocumentLi
     chartText(locale, 'documentLinkedTo'),
     chartText(locale, 'documentRotation'),
     chartText(locale, 'documentStatus'),
-    chartText(locale, 'actions'),
+    ...(canManage ? [chartText(locale, 'actions')] : []),
   ];
   const sectionStyle = { display: 'grid', gap: tokens.spacing.md } as const;
 
@@ -146,18 +148,20 @@ export function DocumentList({ documents, locale, onVoid, onRotate }: DocumentLi
                     />
                     <CardField label={chartText(locale, 'documentStatus')} value={values.status} />
                   </dl>
-                  <div className="cluster">
-                    <Button variant="secondary" onClick={() => onRotate(document.id)}>
-                      {chartText(locale, 'rotate')}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() => onVoid(document.id)}
-                      disabled={values.voided}
-                    >
-                      {chartText(locale, 'void')}
-                    </Button>
-                  </div>
+                  {canManage ? (
+                    <div className="cluster">
+                      <Button variant="secondary" onClick={() => onRotate(document.id)}>
+                        {chartText(locale, 'rotate')}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        onClick={() => onVoid(document.id)}
+                        disabled={values.voided}
+                      >
+                        {chartText(locale, 'void')}
+                      </Button>
+                    </div>
+                  ) : null}
                 </li>
               );
             })
@@ -208,18 +212,20 @@ export function DocumentList({ documents, locale, onVoid, onRotate }: DocumentLi
                   <td style={wrappingStyle}>{values.linkedTo}</td>
                   <td style={wrappingStyle}>{values.rotation}</td>
                   <td style={wrappingStyle}>{values.status}</td>
-                  <td style={wrappingStyle}>
-                    <Button variant="secondary" onClick={() => onRotate(document.id)}>
-                      {chartText(locale, 'rotate')}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() => onVoid(document.id)}
-                      disabled={values.voided}
-                    >
-                      {chartText(locale, 'void')}
-                    </Button>
-                  </td>
+                  {canManage ? (
+                    <td style={wrappingStyle}>
+                      <Button variant="secondary" onClick={() => onRotate(document.id)}>
+                        {chartText(locale, 'rotate')}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        onClick={() => onVoid(document.id)}
+                        disabled={values.voided}
+                      >
+                        {chartText(locale, 'void')}
+                      </Button>
+                    </td>
+                  ) : null}
                 </tr>
               );
             })
