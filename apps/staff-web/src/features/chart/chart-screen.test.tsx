@@ -278,7 +278,7 @@ describe('ChartScreen approved-design chrome', () => {
     const overview = within(tabs).getByRole('button', { name: chartText('en', 'overview') });
     expect(within(tabs).getAllByRole('button')).toHaveLength(6);
     expect(overview.getAttribute('aria-current')).toBe('page');
-    for (const key of ['notes', 'orders', 'results', 'documents', 'messages'] as const) {
+    for (const key of ['notes', 'orders', 'prescriptions', 'results', 'documents'] as const) {
       expect(within(tabs).getByRole('button', { name: chartText('en', key) })).toBeTruthy();
     }
     const notes = within(tabs).getByRole('button', { name: chartText('en', 'notes') });
