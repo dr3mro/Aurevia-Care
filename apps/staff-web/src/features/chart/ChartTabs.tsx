@@ -4,24 +4,37 @@ import { useTheme } from '../../theme/ThemeProvider';
 import type { ChartMessageKey } from './messages';
 import { chartText } from './messages';
 
-/** The six chart sections shown in the approved design, in reading order. */
-const CHART_TABS: readonly ChartMessageKey[] = [
+/** The routed chart sections, in reading order (CLN-03, WEB-09). */
+export const CHART_TABS: readonly ChartMessageKey[] = [
   'overview',
   'notes',
   'orders',
+  'prescriptions',
   'results',
   'documents',
-  'messages',
 ];
 
+/** A tab key that can be selected in the chart workspace. */
+export type ChartTabKey = (typeof CHART_TABS)[number];
+
+/** Props for the chart section row. */
+export interface ChartTabsProps {
+  locale: Locale;
+  /** Controlled active tab; omit for local uncontrolled state. */
+  active?: ChartTabKey;
+  /** Called when a tab is selected; omit for local uncontrolled state. */
+  onSelect?: (tab: ChartTabKey) => void;
+}
+
 /**
- * Present the chart section row. Only the Overview body is implemented in this
- * synthetic preview, but the selection is real local UI state so a keyboard
- * user can move the current marker; no clinical data changes with the tab.
+ * Present the routed chart section row. When controlled by the chart page the
+ * selection drives which tab panel is mounted; uncontrolled it keeps local UI
+ * state so synthetic previews remain operable without a route.
  */
-export function ChartTabs({ locale }: { locale: Locale }) {
+export function ChartTabs({ locale, active: controlledActive, onSelect }: ChartTabsProps) {
   const { tokens } = useTheme();
-  const [active, setActive] = useState<ChartMessageKey>('overview');
+  const [localActive, setLocalActive] = useState<ChartTabKey>('overview');
+  const active = controlledActive ?? localActive;
   return (
     <nav
       className="page"
@@ -44,7 +57,10 @@ export function ChartTabs({ locale }: { locale: Locale }) {
             type="button"
             className="touch"
             aria-current={current ? 'page' : undefined}
-            onClick={() => setActive(key)}
+            onClick={() => {
+              setLocalActive(key);
+              onSelect?.(key);
+            }}
             style={{
               border: 'none',
               borderBlockEnd: current ? `3px solid ${tokens.accent}` : `1px solid ${tokens.border}`,

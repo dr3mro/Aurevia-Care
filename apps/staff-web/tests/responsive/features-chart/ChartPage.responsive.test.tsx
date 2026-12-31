@@ -318,9 +318,9 @@ describe('responsive ChartPage (WEB-07, UX-01)', () => {
       );
       expect(focusable[focusable.length - 1]).toBe(more);
       if (breakpoint === 'compact') {
-        expect(focusable[0]?.className).toContain('table-region');
+        expect(focusable.some((el) => el.className.includes('table-region'))).toBe(true);
       } else {
-        expect(focusable).toHaveLength(1);
+        expect(focusable.some((el) => el.className.includes('table-region'))).toBe(false);
       }
       more.focus();
       expect(document.activeElement).toBe(more);

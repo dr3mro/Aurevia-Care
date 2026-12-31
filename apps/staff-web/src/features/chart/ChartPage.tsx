@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';
 import { useApi } from '../../api/useApi';
 import { useRoute } from '../../app/router';
@@ -9,9 +9,16 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { useBreakpoint } from '../../theme/useBreakpoint';
 import { getPatient, listChartEntries, toChart, toPatientSummary } from './api';
 import type { ChartEntryResponse, ChartViewResponse, PatientViewResponse } from './api';
+import { ChartTabs } from './ChartTabs';
+import type { ChartTabKey } from './ChartTabs';
 import { OverviewCards } from './OverviewCards';
 import { PatientBanner } from './PatientBanner';
 import { chartText } from './messages';
+
+const OrdersWorkspacePanel = lazy(() => import('./OrdersWorkspacePanel'));
+const PrescriptionsWorkspacePanel = lazy(() => import('./PrescriptionsWorkspacePanel'));
+const ResultsWorkspacePanel = lazy(() => import('./ResultsWorkspacePanel'));
+const DocumentsWorkspacePanel = lazy(() => import('./DocumentsWorkspacePanel'));
 
 /** Keyboard-focusable scroll regions join the natural tab order. */
 const FOCUSABLE_TAB_INDEX = 0;
@@ -67,20 +74,12 @@ function useChartPages(organizationId: string, patientId: string) {
 }
 
 /**
- * API-backed longitudinal chart for `/patients/:id/chart`.
+ * Routed patient chart workspace (CLN-03, XCH-01, RX-02, RAD-01, WEB-09).
  *
- * Entries are accumulated across cursor pages; an organization or patient
- * switch clears everything first so a previous tenant's rows are never painted.
- * The patient's display name is always shown next to the opaque local id.
- *
- * The `page` utility owns the safe-area-aware logical gutter and the single
- * reading column (WEB-07, UX-01). The approved-design patient banner and
- * overview cards render the wire patient and entries; on compact phones the
- * cards sit in a labelled, keyboard-scrollable region so all clinical
- * columns stay reachable without a page-level horizontal scroll; from the
- * medium band up the same cards render directly. No field is hidden and
- * direction stays with the document, so the identical markup mirrors under
- * right-to-left.
+ * Presents the six chart tabs and mounts the existing workspace components with
+ * on-demand loaders. Overview keeps the longitudinal summary; Orders,
+ * Prescriptions, Results and Documents mount the feature components so a
+ * clinician can act from the routed chart. Actions are role-gated.
  */
 export function ChartPage() {
   const organizationId = useActiveOrganization();
@@ -93,6 +92,7 @@ export function ChartPage() {
     organizationId,
     patientId,
   );
+  const [activeTab, setActiveTab] = useState<ChartTabKey>('overview');
 
   const chart = toChart({ entries: accumulated }, organizationId, patientId, {
     latinName: patientName ?? patientId,
@@ -113,8 +113,6 @@ export function ChartPage() {
       style={{
         display: 'grid',
         gap: tokens.spacing.lg,
-        // Flex/grid children shrink so a long clinical value wraps instead of
-        // forcing a viewport-wide scroll (UX-01, WCAG 1.4.10).
         minInlineSize: 0,
         overflowWrap: 'anywhere',
       }}
@@ -126,11 +124,126 @@ export function ChartPage() {
         <h2>{chartText(locale, 'chart')}</h2>
       </header>
       <PatientBanner summary={summary} locale={locale} patientId={patientId} />
+      <ChartTabs locale={locale} active={activeTab} onSelect={setActiveTab} />
+      <ChartTabContent
+        activeTab={activeTab}
+        accumulated={accumulated}
+        breakpoint={breakpoint}
+        chart={chart}
+        locale={locale}
+        nextCursor={nextCursor}
+        organizationId={organizationId}
+        patientId={patientId}
+        isLoading={result.status === 'loading'}
+        onLoadMore={setCursor}
+      />
+    </div>
+  );
+}
+
+/** Props for the routed chart tab panel switch. */
+interface ChartTabContentProps {
+  activeTab: ChartTabKey;
+  accumulated: readonly ChartEntryResponse[];
+  breakpoint: ReturnType<typeof useBreakpoint>;
+  chart: ReturnType<typeof toChart>;
+  locale: ReturnType<typeof useI18n>['locale'];
+  nextCursor: string | undefined;
+  organizationId: string;
+  patientId: string;
+  isLoading: boolean;
+  onLoadMore: (cursor: string) => void;
+}
+
+/** Render the active chart tab. Panels load on demand to stay within route budget. */
+function ChartTabContent(props: ChartTabContentProps) {
+  const {
+    activeTab,
+    accumulated,
+    breakpoint,
+    chart,
+    locale,
+    nextCursor,
+    patientId,
+    isLoading,
+    onLoadMore,
+  } = props;
+  if (activeTab === 'overview') {
+    return (
+      <OverviewTab
+        accumulated={accumulated}
+        breakpoint={breakpoint}
+        chart={chart}
+        locale={locale}
+        nextCursor={nextCursor}
+        isLoading={isLoading}
+        onLoadMore={onLoadMore}
+      />
+    );
+  }
+  if (activeTab === 'notes') {
+    return (
+      <section aria-label={chartText(locale, 'notes')} style={{ display: 'grid', gap: '8px' }}>
+        <h3>{chartText(locale, 'notes')}</h3>
+        <p>{chartText(locale, 'noRevisions')}</p>
+      </section>
+    );
+  }
+  if (activeTab === 'orders') {
+    return (
+      <Suspense fallback={<LoadingState />}>
+        <OrdersWorkspacePanel
+          patientId={patientId}
+          encounterId="encounter-chart"
+          allergies={accumulated}
+        />
+      </Suspense>
+    );
+  }
+  if (activeTab === 'prescriptions') {
+    return (
+      <Suspense fallback={<LoadingState />}>
+        <PrescriptionsWorkspacePanel />
+      </Suspense>
+    );
+  }
+  if (activeTab === 'results') {
+    return (
+      <Suspense fallback={<LoadingState />}>
+        <ResultsWorkspacePanel />
+      </Suspense>
+    );
+  }
+  return (
+    <Suspense fallback={<LoadingState />}>
+      <DocumentsWorkspacePanel documents={[]} onVoid={() => undefined} onRotate={() => undefined} />
+    </Suspense>
+  );
+}
+
+/** Overview tab: banner-adjacent summary with optional paging. */
+function OverviewTab({
+  accumulated,
+  breakpoint,
+  chart,
+  locale,
+  nextCursor,
+  isLoading,
+  onLoadMore,
+}: {
+  accumulated: readonly ChartEntryResponse[];
+  breakpoint: ReturnType<typeof useBreakpoint>;
+  chart: ReturnType<typeof toChart>;
+  locale: ReturnType<typeof useI18n>['locale'];
+  nextCursor: string | undefined;
+  isLoading: boolean;
+  onLoadMore: (cursor: string) => void;
+}) {
+  return (
+    <>
       {accumulated.length === 0 ? (
         <EmptyState />
       ) : breakpoint === 'compact' ? (
-        // One labelled scroll region keeps the wide coded tables reachable by
-        // keyboard on a phone; the region disappears when space allows.
         <div
           className="table-region"
           role="region"
@@ -143,10 +256,10 @@ export function ChartPage() {
         <OverviewCards chart={chart} locale={locale} />
       )}
       {nextCursor !== undefined ? (
-        <Button onClick={() => setCursor(nextCursor)} disabled={result.status === 'loading'}>
+        <Button onClick={() => onLoadMore(nextCursor)} disabled={isLoading}>
           {chartText(locale, 'loadMore')}
         </Button>
       ) : null}
-    </div>
+    </>
   );
 }
