@@ -369,9 +369,16 @@ export function DocumentsPanel({ organizationId, initialAssociations = [], initi
     try {
       const contentBase64 = await readFileAsBase64(selectedFile);
       const linked = await linkAssociation({ subjectType, subjectId: subjectId.trim(), fileName: selectedFile.name, mediaType: selectedFile.type as DocumentMediaType, contentBase64, rotationDegrees: 0 }, organizationId, crypto.randomUUID());
-      replaceAssociation(await getAssociation(linked.id, organizationId));
+      let notice = 'Document linked.';
+      try {
+        replaceAssociation(await getAssociation(linked.id, organizationId));
+      } catch {
+        // Keep the successful mutation result when the follow-up read fails.
+        replaceAssociation({ association: linked, history: [] });
+        notice = 'Document linked. History refresh failed; reload to confirm details.';
+      }
       setSelectedFile(undefined);
-      setLinkNotice('Document linked.');
+      setLinkNotice(notice);
       setStatus('ready');
     } catch (failure) {
       setError(asDocumentError(failure));
@@ -392,8 +399,13 @@ export function DocumentsPanel({ organizationId, initialAssociations = [], initi
     setError(undefined);
     setStatus('loading');
     try {
-      await voidAssociation({ id: item.association.id, version: item.association.version, reason: reason.trim() }, organizationId, crypto.randomUUID());
-      replaceAssociation(await getAssociation(item.association.id, organizationId));
+      const voided = await voidAssociation({ id: item.association.id, version: item.association.version, reason: reason.trim() }, organizationId, crypto.randomUUID());
+      try {
+        replaceAssociation(await getAssociation(item.association.id, organizationId));
+      } catch {
+        // Keep the successful void result when the follow-up read fails.
+        replaceAssociation({ association: voided, history: item.history });
+      }
       setStatus('ready');
     } catch (failure) {
       setError(asDocumentError(failure));
@@ -446,7 +458,7 @@ export function DocumentsPanel({ organizationId, initialAssociations = [], initi
     setFileError(file === undefined ? undefined : fileErrorMessage(validateUploadFile(file)));
   }
 
-  function retry(): void { setError(undefined); setStatus('ready'); }
+  function retry(): void { setError(undefined); setPreviewError(undefined); setStatus('ready'); }
   return (
     <section aria-label="Chart documents" className="page" data-breakpoint={breakpoint}
       style={{ display: 'grid', gap: tokens.spacing.lg, minInlineSize: 0, overflowWrap: 'anywhere' }}>

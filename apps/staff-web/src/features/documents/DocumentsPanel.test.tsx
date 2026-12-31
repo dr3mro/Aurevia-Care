@@ -386,6 +386,7 @@ describe('DocumentsPanel more errors (part 2)', () => {
       expect(screen.getByText(/changed/i)).toBeTruthy();
     });
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    await waitFor(() => { expect(screen.queryByText(/changed/i)).toBeNull(); });
   });
 
   it('rejects empty artifact id', async () => {
@@ -574,6 +575,9 @@ describe('DocumentsPanel branch coverage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     await waitFor(() => { expect(screen.getByText(/timed out/i)).toBeTruthy(); });
     expect(screen.getByTitle('Document preview')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => { expect(screen.queryByText(/timed out/i)).toBeNull(); });
+    expect(screen.getByTitle('Document preview')).toBeTruthy();
   });
 
   it('shows invalid state without code', async () => {
@@ -621,5 +625,96 @@ describe('DocumentsPanel branch coverage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Load artifact' }));
     await waitFor(() => { expect(screen.getAllByText('scan-quarantined-pending.pdf').length).toBe(1); });
     expect(screen.getByText(/b.pdf/)).toBeTruthy();
+  });
+});
+
+
+describe('DocumentsPanel mutation refetch resilience', () => {
+  beforeEach(() => {
+    vi.stubGlobal('crypto', { randomUUID: () => 'uuid-1' });
+    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() });
+    linkAssociation.mockReset();
+    getAssociation.mockReset();
+    voidAssociation.mockReset();
+    fetchAssociationContent.mockReset();
+    getArtifact.mockReset();
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('keeps linked document when history refetch fails', async () => {
+    const linked = assocView({ id: 'a2', fileName: 'linked.pdf' });
+    linkAssociation.mockResolvedValue(linked.association);
+    getAssociation.mockRejectedValue(new TransportError('timeout', { correlationId: 't1', code: undefined, retryAfterSeconds: undefined }));
+    wrap(<DocumentsPanel organizationId="org-1" />);
+    fireEvent.change(screen.getByLabelText('Subject id (chart, order, or result)'), { target: { value: 'chart-1' } });
+    const file = new File(['hello'], 'linked.pdf', { type: 'application/pdf' });
+    fireEvent.change(screen.getByLabelText('File (PDF, JPEG, or PNG)'), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload and link' }));
+    await waitFor(() => { expect(screen.getByText(/History refresh failed/)).toBeTruthy(); });
+    expect(screen.getByText(/linked.pdf/)).toBeTruthy();
+  });
+
+  it('keeps voided status when history refetch fails', async () => {
+    const initial = assocView();
+    const voided = assocView({ status: 'voided', voidReason: 'mistake', voidedAt: '2026-01-02T00:00:00Z', version: 2 });
+    voidAssociation.mockResolvedValue(voided.association);
+    getAssociation.mockRejectedValue(new TransportError('offline', { correlationId: 'o1', code: undefined, retryAfterSeconds: undefined }));
+    wrap(<DocumentsPanel organizationId="org-1" initialAssociations={[initial]} />);
+    fireEvent.change(screen.getByLabelText('Void reason'), { target: { value: 'mistake' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Void document' }));
+    await waitFor(() => { expect(screen.getByText(/Status: /)).toBeTruthy(); });
+    expect(screen.getAllByText(/Voided/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/LINKED/)).toBeTruthy();
+  });
+
+  it('retry clears preview error', async () => {
+    fetchAssociationContent.mockRejectedValue(new TransportError('offline', { correlationId: 'o1', code: undefined, retryAfterSeconds: undefined }));
+    wrap(<DocumentsPanel organizationId="org-1" initialAssociations={[assocView()]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    await waitFor(() => { expect(screen.getByText(/offline/i)).toBeTruthy(); });
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => { expect(screen.queryByText(/offline/i)).toBeNull(); });
+  });
+});
+
+
+describe('DocumentsPanel busy states', () => {
+  beforeEach(() => {
+    vi.stubGlobal('crypto', { randomUUID: () => 'uuid-1' });
+    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() });
+    linkAssociation.mockReset();
+    getAssociation.mockReset();
+    voidAssociation.mockReset();
+    fetchAssociationContent.mockReset();
+    getArtifact.mockReset();
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('shows linking busy state while request is pending', async () => {
+    let resolveLink: ((v: unknown) => void) | undefined;
+    linkAssociation.mockReturnValue(new Promise((resolve) => { resolveLink = resolve; }));
+    const linked = assocView({ id: 'a2', fileName: 'linked.pdf' });
+    getAssociation.mockResolvedValue(linked);
+    wrap(<DocumentsPanel organizationId="org-1" />);
+    fireEvent.change(screen.getByLabelText('Subject id (chart, order, or result)'), { target: { value: 'chart-1' } });
+    const file = new File(['hello'], 'linked.pdf', { type: 'application/pdf' });
+    fireEvent.change(screen.getByLabelText('File (PDF, JPEG, or PNG)'), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload and link' }));
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Linking…' })).toBeTruthy(); });
+    expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
+    resolveLink?.(linked.association);
+    await waitFor(() => { expect(screen.getByText('Document linked.')).toBeTruthy(); });
+  });
+
+  it('shows loading artifact busy state while request is pending', async () => {
+    let resolveArtifact: ((v: unknown) => void) | undefined;
+    getArtifact.mockReturnValue(new Promise((resolve) => { resolveArtifact = resolve; }));
+    wrap(<DocumentsPanel organizationId="org-1" />);
+    fireEvent.change(screen.getByLabelText('Artifact id'), { target: { value: 'art-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load artifact' }));
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Loading artifact…' })).toBeTruthy(); });
+    expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
+    resolveArtifact?.(artifactView('quarantined', 'pending'));
+    await waitFor(() => { expect(screen.getByText('Scan verdict: pending')).toBeTruthy(); });
   });
 });
