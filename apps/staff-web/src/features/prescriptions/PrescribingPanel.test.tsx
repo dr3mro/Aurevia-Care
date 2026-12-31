@@ -142,6 +142,19 @@ describe('PrescribingPanel', () => {
     expect(screen.getByText(/session-expired/)).toBeTruthy();
   });
 
+  it('shows timeout and offline command errors', async () => {
+    wrap(<PrescribingPanel patientId="pat-1" />);
+    sendMock.mockRejectedValueOnce(transportFailure('timeout', 'corr-t'));
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'createDraft') }));
+    expect(await screen.findByTestId('command-error')).toBeTruthy();
+    expect(screen.getByText(/timeout/)).toBeTruthy();
+
+    sendMock.mockRejectedValueOnce(transportFailure('offline', 'corr-off'));
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'createDraft') }));
+    expect(await screen.findByTestId('command-error')).toBeTruthy();
+    expect(screen.getByText(/offline/)).toBeTruthy();
+  });
+
   it('renders Arabic labels', () => {
     wrap(<PrescribingPanel patientId="pat-1" />, 'org-a', 'ar');
     expect(screen.getByRole('heading', { name: prescriptionText('ar', 'prescriptions') })).toBeTruthy();
@@ -190,6 +203,7 @@ describe('PrescribingPanel prescription actions', () => {
     fireEvent.change(screen.getByLabelText(prescriptionText('en', 'attestNote')), { target: { value: 'note' } });
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'attestAction') }));
     await screen.findByText(/attested/);
+    expect(screen.getByText(prescriptionText('en', 'noEvents'))).toBeTruthy();
 
     sendMock.mockResolvedValueOnce({ id: 'rx-1', version: undefined, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: false });
     sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: undefined, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: false }, events: [{ id: 'e1', eventType: 'submitted' }] });

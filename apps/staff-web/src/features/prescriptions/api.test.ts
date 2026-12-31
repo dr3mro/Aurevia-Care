@@ -47,6 +47,8 @@ describe('prescriptions api', () => {
 
     await searchDrugCatalog('amox', 'tab', 'org');
     expect(call(2).url).toContain('/api/v1/drug-catalog/search?');
+    expect(call(2).url).toContain('query=amox');
+    expect(call(2).url).toContain('formulation=tab');
 
     await searchDrugCatalog('', '', 'org');
     expect(call(3).url).toBe('/api/v1/drug-catalog/search');
