@@ -101,11 +101,18 @@ describe('PrescriptionPage states', () => {
     expect(await screen.findByText(stateViewText('en', 'sessionExpired'))).toBeTruthy();
   });
 
-  it('shows timeout/offline error state', async () => {
+  it('shows timeout error state', async () => {
     sendMock.mockRejectedValueOnce(transportFailure('timeout', 'corr-t'));
     wrap(<PrescriptionPage />);
     expect(await screen.findByText(stateViewText('en', 'error'))).toBeTruthy();
     expect(screen.getByText('corr-t')).toBeTruthy();
+  });
+
+  it('shows offline error state', async () => {
+    sendMock.mockRejectedValueOnce(transportFailure('offline', 'corr-off'));
+    wrap(<PrescriptionPage />);
+    expect(await screen.findByText(stateViewText('en', 'error'))).toBeTruthy();
+    expect(screen.getByText('corr-off')).toBeTruthy();
   });
 });
 
