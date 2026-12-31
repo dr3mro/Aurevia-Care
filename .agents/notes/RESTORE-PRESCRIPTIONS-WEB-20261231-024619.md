@@ -40,6 +40,7 @@ Existing scope branch coverage (already 100%, unchanged production code) is prov
 - code-reviewer: GO
 - coverage-auditor: GO (after fixing 3 Required assertion gaps: api search query/formulation params asserted; PrescriptionPage/PrescribingPanel noEvents asserted)
 - devsecops: GO
+- qa-reviewer: GO (independent read-only review: route/API wiring reachable, shared transport with idempotency+If-Match+tenant, RX-01/RX-02/WEB-09 behaviors and negative/conflict/tenant/ambiguous-no-blind-resend cases evidenced by code+tests; no blocking defects)
 
 ## Findings
 - be171ca48^ comparison (required): old `be171ca48^:apps/staff-web/src/features/prescriptions` contained a different structure (`PrescriptionsScreen/PrescriptionsPage/AllergyWarning/DraftForm/DrugCatalogSearch/StatusTimeline/domain/fixtures/components tests`) and used old endpoints per task (`/prescriptions/{id}/submit`, `/reconcile`, `/catalogs/drugs`). Current scope files are the rebuilt contract-aligned version (different file set) using `/prescription-drafts*`, `/drug-catalog/search`, `/prescriptions/*/attest|transmit|verify-partner-status|retry|printable`. No old endpoint strings remain in scope; no restore delta needed beyond keeping the contract-aligned implementation.
