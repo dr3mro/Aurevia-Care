@@ -92,6 +92,7 @@ Safety-critical clinical document handling reviewed at UI boundary: void require
 - code-reviewer: GO (re-review: in-scope Required findings fixed — retry clears previewError, mutation refetch failure keeps successful result; remaining note was out-of-scope chart-tab mounting, which is outside allowed scope and documented below)
 - coverage-auditor: GO (re-review: prior Required findings fixed — linking/loading busy states and loading status asserted, retry post-condition asserted; targeted+full coverage 100%)
 - devsecops: GO (read-only; 2 Optional: content-fetch error mapping duplication drift risk; invalid-state shows machine error code)
+- qa-reviewer: GO (independent matrix: upload/link/list/preview-rotation/void-with-reason-and-history, scan/quarantine gating blocks unclean preview, unsupported/oversized rejected client-side, concealed 403/404 not leaked; named tests exist and evidence plausible; out-of-scope chart-tab mounting noted)
 
 ## Findings
 - `/api/v1/documents/associations` routes are published but this story only provides the staff-web caller/panel (scope-limited to `apps/staff-web/src/features/documents`); mounting into an existing chart tab requires a separate scoped wiring change outside this task's allowed paths. `DocumentsPanel` is exported from `features/documents/index.ts` for that tab (story: "Export them for the chart Documents tab"). This is out-of-scope for this task.
