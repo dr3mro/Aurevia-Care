@@ -73,6 +73,7 @@ describe('PrescriptionPage states', () => {
     expect(screen.getByRole('heading', { name: stateViewText('en', 'loading') })).toBeTruthy();
     pending.resolve(prescriptionView());
     expect(await screen.findByRole('heading', { level: 2, name: prescriptionText('en', 'prescriptions') })).toBeTruthy();
+    expect(screen.getByText(prescriptionText('en', 'noEvents'))).toBeTruthy();
   });
 
   it('shows empty state when no prescription', async () => {
@@ -101,11 +102,18 @@ describe('PrescriptionPage states', () => {
     expect(await screen.findByText(stateViewText('en', 'sessionExpired'))).toBeTruthy();
   });
 
-  it('shows timeout/offline error state', async () => {
+  it('shows timeout error state', async () => {
     sendMock.mockRejectedValueOnce(transportFailure('timeout', 'corr-t'));
     wrap(<PrescriptionPage />);
     expect(await screen.findByText(stateViewText('en', 'error'))).toBeTruthy();
     expect(screen.getByText('corr-t')).toBeTruthy();
+  });
+
+  it('shows offline error state', async () => {
+    sendMock.mockRejectedValueOnce(transportFailure('offline', 'corr-off'));
+    wrap(<PrescriptionPage />);
+    expect(await screen.findByText(stateViewText('en', 'error'))).toBeTruthy();
+    expect(screen.getByText('corr-off')).toBeTruthy();
   });
 });
 

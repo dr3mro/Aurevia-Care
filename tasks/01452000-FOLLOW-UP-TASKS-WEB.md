@@ -1,4 +1,6 @@
-- [-] FOLLOW-UP-TASKS-WEB · Staff web: follow-up suggestions and care-team tasks
+- [x] FOLLOW-UP-TASKS-WEB · Staff web: follow-up suggestions and care-team tasks
+  - evidence: PR #2198 merged to main (auto-reconciled)
+  - pr: #2198
   - agent: swarm-6
   - attempts: 5
   - priority: normal
