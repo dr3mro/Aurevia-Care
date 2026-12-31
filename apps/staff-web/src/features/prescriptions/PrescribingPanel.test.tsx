@@ -184,7 +184,6 @@ async function createDraftAndSelectMedication() {
 describe('PrescribingPanel prescription actions', () => {
   it('handles attest, transmit, ambiguous verify/retry and print', async () => {
     await createDraftAndSelectMedication();
-    const retry = () => screen.getByRole<HTMLButtonElement>('button', { name: prescriptionText('en', 'retryAction') });
 
     sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 2, state: 'attested', submissionId: null });
     sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 2, state: 'attested', submissionId: null }, events: [] });
@@ -199,20 +198,14 @@ describe('PrescribingPanel prescription actions', () => {
     expect(await screen.findByTestId('ambiguous-block')).toBeTruthy();
     expect(screen.getByText(prescriptionText('en', 'noBlindResend'))).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'present' } });
-    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: undefined, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true });
-    sendMock.mockResolvedValueOnce({ events: [] });
-    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'verifyAction') }));
-    await waitFor(() => expect(retry().disabled).toBe(true));
-
     fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'absent' } });
-    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: undefined, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true });
-    sendMock.mockResolvedValueOnce({ events: [] });
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 4, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true });
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 4, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true }, events: [] });
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'verifyAction') }));
-    await waitFor(() => expect(retry().disabled).toBe(false));
+    await screen.findByText(/ambiguous/);
 
-    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: undefined, state: 'submitted', submissionId: 'sub-1', retryAllowed: false });
-    sendMock.mockResolvedValueOnce({ events: [] });
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 5, state: 'submitted', submissionId: 'sub-1', retryAllowed: false });
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 5, state: 'submitted', submissionId: 'sub-1', retryAllowed: false }, events: [] });
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'retryAction') }));
     await screen.findByText(/submitted/);
 
@@ -351,31 +344,40 @@ describe('PrescribingPanel prescription actions (3)', () => {
     expect(retry().disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'present' } });
     expect(retry().disabled).toBe(true);
+    const presentVerifyCalls = sendMock.mock.calls.length;
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: undefined, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true });
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: undefined, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true }, events: [] });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'verifyAction') }));
+    await waitFor(() => expect(sendMock.mock.calls.length).toBe(presentVerifyCalls + 2));
+    expect(retry().disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'absent' } });
     // selected absent but not verified yet => still disabled
     expect(retry().disabled).toBe(true);
-    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 3, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true });
-    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 3, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true }, events: [] });
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: undefined, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true });
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: undefined, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: true }, events: [] });
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'verifyAction') }));
-    await screen.findByText(/ambiguous/);
+    await waitFor(() => expect(retry().disabled).toBe(false));
     expect(retry().disabled).toBe(false);
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: undefined, state: 'submitted', submissionId: 'sub-1', retryAllowed: false });
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: undefined, state: 'submitted', submissionId: 'sub-1', retryAllowed: false }, events: [] });
+    fireEvent.click(retry());
+    await screen.findByText(/submitted/);
   });
 
-  it('keeps retry disabled and skips verification without a submission id', async () => {
+  it('does not enable or dispatch retry without a partner submission id', async () => {
     await createDraftAndSelectMedication();
-    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 2, state: 'ambiguous', submissionId: null, retryAllowed: true });
-    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 2, state: 'ambiguous', submissionId: null, retryAllowed: true }, events: [] });
-    const beforeTransmit = sendMock.mock.calls.length;
-    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'transmitAction') }));
-    await screen.findByText(/ambiguous/);
-    await waitFor(() => expect(sendMock.mock.calls.length).toBe(beforeTransmit + 2));
-
+    sendMock.mockResolvedValueOnce({ id: 'rx-1', version: 2, state: 'ambiguous', submissionId: undefined, retryAllowed: true });
+    sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: 2, state: 'ambiguous', submissionId: undefined, retryAllowed: true }, events: [] });
+    fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'attestAction') }));
+    await screen.findByTestId('ambiguous-block');
     fireEvent.change(screen.getByLabelText(prescriptionText('en', 'partnerStatus')), { target: { value: 'absent' } });
     const retry = screen.getByRole<HTMLButtonElement>('button', { name: prescriptionText('en', 'retryAction') });
     expect(retry.disabled).toBe(true);
-    const beforeVerify = sendMock.mock.calls.length;
+
+    const before = sendMock.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'verifyAction') }));
-    expect(sendMock.mock.calls.length).toBe(beforeVerify);
+    fireEvent.click(retry);
+    expect(sendMock.mock.calls.length).toBe(before);
   });
 
   it('covers unresolved override and precondition-required conflict', async () => {
@@ -477,11 +479,12 @@ describe('PrescribingPanel prescription actions (3)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
     await screen.findByText(prescriptionText('en', 'reloadNotice'));
 
-    sendMock.mockRejectedValueOnce(transportFailure('conflict', 'corr-c2'));
+    sendMock.mockRejectedValueOnce(transportFailure('conflict', 'corr-reload'));
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'selectMedication') }));
     expect(await screen.findByText(prescriptionText('en', 'staleNotice'))).toBeTruthy();
+    const reloadCalls = sendMock.mock.calls.length;
     sendMock.mockResolvedValueOnce({ draft: undefined });
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
-    await screen.findByText(prescriptionText('en', 'reloadNotice'));
+    await waitFor(() => expect(sendMock.mock.calls.length).toBe(reloadCalls + 1));
   });
 });
