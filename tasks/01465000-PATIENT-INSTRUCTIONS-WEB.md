@@ -1,6 +1,6 @@
 - [-] PATIENT-INSTRUCTIONS-WEB · Staff web: send, replace and withdraw patient instructions
   - agent: swarm-4
-  - attempts: 4
+  - attempts: 5
   - priority: normal
   - requirements: MSG-04, MSG-05, WEB-09
   - scope: apps/staff-web/src/features/patientinstructions
