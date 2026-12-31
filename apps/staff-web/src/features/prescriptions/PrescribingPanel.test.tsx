@@ -203,6 +203,7 @@ describe('PrescribingPanel prescription actions', () => {
     fireEvent.change(screen.getByLabelText(prescriptionText('en', 'attestNote')), { target: { value: 'note' } });
     fireEvent.click(screen.getByRole('button', { name: prescriptionText('en', 'attestAction') }));
     await screen.findByText(/attested/);
+    expect(screen.getByText(prescriptionText('en', 'noEvents'))).toBeTruthy();
 
     sendMock.mockResolvedValueOnce({ id: 'rx-1', version: undefined, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: false });
     sendMock.mockResolvedValueOnce({ prescription: { id: 'rx-1', version: undefined, state: 'ambiguous', submissionId: 'sub-1', retryAllowed: false }, events: [{ id: 'e1', eventType: 'submitted' }] });

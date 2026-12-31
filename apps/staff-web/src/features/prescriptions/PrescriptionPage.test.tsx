@@ -73,6 +73,7 @@ describe('PrescriptionPage states', () => {
     expect(screen.getByRole('heading', { name: stateViewText('en', 'loading') })).toBeTruthy();
     pending.resolve(prescriptionView());
     expect(await screen.findByRole('heading', { level: 2, name: prescriptionText('en', 'prescriptions') })).toBeTruthy();
+    expect(screen.getByText(prescriptionText('en', 'noEvents'))).toBeTruthy();
   });
 
   it('shows empty state when no prescription', async () => {

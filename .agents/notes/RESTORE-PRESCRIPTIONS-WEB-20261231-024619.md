@@ -11,7 +11,7 @@
 - WEB-09: PrescriptionPage uses `ApiPage` states (loading, empty, error with correlation id+retry, timeout/offline, forbidden, session-expired). Conflict keeps typed work with compare/reload/copy. Tenant switch remounts by org+id key. EN/AR labels. Panel shows command errors (including timeout/offline/forbidden/session-expired) and keeps typed work on stale conflict.
 
 ## Tested revision
-Tested revision: 3386ccde1f18e7b59b92f581a740adc292dba4a3
+Tested revision: ec18e075a4857c0c911930594b79b2706eea099b
 
 ## Test evidence
 Exact commands run (and final lines):
@@ -38,7 +38,7 @@ Existing scope branch coverage (already 100%, unchanged production code) is prov
 ## Review verdicts
 - plan-reviewer: GO (after fixes: added explicit offline tests, recorded be171ca48^ comparison, confirmed mount/reachability, completed notes evidence/commands)
 - code-reviewer: GO
-- coverage-auditor: GO
+- coverage-auditor: GO (after fixing 3 Required assertion gaps: api search query/formulation params asserted; PrescriptionPage/PrescribingPanel noEvents asserted)
 - devsecops: GO
 
 ## Findings
@@ -62,3 +62,12 @@ Existing scope branch coverage (already 100%, unchanged production code) is prov
   }
 ]
 ```
+
+
+## Fix pass (coverage-auditor NO-GO addressed)
+- Fixed Required: `api.test.ts` now asserts `query=amox` and `formulation=tab` for `searchDrugCatalog`.
+- Fixed Required: `PrescriptionPage.test.tsx` "shows loading then ready" asserts `noEvents`.
+- Fixed Required: `PrescribingPanel.test.tsx` attest flow asserts `noEvents` when refresh returns empty events.
+- Re-ran targeted prescriptions tests + coverage and full `bash apps/staff-web/check.sh`.
+  - Targeted: `cd apps/staff-web && npx vitest run --coverage --coverage.include='src/features/prescriptions/**' --reporter=verbose src/features/prescriptions` => EXIT 0, 5 files / 40 tests passed, Statements 100% (322/322), Branches 100% (274/274), Functions 100% (145/145), Lines 100% (172/172).
+  - Full: `bash apps/staff-web/check.sh` => EXIT 0, 376 test files / 4347 tests passed, Statements 100% (9778/9778), Branches 100% (5568/5568), Functions 100% (3151/3151), Lines 100% (9050/9050), typecheck `tsc --noEmit -p tsconfig.json` passed.
