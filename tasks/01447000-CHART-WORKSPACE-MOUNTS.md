@@ -1,6 +1,7 @@
-- [ ] CHART-WORKSPACE-MOUNTS · Staff web: mount orders, prescriptions, imaging reports and printing in the patient chart
+- [-] CHART-WORKSPACE-MOUNTS · Staff web: mount orders, prescriptions, imaging reports and printing in the patient chart
+  - agent: swarm-3
+  - attempts: 1
   - priority: high
-  - attempts: 0
   - requirements: CLN-03, XCH-01, RX-02, RAD-01, WEB-09
   - scope: apps/staff-web/src/features/chart, apps/staff-web/src/features/orderentry/index.ts, apps/staff-web/src/features/prescriberstatus/index.ts, apps/staff-web/src/features/radreferrer/index.ts, apps/staff-web/src/features/print/index.ts
   - depends: RESTORE-PRESCRIPTIONS-WEB
