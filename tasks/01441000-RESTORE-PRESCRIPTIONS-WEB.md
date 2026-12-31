@@ -1,5 +1,6 @@
-- [-] RESTORE-PRESCRIPTIONS-WEB · Staff web: restore prescribing (draft, drug search, allergy check, attest, send or print)
-  - agent: swarm-2
+- [x] RESTORE-PRESCRIPTIONS-WEB · Staff web: restore prescribing (draft, drug search, allergy check, attest, send or print)
+  - pr: #2207
+  - evidence: PR #2207; integrator ran scripts/integrator-gate.sh on the merge result (tool evidence); Delivery re-verifies main after the push; notes in docs/swarm/RESTORE-PRESCRIPTIONS-WEB.md; simulated review only
   - attempts: 5
   - priority: high
   - requirements: RX-01, RX-02, WEB-09
