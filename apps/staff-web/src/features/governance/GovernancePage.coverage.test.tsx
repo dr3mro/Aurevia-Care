@@ -139,4 +139,35 @@ describe('GovernancePage coverage edges', () => {
     clickNamed(governanceText('en', 'loadRetention'), 1);
     expect(await screen.findByTestId('staff-retention')).toBeTruthy();
   });
+
+  it('blocks duplicate actions while one is running', async () => {
+    sendMock.mockResolvedValueOnce({ items: [{ id: 'em-1', status: 'ACTIVE' }] });
+    sendMock.mockResolvedValueOnce({ items: [] });
+    wrap(<GovernancePage />);
+    expect(await screen.findByText(/id=em-1/)).toBeTruthy();
+
+    let resolveRevoke: ((value: Record<string, unknown>) => void) | undefined;
+    sendMock.mockImplementationOnce(() => new Promise((resolve) => { resolveRevoke = resolve; }));
+
+    fireEvent.click(screen.getByRole('button', { name: governanceText('en', 'revoke') }));
+    fireEvent.click(screen.getByRole('button', { name: governanceText('en', 'confirm') }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: governanceText('en', 'revoke') })).toHaveProperty('disabled', true);
+    });
+
+    // Re-entry guard: another action is ignored while running.
+    fireEvent.change(document.getElementById('grant-subject') as HTMLInputElement, { target: { value: 'subj' } });
+    fireEvent.change(document.getElementById('grant-reason') as HTMLInputElement, { target: { value: 'reason' } });
+    fireEvent.click(screen.getByRole('button', { name: governanceText('en', 'requestAccess') }));
+    expect(sendMock).toHaveBeenCalledTimes(3);
+
+    if (!resolveRevoke) {
+      throw new Error('missing revoke resolver');
+    }
+    sendMock.mockResolvedValueOnce({ items: [{ id: 'em-1', status: 'ACTIVE' }] });
+    sendMock.mockResolvedValueOnce({ items: [] });
+    resolveRevoke({ ok: true });
+    expect(await screen.findByText(governanceText('en', 'accessRevoked'))).toBeTruthy();
+  });
 });

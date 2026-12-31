@@ -117,6 +117,13 @@ describe('governance api wrappers', () => {
     expect(d.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+});
+
+describe('governance api wrappers - messaging governance', () => {
+  beforeEach(() => {
+    sendMock.mockReset();
+  });
+
   it('gets messaging retention with encoded resource id', async () => {
     sendMock.mockResolvedValueOnce({ resourceId: 'm1' });
     await getMessagingRetention('res/1', org);
@@ -155,6 +162,12 @@ describe('governance api wrappers', () => {
     expect(descriptorAt(0).url).toBe('/api/v1/messaging-governance/legal-holds/h1/release');
   });
 
+  it('releases messaging legal hold with blank reason', async () => {
+    sendMock.mockResolvedValueOnce({ id: 'h1' });
+    await releaseMessagingLegalHold('h1', org, {}, '   ');
+    expect(descriptorAt(0).url).toBe('/api/v1/messaging-governance/legal-holds/h1/release');
+  });
+
   it('creates messaging export', async () => {
     sendMock.mockResolvedValueOnce({ id: 'e1' });
     await createMessagingExport(org, { resourceId: 'm1' });
@@ -174,6 +187,19 @@ describe('governance api wrappers', () => {
     expect(descriptorAt(0).url).toBe('/api/v1/messaging-governance/audit?resourceId=res%2F3');
   });
 
+  it('gets messaging governance audit trail with blank resource id', async () => {
+    sendMock.mockResolvedValueOnce({ items: [] });
+    await getMessagingGovernanceAudit(org, '   ');
+    expect(descriptorAt(0).url).toBe('/api/v1/messaging-governance/audit');
+  });
+
+});
+
+describe('governance api wrappers - staff message governance', () => {
+  beforeEach(() => {
+    sendMock.mockReset();
+  });
+
   it('searches staff message governance', async () => {
     sendMock.mockResolvedValueOnce({ items: [] });
     await searchStaffMessageGovernance(org);
@@ -190,6 +216,12 @@ describe('governance api wrappers', () => {
     sendMock.mockResolvedValueOnce({ items: [] });
     await getStaffMessageAudit(org, 'res/2');
     expect(descriptorAt(0).url).toBe('/api/v1/staff-messages/governance/audit?resourceId=res%2F2');
+  });
+
+  it('gets staff message audit with blank resource id', async () => {
+    sendMock.mockResolvedValueOnce({ items: [] });
+    await getStaffMessageAudit(org, '');
+    expect(descriptorAt(0).url).toBe('/api/v1/staff-messages/governance/audit');
   });
 
   it('gets staff message retention with encoded id', async () => {
@@ -213,6 +245,12 @@ describe('governance api wrappers', () => {
   it('releases staff message legal hold without reason', async () => {
     sendMock.mockResolvedValueOnce({ id: 'h1' });
     await releaseStaffMessageLegalHold('h2', org, {});
+    expect(descriptorAt(0).url).toBe('/api/v1/staff-messages/governance/legal-holds/h2/release');
+  });
+
+  it('releases staff message legal hold with blank reason', async () => {
+    sendMock.mockResolvedValueOnce({ id: 'h1' });
+    await releaseStaffMessageLegalHold('h2', org, {}, '  ');
     expect(descriptorAt(0).url).toBe('/api/v1/staff-messages/governance/legal-holds/h2/release');
   });
 

@@ -6,7 +6,7 @@
  * legal holds, copy requests, exports). All data comes from the real API; errors are
  * surfaced through the shared transport state views with no PHI in messages.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useActiveOrganization } from '../../api/activeOrganization';
 import { ApiPage } from '../../components/ApiPage';
@@ -202,7 +202,12 @@ interface GovernanceContentProps {
 
 function useAction(refresh: () => void) {
   const [action, setAction] = useState<ActionState>(IDLE);
+  const runningRef = useRef(false);
   async function runAction(message: string, op: () => Promise<unknown>): Promise<void> {
+    if (runningRef.current) {
+      return;
+    }
+    runningRef.current = true;
     setAction({ status: 'running' });
     try {
       await op();
@@ -210,6 +215,8 @@ function useAction(refresh: () => void) {
       refresh();
     } catch (failure: unknown) {
       setAction(errorState(asGovernanceTransportError(failure)));
+    } finally {
+      runningRef.current = false;
     }
   }
   return { action, setAction, runAction };
@@ -225,7 +232,7 @@ function ActionFeedback({ action }: { action: ActionState }) {
   return null;
 }
 
-function EmergencySection({ organizationId, refreshKey, runAction }: { organizationId: string; refreshKey: number; runAction: (message: string, op: () => Promise<unknown>) => Promise<void> }) {
+function EmergencySection({ organizationId, refreshKey, runAction, running }: { organizationId: string; refreshKey: number; runAction: (message: string, op: () => Promise<unknown>) => Promise<void>; running: boolean }) {
   const { locale } = useI18n();
   const [grantSubject, setGrantSubject] = useState('');
   const [grantReason, setGrantReason] = useState('');
@@ -280,7 +287,7 @@ function EmergencySection({ organizationId, refreshKey, runAction }: { organizat
                 <RowList label={governanceText(locale, 'activeRequests')} rows={activeRows} emptyLabel={governanceText(locale, 'noActiveRequests')} renderAction={(row) => {
                   const id = viewId(row);
                   if (id.length === 0) { return null; }
-                  return <div className="cluster"><ConfirmAction label={governanceText(locale, 'revoke')} confirmLabel={confirmLabel} cancelLabel={cancelLabel} detail={governanceMessage(locale, 'confirmRevokeDetail')} onConfirm={() => doRevoke(id)} /></div>;
+                  return <div className="cluster"><ConfirmAction label={governanceText(locale, 'revoke')} confirmLabel={confirmLabel} cancelLabel={cancelLabel} detail={governanceMessage(locale, 'confirmRevokeDetail')} onConfirm={() => doRevoke(id)} disabled={running} /></div>;
                 }} />
                 {!isEmptyView(data.active) && activeRows.length === 0 ? <p data-testid="active-raw">{summarizeView(data.active)}</p> : null}
               </section>
@@ -289,7 +296,7 @@ function EmergencySection({ organizationId, refreshKey, runAction }: { organizat
                 <RowList label={governanceText(locale, 'reviewQueue')} rows={queueRows} emptyLabel={governanceText(locale, 'noReviewQueue')} renderAction={(row) => {
                   const id = viewId(row);
                   if (id.length === 0) { return null; }
-                  return <div className="cluster"><ConfirmAction label={governanceText(locale, 'review')} confirmLabel={confirmLabel} cancelLabel={cancelLabel} detail={governanceMessage(locale, 'confirmReviewDetail')} warning={selfReviewWarning} onConfirm={() => doReview(id)} /></div>;
+                  return <div className="cluster"><ConfirmAction label={governanceText(locale, 'review')} confirmLabel={confirmLabel} cancelLabel={cancelLabel} detail={governanceMessage(locale, 'confirmReviewDetail')} warning={selfReviewWarning} onConfirm={() => doReview(id)} disabled={running} /></div>;
                 }} />
                 {!isEmptyView(data.queue) && queueRows.length === 0 ? <p data-testid="queue-raw">{summarizeView(data.queue)}</p> : null}
               </section>
@@ -532,7 +539,7 @@ function GovernanceContent({ organizationId }: GovernanceContentProps) {
         <p>{governanceText(locale, 'pageIntro')}</p>
       </header>
       <ActionFeedback action={action} />
-      <EmergencySection organizationId={organizationId} refreshKey={refreshKey} runAction={runAction} />
+      <EmergencySection organizationId={organizationId} refreshKey={refreshKey} runAction={runAction} running={action.status === 'running'} />
       <MessagingSection organizationId={organizationId} runAction={runAction} setAction={setAction} />
       <StaffSection organizationId={organizationId} runAction={runAction} setAction={setAction} />
       <div className="cluster">
