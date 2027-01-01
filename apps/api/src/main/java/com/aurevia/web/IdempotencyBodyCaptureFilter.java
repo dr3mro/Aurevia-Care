@@ -109,7 +109,7 @@ public final class IdempotencyBodyCaptureFilter extends OncePerRequestFilter {
             chain.doFilter(new BufferedBodyRequestWrapper(request, body), cached);
         } finally {
             try {
-                freezeFirstSuccess(request, cached);
+                completeOrReleaseClaim(request, cached);
             } finally {
                 cached.copyBodyToResponse();
             }
@@ -141,39 +141,43 @@ public final class IdempotencyBodyCaptureFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Freeze the response only for a claimed first call that completed with a
-     * 2xx status and a non-empty body. Other outcomes release the key so a
-     * corrected retry can proceed; an empty body is not valid JSONB content.
+     * Complete or release a claimed key after the handler runs.
+     *
+     * <p>A claimed first call that completed with a 2xx status and a non-empty
+     * body is frozen for replay. Every other outcome (non-2xx, empty 2xx body,
+     * or a handler exception that still reached this finally path) releases the
+     * claim so a corrected retry can proceed. An empty body is not valid JSONB
+     * content and is therefore not frozen.</p>
      *
      * @param request current request carrying the values captured in preHandle
      * @param cached response wrapper holding the final status and body
      */
-    private void freezeFirstSuccess(HttpServletRequest request, ContentCachingResponseWrapper cached) {
+    private void completeOrReleaseClaim(HttpServletRequest request, ContentCachingResponseWrapper cached) {
         if (!Boolean.TRUE.equals(request.getAttribute(STORE_ATTRIBUTE))) {
-            return;
-        }
-        int status = cached.getStatus();
-        if (status / 100 != 2) {
-            return;
-        }
-        String body = new String(cached.getContentAsByteArray(), StandardCharsets.UTF_8);
-        if (body.isEmpty()) {
             return;
         }
         Scope scope = (Scope) request.getAttribute(SCOPE_ATTRIBUTE);
         IdempotencyKey key = (IdempotencyKey) request.getAttribute(KEY_ATTRIBUTE);
         RequestDigest digest = (RequestDigest) request.getAttribute(DIGEST_ATTRIBUTE);
+        TenantContext context = (TenantContext) request.getAttribute(TENANT_ATTRIBUTE);
+        int status = cached.getStatus();
+        String body = new String(cached.getContentAsByteArray(), StandardCharsets.UTF_8);
+        boolean success = status / 100 == 2 && !body.isEmpty();
         // The guarded transaction manager binds the tenant GUC from the
         // thread-local context, which the tenant interceptor has already
         // cleared when this filter resumes. Rebind the captured context for
-        // the write only, then clear it so no pooled thread keeps the identity.
-        TenantContext.set((TenantContext) request.getAttribute(TENANT_ATTRIBUTE));
+        // the ledger write only, then clear it so no pooled thread keeps it.
+        TenantContext.set(context);
         try {
-            store.store(scope, key, digest, new StoredResponse(status, body));
+            if (success) {
+                store.store(scope, key, digest, new StoredResponse(status, body));
+            } else {
+                store.release(scope, key, digest);
+            }
         } catch (RuntimeException failure) {
-            // The handler already committed a successful response. A ledger
-            // failure must not turn it into a 500; the fixed diagnostic never
-            // includes the payload, which could carry clinical data.
+            // The handler already produced a response (possibly successful). A
+            // ledger failure must not turn it into a 500; the fixed diagnostic
+            // never includes the payload, which could carry clinical data.
             LOG.warn("idempotency ledger write failed; original response preserved");
         } finally {
             TenantContext.clear();

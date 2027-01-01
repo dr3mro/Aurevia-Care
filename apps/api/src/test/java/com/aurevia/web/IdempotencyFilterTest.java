@@ -216,6 +216,37 @@ class IdempotencyFilterTest {
     }
 
     @Test
+    void concurrentSameKeyRunsHandlerOnceAndLoserGetsInFlightConflict() throws Exception {
+        java.util.concurrent.CountDownLatch handlerEntered = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch releaseHandler = new java.util.concurrent.CountDownLatch(1);
+        controller.blockOnNext.set(new CountingController.Block(handlerEntered, releaseHandler));
+
+        java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            java.util.concurrent.Future<org.springframework.test.web.servlet.MvcResult> first = executor.submit(
+                    () -> postBody("idem-key-concurrent", "{\"marker\":\"a\"}", SUBJECT, ORG).andReturn());
+            assertTrue(handlerEntered.await(5, java.util.concurrent.TimeUnit.SECONDS),
+                    "first request must reach the handler before the duplicate is sent");
+
+            org.springframework.test.web.servlet.MvcResult second = postBody("idem-key-concurrent",
+                    "{\"marker\":\"a\"}", SUBJECT, ORG).andReturn();
+            releaseHandler.countDown();
+
+            org.springframework.test.web.servlet.MvcResult firstResult =
+                    first.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(201, firstResult.getResponse().getStatus());
+            assertEquals(422, second.getResponse().getStatus());
+            assertTrue(second.getResponse().getContentAsString().contains("IDEMPOTENCY_KEY_REUSED"),
+                    "in-flight duplicate must conflict, not replay or execute");
+            assertEquals(1, controller.calls.get(),
+                    "the handler must run exactly once while the claim is in flight");
+        } finally {
+            releaseHandler.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void noTenantContextLeavesTheRequestUnchanged() throws Exception {
         MockMvc unguarded = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new ApiErrorHandler())
@@ -448,9 +479,18 @@ class IdempotencyFilterTest {
     static final class CountingController {
 
         final AtomicInteger calls = new AtomicInteger();
+        final java.util.concurrent.atomic.AtomicReference<Block> blockOnNext =
+                new java.util.concurrent.atomic.AtomicReference<>();
 
         @PostMapping(path = PATH, produces = MediaType.APPLICATION_JSON_VALUE)
-        ResponseEntity<String> post(@RequestBody(required = false) String body) {
+        ResponseEntity<String> post(@RequestBody(required = false) String body) throws Exception {
+            Block block = blockOnNext.getAndSet(null);
+            if (block != null) {
+                block.entered().countDown();
+                if (!block.release().await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("blocked test handler was not released");
+                }
+            }
             int count = calls.incrementAndGet();
             if (body != null && body.contains("\"fail\"")) {
                 return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
@@ -458,6 +498,10 @@ class IdempotencyFilterTest {
             }
             return ResponseEntity.status(HttpStatus.CREATED)
                     .body("{\"calls\":" + count + "}");
+        }
+
+        /** Coordination pair that pauses one handler invocation at a deterministic point. */
+        record Block(java.util.concurrent.CountDownLatch entered, java.util.concurrent.CountDownLatch release) {
         }
 
         @PostMapping(path = "/api/v1/idempotency/{id}/variable", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -494,19 +538,46 @@ class IdempotencyFilterTest {
 
         @Override
         public ResponseResolution evaluate(Scope scope, IdempotencyKey key, RequestDigest digest) {
-            Entry stored = rows.get(slot(scope, key));
-            if (stored == null) {
-                return new ResponseResolution(Decision.PROCEED, null);
-            }
-            if (!stored.hash().equals(digest.hex())) {
-                return new ResponseResolution(Decision.CONFLICT, null);
-            }
-            return new ResponseResolution(Decision.REPLAY, stored.response());
+            String slot = slot(scope, key);
+            java.util.concurrent.atomic.AtomicReference<ResponseResolution> result =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            rows.compute(slot, (ignored, existing) -> {
+                if (existing == null) {
+                    result.set(new ResponseResolution(Decision.PROCEED, null));
+                    return new Entry(digest.hex(), null, true);
+                }
+                if (!existing.hash().equals(digest.hex())) {
+                    result.set(new ResponseResolution(Decision.CONFLICT, null));
+                    return existing;
+                }
+                if (existing.claim()) {
+                    result.set(new ResponseResolution(Decision.CONFLICT, null));
+                    return existing;
+                }
+                result.set(new ResponseResolution(Decision.REPLAY, existing.response()));
+                return existing;
+            });
+            return result.get();
         }
 
         @Override
         public void store(Scope scope, IdempotencyKey key, RequestDigest digest, StoredResponse response) {
-            rows.putIfAbsent(slot(scope, key), new Entry(digest.hex(), response));
+            rows.compute(slot(scope, key), (ignored, existing) -> {
+                if (existing != null && !existing.claim()) {
+                    return existing;
+                }
+                return new Entry(digest.hex(), response, false);
+            });
+        }
+
+        @Override
+        public void release(Scope scope, IdempotencyKey key, RequestDigest digest) {
+            rows.computeIfPresent(slot(scope, key), (ignored, existing) -> {
+                if (existing.claim() && existing.hash().equals(digest.hex())) {
+                    return null;
+                }
+                return existing;
+            });
         }
 
         private static String slot(Scope scope, IdempotencyKey key) {
@@ -514,7 +585,7 @@ class IdempotencyFilterTest {
         }
 
         /** Digest and first response frozen under one key. */
-        record Entry(String hash, StoredResponse response) {
+        record Entry(String hash, StoredResponse response, boolean claim) {
         }
     }
 
