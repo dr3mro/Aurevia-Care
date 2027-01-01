@@ -879,6 +879,21 @@ describe('installed conversation inbox open action', () => {
     }
   });
 
+  it('ignores a press on the already selected conversation', async () => {
+    const transport = inboxTransport();
+    const view = await render(
+      <ConversationInboxPage {...baseProps} transport={transport} onSessionExpired={() => undefined} />,
+    );
+    await waitFor(() => expect(view.getByLabelText('synthetic-lab: awaiting_staff, 2 unread')).toBeTruthy());
+    fireEvent.press(view.getByLabelText('synthetic-lab: awaiting_staff, 2 unread'));
+    await waitFor(() => expect(view.getByLabelText('conversation thread')).toBeTruthy());
+    // The row is still visible in the large-window detail pane; pressing it
+    // again must not issue another detail or read request.
+    fireEvent.press(view.getByLabelText('synthetic-lab: awaiting_staff'));
+    expect(transport.get).toHaveBeenCalledTimes(2);
+    expect(transport.post).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores a second press while the first detail request is pending', async () => {
     // Never resolved: the component unmounts at cleanup, so no late state
     // update can leak into the next test in this file.
