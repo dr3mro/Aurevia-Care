@@ -321,6 +321,32 @@ async function activate(page: Page, control: Locator, mode: InputMode): Promise<
   await page.keyboard.press('Enter');
 }
 
+/**
+ * Tab forward until `target` receives focus, proving real-browser focus order
+ * and absence of a keyboard trap. Returns the visible labels of focused tab
+ * stops in the order they were reached.
+ */
+async function tabUntilFocused(page: Page, target: Locator, limit = 20): Promise<string[]> {
+  const focused: string[] = [];
+  for (let index = 0; index < limit; index += 1) {
+    await page.keyboard.press('Tab');
+    const label = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!(el instanceof HTMLElement)) {
+        return '';
+      }
+      const ariaLabel = el.getAttribute('aria-label');
+      const text = (ariaLabel ?? el.textContent).trim();
+      return text.replace(/\s+/g, ' ');
+    });
+    focused.push(label);
+    if (await target.evaluate((el) => el === document.activeElement)) {
+      return focused;
+    }
+  }
+  throw new Error(`target not reached by Tab after ${String(limit)} steps; saw: ${focused.join(' | ')}`);
+}
+
 /** The modalities a device can actually use in this project. */
 function modesForProject(): readonly InputMode[] {
   return test.info().project.use.hasTouch === true ? ['keyboard', 'tap'] : ['keyboard', 'click'];
@@ -441,6 +467,42 @@ test.describe('routed system screens', () => {
       }
     }
   });
+
+  test('keyboard focus order reaches the action and Space/Enter activate it', async ({ page }) => {
+    for (const screen of screens.filter((candidate) => candidate.path !== null)) {
+      await test.step(`${screen.id} in ${screen.locale} focus order and Space`, async () => {
+        await openScreen(page, screen);
+        const action = noticeRoot(page, screen).getByRole('button', {
+          name: screen.action,
+          exact: true,
+        });
+        // Tab forward from the document start; the action must be reached in a
+        // sensible forward order with no stuck/repeated focus stop.
+        const focused = await tabUntilFocused(page, action);
+        expect(focused.length).toBeGreaterThan(0);
+        expect(new Set(focused).size).toBe(focused.length);
+        await expect(action).toBeFocused();
+
+        // Space activates a focused native button (real browser effect).
+        await page.keyboard.press('Space');
+        await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+      });
+
+      await test.step(`${screen.id} in ${screen.locale} Enter activates from keyboard focus`, async () => {
+        await openScreen(page, screen);
+        const action = noticeRoot(page, screen).getByRole('button', {
+          name: screen.action,
+          exact: true,
+        });
+        const focused = await tabUntilFocused(page, action);
+        expect(focused.length).toBeGreaterThan(0);
+        expect(new Set(focused).size).toBe(focused.length);
+        await expect(action).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+      });
+    }
+  });
 });
 
 test.describe('standalone unsupported-browser notice', () => {
@@ -485,6 +547,47 @@ test.describe('standalone unsupported-browser notice', () => {
           await expect.poll(() => new URL(page.url()).pathname).toBe('/');
         });
       }
+    }
+  });
+
+  test('keyboard focus order reaches Go home and Space/Enter activate it', async ({
+    page,
+    baseURL,
+  }) => {
+    for (const screen of screens.filter((candidate) => candidate.path === null)) {
+      await test.step(`${screen.id} in ${screen.locale} focus order and Space`, async () => {
+        await seedStandaloneLocale(page, baseURL, screen);
+        await openScreen(page, screen);
+        const action = noticeRoot(page, screen).getByRole('button', {
+          name: screen.action,
+          exact: true,
+        });
+        // Standalone notice has no shell; the action is the only tab stop and
+        // must be reachable by forward Tab with no trap.
+        const focused = await tabUntilFocused(page, action);
+        expect(focused.length).toBeGreaterThan(0);
+        expect(new Set(focused).size).toBe(focused.length);
+        await expect(action).toBeFocused();
+
+        // Space activates a focused native button (real browser effect).
+        await page.keyboard.press('Space');
+        await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+      });
+
+      await test.step(`${screen.id} in ${screen.locale} Enter activates from keyboard focus`, async () => {
+        await seedStandaloneLocale(page, baseURL, screen);
+        await openScreen(page, screen);
+        const action = noticeRoot(page, screen).getByRole('button', {
+          name: screen.action,
+          exact: true,
+        });
+        const focused = await tabUntilFocused(page, action);
+        expect(focused.length).toBeGreaterThan(0);
+        expect(new Set(focused).size).toBe(focused.length);
+        await expect(action).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+      });
     }
   });
 });
