@@ -279,6 +279,11 @@ class JdbcInstructionFactStoreIntegrationTest {
         assertEquals("owner contacted", resolved.reason());
         assertEquals(NOW.plusSeconds(5), resolved.resolvedAt());
         assertEquals(resolved, as(ORG_A, STAFF, () -> store.followUps(ORG_A, id, 1)).orElseThrow());
+        IllegalStateException alreadyResolved = assertThrows(IllegalStateException.class,
+                () -> as(ORG_A, STAFF, () -> store.resolveFollowUp(ORG_A, id, 1,
+                        STAFF, "again", NOW.plusSeconds(6))));
+        assertEquals("follow-up is already resolved", alreadyResolved.getMessage());
+        assertEquals(resolved, as(ORG_A, STAFF, () -> store.followUps(ORG_A, id, 1)).orElseThrow());
         String seededResolved = "03000000-0000-0000-0000-000000000009";
         FollowUp preResolved = new FollowUp(ORG_A, seededResolved, 3, UNIT_A, NOW,
                 FollowUpState.RESOLVED, STAFF, NOW.plusSeconds(10), "pre-resolved");
@@ -286,6 +291,10 @@ class JdbcInstructionFactStoreIntegrationTest {
                 as(ORG_A, STAFF, () -> store.putFollowUpIfAbsent(ORG_A, preResolved)));
         assertEquals(preResolved,
                 as(ORG_A, STAFF, () -> store.followUps(ORG_A, seededResolved, 3)).orElseThrow());
+        IllegalStateException seededAlreadyResolved = assertThrows(IllegalStateException.class,
+                () -> as(ORG_A, STAFF, () -> store.resolveFollowUp(ORG_A, seededResolved, 3,
+                        STAFF, "again", NOW.plusSeconds(11))));
+        assertEquals("follow-up is already resolved", seededAlreadyResolved.getMessage());
         assertThrows(IllegalStateException.class,
                 () -> as(ORG_A, STAFF, () -> store.resolveFollowUp(ORG_A, MISSING_ID, 1,
                         STAFF, "x", NOW)));
