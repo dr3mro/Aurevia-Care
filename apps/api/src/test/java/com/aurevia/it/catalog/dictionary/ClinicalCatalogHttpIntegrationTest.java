@@ -140,7 +140,7 @@ class ClinicalCatalogHttpIntegrationTest {
 
     private static String diagnosisBody() {
         return "{\"codes\":[{\"code\":\"R51\","
-                + "\"originalText\":{\"text\":\"Headache\",\"languageTag\":\"en\"},"
+                + "\"originalText\":{\"text\":\" Headache \",\"languageTag\":\"en\"},"
                 + "\"mappedCode\":null,\"mappedText\":null}]}";
     }
 
@@ -170,16 +170,41 @@ class ClinicalCatalogHttpIntegrationTest {
         ResponseEntity<String> effective = request(HttpMethod.GET,
                 "/api/v1/clinical-catalog/dictionaries/intake_dictionary/effective", null, "admin-a", ORG_A);
         assertEquals(HttpStatus.OK, effective.getStatusCode(), effective.getBody());
+        assertTrue(effective.getBody().contains("\"version\":1"));
         assertTrue(effective.getBody().contains("Chief concern"));
+
+        ResponseEntity<String> v2 = request(HttpMethod.POST,
+                "/api/v1/clinical-catalog/dictionaries/intake_dictionary/versions",
+                dictionaryBody(), "admin-a", ORG_A);
+        assertEquals(HttpStatus.OK, v2.getStatusCode(), v2.getBody());
+        assertEquals("2", v2.getBody());
+
+        ResponseEntity<String> effectiveAfterV2 = request(HttpMethod.GET,
+                "/api/v1/clinical-catalog/dictionaries/intake_dictionary/effective", null, "admin-a", ORG_A);
+        assertEquals(HttpStatus.OK, effectiveAfterV2.getStatusCode(), effectiveAfterV2.getBody());
+        assertTrue(effectiveAfterV2.getBody().contains("\"version\":1"));
+
+        ResponseEntity<String> approvedV2 = request(HttpMethod.POST,
+                "/api/v1/clinical-catalog/dictionaries/intake_dictionary/versions/2/approve",
+                "{\"note\":\"second governance\"}", "reviewer-a", ORG_A);
+        assertEquals(HttpStatus.OK, approvedV2.getStatusCode(), approvedV2.getBody());
+
+        ResponseEntity<String> effectiveV2 = request(HttpMethod.GET,
+                "/api/v1/clinical-catalog/dictionaries/intake_dictionary/effective", null, "admin-a", ORG_A);
+        assertEquals(HttpStatus.OK, effectiveV2.getStatusCode(), effectiveV2.getBody());
+        assertTrue(effectiveV2.getBody().contains("\"version\":2"));
 
         ResponseEntity<String> history = request(HttpMethod.GET,
                 "/api/v1/clinical-catalog/dictionaries/intake_dictionary/history", null, "admin-a", ORG_A);
         assertEquals(HttpStatus.OK, history.getStatusCode());
         assertTrue(history.getBody().contains("governance"));
+        assertTrue(history.getBody().contains("second governance"));
+        assertTrue(history.getBody().contains("Chief concern"));
+        assertEquals(2, history.getBody().split("\"version\"", -1).length - 1);
     }
 
     @Test
-    void diagnosisSearchUsesTheApprovedVersionAndTenantsStayIsolated() {
+    void diagnosisSearchUsesTheApprovedVersionAndNeverMutatesTheStoredSpellings() {
         ResponseEntity<String> defined = request(HttpMethod.POST,
                 "/api/v1/clinical-catalog/diagnosis/diagnosis_catalog/versions",
                 diagnosisBody(), "admin-a", ORG_A);
@@ -198,6 +223,7 @@ class ClinicalCatalogHttpIntegrationTest {
                 null, "admin-a", ORG_A);
         assertEquals(HttpStatus.OK, found.getStatusCode(), found.getBody());
         assertTrue(found.getBody().contains("R51"));
+        assertTrue(found.getBody().contains(" Headache "), found.getBody());
 
         ResponseEntity<String> effective = request(HttpMethod.GET,
                 "/api/v1/clinical-catalog/diagnosis/diagnosis_catalog/effective", null, "admin-a", ORG_A);
@@ -226,6 +252,44 @@ class ClinicalCatalogHttpIntegrationTest {
         ResponseEntity<String> history = request(HttpMethod.GET,
                 "/api/v1/clinical-catalog/diagnosis/diagnosis_catalog/history", null, "admin-a", ORG_A);
         assertEquals(1, history.getBody().split("\"version\"", -1).length - 1);
+    }
+
+    @Test
+    void dictionaryNullEntryIsRejectedWithoutAllocatingAVersion() {
+        ResponseEntity<String> rejected = request(HttpMethod.POST,
+                "/api/v1/clinical-catalog/dictionaries/dictionary_null_entry/versions",
+                "{\"fields\":[null]}", "admin-a", ORG_A);
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, rejected.getStatusCode(), rejected.getBody());
+        assertTrue(rejected.getBody().contains("INVALID_INPUT"), rejected.getBody());
+        assertTrue(rejected.getBody().contains("entry must not be null"), rejected.getBody());
+
+        assertEquals(HttpStatus.NOT_FOUND, request(HttpMethod.GET,
+                "/api/v1/clinical-catalog/dictionaries/dictionary_null_entry/effective", null, "admin-a", ORG_A)
+                .getStatusCode());
+
+        ResponseEntity<String> history = request(HttpMethod.GET,
+                "/api/v1/clinical-catalog/dictionaries/dictionary_null_entry/history", null, "admin-a", ORG_A);
+        assertEquals(HttpStatus.OK, history.getStatusCode(), history.getBody());
+        assertEquals("[]", history.getBody());
+    }
+
+    @Test
+    void diagnosisNullEntryIsRejectedWithoutAllocatingAVersion() {
+        ResponseEntity<String> rejected = request(HttpMethod.POST,
+                "/api/v1/clinical-catalog/diagnosis/diagnosis_null_entry/versions",
+                "{\"codes\":[null]}", "admin-a", ORG_A);
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, rejected.getStatusCode(), rejected.getBody());
+        assertTrue(rejected.getBody().contains("INVALID_INPUT"), rejected.getBody());
+        assertTrue(rejected.getBody().contains("entry must not be null"), rejected.getBody());
+
+        assertEquals(HttpStatus.NOT_FOUND, request(HttpMethod.GET,
+                "/api/v1/clinical-catalog/diagnosis/diagnosis_null_entry/effective", null, "admin-a", ORG_A)
+                .getStatusCode());
+
+        ResponseEntity<String> history = request(HttpMethod.GET,
+                "/api/v1/clinical-catalog/diagnosis/diagnosis_null_entry/history", null, "admin-a", ORG_A);
+        assertEquals(HttpStatus.OK, history.getStatusCode(), history.getBody());
+        assertEquals("[]", history.getBody());
     }
 
     @Test
