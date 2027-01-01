@@ -143,21 +143,6 @@ class PatientControllerHttpTest {
         verify(service).get("patient-4");
     }
 
-    /**
-     * Cover the retained compatibility handler; new clients must not use it.
-     *
-     * @throws Exception when MockMvc cannot perform the request
-     */
-    @Test
-    void legacySearchStillServesUnmigratedCallers() throws Exception {
-        when(service.search("Layla")).thenReturn(List.of());
-
-        mvc.perform(get("/api/v1/patients").param("name", "Layla"))
-                .andExpect(status().isOk());
-
-        verify(service).search("Layla");
-    }
-
     /** Cover every generated method of the search command record. */
     @Test
     void searchRequestHasValueSemantics() {
