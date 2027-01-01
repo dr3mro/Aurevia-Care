@@ -2881,12 +2881,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Legacy search (GET /api/v1/patients)
-         * @deprecated
-         * @description Deprecated compatibility route for callers not yet migrated. The controller still accepts a name query string, which infrastructure logs and browser history retain independently of the application (WEB-02, ARC-06). Clients must use POST /api/v1/patients/search; the query parameter is deliberately not published here. Removal is tracked as a follow-up story.
-         */
-        get: operations["patientsearchlegacy"];
+        get?: never;
         put?: never;
         /** Register (POST /api/v1/patients) */
         post: operations["patientregister"];
@@ -15942,36 +15937,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleasedReportDownloadView"];
-                };
-            };
-            401: components["responses"]["AuthenticationRequired"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["ResourceNotFound"];
-            409: components["responses"]["StateConflict"];
-            422: components["responses"]["InvalidRequest"];
-        };
-    };
-    patientsearchlegacy: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Explicit active organization UUID; membership is verified server-side. */
-                "X-Active-Organization": components["parameters"]["ActiveOrganization"];
-                /** @description Generated and echoed when absent. */
-                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful get response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PatientSearchView"];
                 };
             };
             401: components["responses"]["AuthenticationRequired"];

@@ -1,5 +1,6 @@
-- [ ] PARTNER-DIRECTORY-ROSTERS · Referral partner directory and coverage rosters (API and staff web)
-  - attempts: 1
+- [-] PARTNER-DIRECTORY-ROSTERS · Referral partner directory and coverage rosters (API and staff web)
+  - agent: swarm-3
+  - attempts: 3
   - priority: high
   - requirements: ADM-01, XCH-05, MSG-06
   - scope: apps/api/src/main/java/com/aurevia/config/partners, apps/api/src/main/java/com/aurevia/config/rosters, apps/api/src/test/java/com/aurevia/config/partners, apps/staff-web/src/features/coverage, db/migrations/V113__partner_directory_rosters.sql, contracts
