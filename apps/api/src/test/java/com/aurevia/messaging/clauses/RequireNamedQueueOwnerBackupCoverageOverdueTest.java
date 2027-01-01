@@ -100,7 +100,7 @@ class RequireNamedQueueOwnerBackupCoverageOverdueTest {
                 Clock.fixed(NOW, ZoneOffset.UTC));
         factStore = new InMemoryInstructionFactStore();
         factService = new InstructionFactService(factStore, new InstructionFactActions(),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                instructionTransactions(), Clock.fixed(NOW, ZoneOffset.UTC));
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("synthetic-auth");
         mvc = MockMvcBuilders.standaloneSetup(
@@ -394,5 +394,33 @@ class RequireNamedQueueOwnerBackupCoverageOverdueTest {
     private static MockHttpServletRequestBuilder headers(MockHttpServletRequestBuilder builder,
                                                           String subject) {
         return headers(builder, subject, ORG_A);
+    }
+
+    private static org.springframework.transaction.support.TransactionTemplate instructionTransactions() {
+        return new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
+                    @Override
+                    protected Object doGetTransaction() {
+                        return new Object();
+                    }
+
+                    @Override
+                    protected void doBegin(Object transaction,
+                            org.springframework.transaction.TransactionDefinition definition) {
+                        // No-op: the in-memory store is not a transactional resource.
+                    }
+
+                    @Override
+                    protected void doCommit(
+                            org.springframework.transaction.support.DefaultTransactionStatus status) {
+                        // No-op.
+                    }
+
+                    @Override
+                    protected void doRollback(
+                            org.springframework.transaction.support.DefaultTransactionStatus status) {
+                        // No-op.
+                    }
+                });
     }
 }

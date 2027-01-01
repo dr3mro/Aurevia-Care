@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aurevia.api.ApiException;
 import com.aurevia.messaging.acknowledgment.InstructionFacts.AcknowledgeCommand;
@@ -57,18 +58,23 @@ public class InstructionFactService {
 
     private final InstructionFactStore store;
     private final InstructionFactActions actions;
+    private final TransactionTemplate transactions;
     private final Clock clock;
 
     /**
      * Create the service.
      *
-     * @param store   tenant-scoped fact store
-     * @param actions bounded action matrix
-     * @param clock   injected clock for deterministic fact timestamps
+     * @param store        tenant-scoped fact store
+     * @param actions      bounded action matrix
+     * @param transactions tenant-guarded transaction template that makes
+     *                     idempotency reservation and fact writes atomic
+     * @param clock        injected clock for deterministic fact timestamps
      */
-    public InstructionFactService(InstructionFactStore store, InstructionFactActions actions, Clock clock) {
+    public InstructionFactService(InstructionFactStore store, InstructionFactActions actions,
+            TransactionTemplate transactions, Clock clock) {
         this.store = store;
         this.actions = actions;
+        this.transactions = transactions;
         this.clock = clock;
     }
 
@@ -121,22 +127,44 @@ public class InstructionFactService {
         if (recorded.isPresent()) {
             return committedPublication(context, id, revision);
         }
-        reserveClientDigest(context, PUBLISH, id, clientId, digest);
-        Instruction candidate = new Instruction(id, context.organizationId(), patientId, unitId,
-                revision, contentRef, command.requiresAcknowledgment(), dueAt);
-        Instruction stored = store.putInstruction(context.organizationId(), candidate);
-        if (!candidate.equals(stored)) {
-            throw deny(context, PUBLISH, id, 409, "REVISION_CONFLICT",
-                    "this revision was already published with different content");
+        // Reserve the client digest and write facts in one tenant-guarded
+        // transaction so a post-reserve failure cannot wedge the key.
+        Sink sink = new Sink();
+        Publication result = transactions.execute(status -> {
+            if (!store.putClientDigest(context.organizationId(), context.subject(), PUBLISH, clientId, digest)) {
+                audit(context, PUBLISH, id, "CONFLICT");
+                sink.failure = new ApiException(409, "CONFLICT",
+                        "the idempotency key was already recorded");
+                return null;
+            }
+            Instruction candidate = new Instruction(id, context.organizationId(), patientId, unitId,
+                    revision, contentRef, command.requiresAcknowledgment(), dueAt);
+            Instruction stored = store.putInstruction(context.organizationId(), candidate);
+            if (!candidate.equals(stored)) {
+                // Roll back the wedged reservation/facts but keep the audit.
+                status.setRollbackOnly();
+                sink.rollbackFailure = new Denial(409, "REVISION_CONFLICT",
+                        "this revision was already published with different content");
+                return null;
+            }
+            Publication publication = store.putPublication(context.organizationId(),
+                    new Publication(context.organizationId(), id, revision, context.subject(), clock.instant()));
+            if (command.sendNotification()) {
+                store.appendDispatch(context.organizationId(), new Dispatch(context.organizationId(), id,
+                        revision, GENERIC_NOTIFICATION_KEY, context.correlationId(), clock.instant()));
+            }
+            audit(context, PUBLISH, id, "SUCCESS");
+            return publication;
+        });
+        if (sink.rollbackFailure != null) {
+            audit(context, PUBLISH, id, "CONFLICT");
+            throw new ApiException(sink.rollbackFailure.status(), sink.rollbackFailure.code(),
+                    sink.rollbackFailure.message());
         }
-        Publication publication = store.putPublication(context.organizationId(),
-                new Publication(context.organizationId(), id, revision, context.subject(), clock.instant()));
-        if (command.sendNotification()) {
-            store.appendDispatch(context.organizationId(), new Dispatch(context.organizationId(), id,
-                    revision, GENERIC_NOTIFICATION_KEY, context.correlationId(), clock.instant()));
+        if (sink.failure != null) {
+            throw sink.failure;
         }
-        audit(context, PUBLISH, id, "SUCCESS");
-        return publication;
+        return result;
     }
 
     /**
@@ -161,12 +189,26 @@ public class InstructionFactService {
         if (recorded.isPresent()) {
             return committedDispatch(context, id, revision);
         }
-        reserveClientDigest(context, DISPATCH, id, clientId, digest);
-        Dispatch dispatch = store.appendDispatch(context.organizationId(), new Dispatch(
-                context.organizationId(), id, revision, GENERIC_NOTIFICATION_KEY,
-                context.correlationId(), clock.instant()));
-        audit(context, DISPATCH, id, "SUCCESS");
-        return dispatch;
+        // Reserve the client digest and write the dispatch in one tenant-guarded
+        // transaction so a post-reserve failure cannot wedge the key.
+        Sink sink = new Sink();
+        Dispatch result = transactions.execute(status -> {
+            if (!store.putClientDigest(context.organizationId(), context.subject(), DISPATCH, clientId, digest)) {
+                audit(context, DISPATCH, id, "CONFLICT");
+                sink.failure = new ApiException(409, "CONFLICT",
+                        "the idempotency key was already recorded");
+                return null;
+            }
+            Dispatch dispatch = store.appendDispatch(context.organizationId(), new Dispatch(
+                    context.organizationId(), id, revision, GENERIC_NOTIFICATION_KEY,
+                    context.correlationId(), clock.instant()));
+            audit(context, DISPATCH, id, "SUCCESS");
+            return dispatch;
+        });
+        if (sink.failure != null) {
+            throw sink.failure;
+        }
+        return result;
     }
 
     /**
@@ -228,12 +270,26 @@ public class InstructionFactService {
         if (recorded.isPresent()) {
             return committedAcknowledgment(context, id, revision);
         }
-        reserveClientDigest(context, ACKNOWLEDGE, id, clientId, digest);
-        Acknowledgment acknowledgment = store.putAcknowledgmentIfAbsent(context.organizationId(),
-                new Acknowledgment(context.organizationId(), id, revision, context.subject(),
-                        AcknowledgmentScope.RECEIPT, clock.instant()));
-        audit(context, ACKNOWLEDGE, id, "SUCCESS");
-        return acknowledgment;
+        // Reserve the client digest and write the acknowledgment in one
+        // tenant-guarded transaction so a post-reserve failure cannot wedge the key.
+        Sink sink = new Sink();
+        Acknowledgment result = transactions.execute(status -> {
+            if (!store.putClientDigest(context.organizationId(), context.subject(), ACKNOWLEDGE, clientId, digest)) {
+                audit(context, ACKNOWLEDGE, id, "CONFLICT");
+                sink.failure = new ApiException(409, "CONFLICT",
+                        "the idempotency key was already recorded");
+                return null;
+            }
+            Acknowledgment acknowledgment = store.putAcknowledgmentIfAbsent(context.organizationId(),
+                    new Acknowledgment(context.organizationId(), id, revision, context.subject(),
+                            AcknowledgmentScope.RECEIPT, clock.instant()));
+            audit(context, ACKNOWLEDGE, id, "SUCCESS");
+            return acknowledgment;
+        });
+        if (sink.failure != null) {
+            throw sink.failure;
+        }
+        return result;
     }
 
     /**
@@ -299,8 +355,16 @@ public class InstructionFactService {
         if (current.state() == FollowUpState.RESOLVED) {
             throw deny(context, FOLLOW_UP_RESOLVE, id, 409, "CONFLICT", "follow-up is already resolved");
         }
-        FollowUp resolved = store.resolveFollowUp(context.organizationId(), id, revision,
-                context.subject(), reason, clock.instant());
+        FollowUp resolved;
+        try {
+            resolved = store.resolveFollowUp(context.organizationId(), id, revision,
+                    context.subject(), reason, clock.instant());
+        } catch (IllegalStateException e) {
+            if ("follow-up is already resolved".equals(e.getMessage())) {
+                throw deny(context, FOLLOW_UP_RESOLVE, id, 409, "CONFLICT", "follow-up is already resolved");
+            }
+            throw e;
+        }
         audit(context, FOLLOW_UP_RESOLVE, id, "SUCCESS");
         return resolved;
     }
@@ -366,13 +430,7 @@ public class InstructionFactService {
         return recorded;
     }
 
-    private void reserveClientDigest(TenantContext context, String action, String id,
-                                     String clientId, String digest) {
-        if (!store.putClientDigest(context.organizationId(), context.subject(), action, clientId, digest)) {
-            throw deny(context, action, id, 409, "CONFLICT",
-                    "the idempotency key was already recorded");
-        }
-    }
+
 
     private Publication committedPublication(TenantContext context, String id, int revision) {
         return store.publications(context.organizationId(), id, revision).stream().findFirst()
@@ -425,5 +483,26 @@ public class InstructionFactService {
     private void audit(TenantContext context, String action, String resourceId, String outcome) {
         store.appendAudit(new AuditFact(context.organizationId(), context.subject(), action,
                 resourceId, outcome, PURPOSE, SCOPE, context.correlationId(), clock.instant()));
+    }
+
+    /**
+     * Carries a denial out of a tenant-guarded transaction. A lost reservation
+     * commits its audit inside the transaction; a post-reserve business conflict
+     * rolls the transaction back and is audited outside so the wedged reservation
+     * does not survive.
+     */
+    private static final class Sink {
+        private ApiException failure;
+        private Denial rollbackFailure;
+    }
+
+    /**
+     * A denial to record after a rollback-only transaction completes.
+     *
+     * @param status  HTTP status
+     * @param code    stable API error code
+     * @param message safe message
+     */
+    private record Denial(int status, String code, String message) {
     }
 }
