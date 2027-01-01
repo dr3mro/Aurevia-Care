@@ -1,5 +1,6 @@
 package com.aurevia.api.contract;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -282,5 +283,22 @@ class JdbcIdempotencyLedgerTest {
 
         assertEquals(Decision.CONFLICT, resolution.decision());
         assertNull(resolution.response());
+    }
+
+    @Test
+    void defaultReleaseIsANoOp() {
+        IdempotencyResponseStore noOpStore = new IdempotencyResponseStore() {
+            @Override
+            public ResponseResolution evaluate(Scope scope, IdempotencyKey key, RequestDigest digest) {
+                return new ResponseResolution(Decision.PROCEED, null);
+            }
+
+            @Override
+            public void store(Scope scope, IdempotencyKey key, RequestDigest digest, StoredResponse response) {
+                // no-op
+            }
+        };
+
+        assertDoesNotThrow(() -> noOpStore.release(scope, key, digest));
     }
 }
