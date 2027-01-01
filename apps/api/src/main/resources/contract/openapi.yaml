@@ -4322,32 +4322,6 @@ paths:
         '409': { $ref: '#/components/responses/StateConflict' }
         '422': { $ref: '#/components/responses/InvalidRequest' }
   /api/v1/patients:
-    get:
-      operationId: patientsearchlegacy
-      summary: "Legacy search (GET /api/v1/patients)"
-      description: >-
-        Deprecated compatibility route for callers not yet migrated. The
-        controller still accepts a name query string, which infrastructure logs
-        and browser history retain independently of the application (WEB-02,
-        ARC-06). Clients must use POST /api/v1/patients/search; the query
-        parameter is deliberately not published here. Removal is tracked as a
-        follow-up story.
-      deprecated: true
-      tags: [patients]
-      parameters:
-        - $ref: '#/components/parameters/ActiveOrganization'
-        - $ref: '#/components/parameters/CorrelationId'
-      responses:
-        '200':
-          description: Successful get response
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PatientSearchView' }
-        '401': { $ref: '#/components/responses/AuthenticationRequired' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/ResourceNotFound' }
-        '409': { $ref: '#/components/responses/StateConflict' }
-        '422': { $ref: '#/components/responses/InvalidRequest' }
     post:
       operationId: patientregister
       summary: "Register (POST /api/v1/patients)"
