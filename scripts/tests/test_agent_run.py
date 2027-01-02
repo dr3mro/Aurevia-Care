@@ -1022,6 +1022,20 @@ class DirectModelEnvironmentTests(__import__("test_agent_run", fromlist=["AgentR
         self.assertEqual((self.repo / ".opencode/opencode.json").read_text(),
                          '{"real": true}')
 
+    def test_reconcile_rate_limit_fails_and_preserves_originals(self):
+        external = self.tmp / "notes-in"
+        external.mkdir()
+        original = external / "2026-12-30.md"
+        original.write_text("original worker note\n")
+        result = self.run_cmd("reconcile", FAKE_MODE="rate",
+                              NOTES_IN=str(external),
+                              PROMPT_LOG=str(self.tmp / "reconcile-rate-limit.log"))
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.outputs()["result"], "rate_limited")
+        self.assertIn("originals stay for the next run", result.stderr)
+        self.assertFalse((self.repo / ".agent/reconcile/rules.patch").exists())
+        self.assertEqual(original.read_text(), "original worker note\n")
+
     def test_audit_configuration_error_is_terminal(self):
         self.assert_configuration_error("audit")
 
