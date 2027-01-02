@@ -1,3 +1,9 @@
+/**
+ * Pure MSG-05 fact transitions for instruction delivery and acknowledgment.
+ *
+ * Keeps publication, dispatch, first view, and receipt acknowledgment as
+ * independent facts and derives overdue/pending state from server-owned data.
+ */
 import type {
   AckResult,
   DeliveryFact,
@@ -137,8 +143,10 @@ export function overdueInstructions(
   factsByInstruction: Readonly<Record<string, DeliveryFacts>>,
   now: string,
 ): readonly InstructionView[] {
-  return views.filter((view) =>
-    acknowledgmentStatus(view, factsByInstruction[view.id] ?? EMPTY_FACTS, now) === 'overdue');
+  return views.filter(
+    (view) =>
+      acknowledgmentStatus(view, factsByInstruction[view.id] ?? EMPTY_FACTS, now) === 'overdue',
+  );
 }
 
 /**
@@ -168,7 +176,13 @@ export function reduceFact(facts: DeliveryFacts, fact: DeliveryFact): DeliveryFa
     case 'dispatch':
       return { ...facts, dispatch: fact };
     case 'first_view':
-      return recordFirstViewOnce(facts, fact.instructionId, fact.revision, fact.viewer, fact.occurredAt);
+      return recordFirstViewOnce(
+        facts,
+        fact.instructionId,
+        fact.revision,
+        fact.viewer,
+        fact.occurredAt,
+      );
     case 'acknowledgment':
       if (facts.acknowledgment !== null && facts.acknowledgment.revision === fact.revision) {
         return facts;

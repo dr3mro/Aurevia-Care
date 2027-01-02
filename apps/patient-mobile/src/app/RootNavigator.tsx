@@ -63,11 +63,7 @@ import {
   createPatientTransport,
   PATIENT_API_BASE_URL,
 } from './providers';
-import {
-  AppointmentListPage,
-  ConversationInboxPage,
-  ReleasedReportsPage,
-} from './patientPages';
+import { AppointmentListPage, ConversationInboxPage, ReleasedReportsPage } from './patientPages';
 import type { AppointmentListPageProps, PatientPageProps } from './patientPages';
 import { ScreenStack, type StackRoute } from './ScreenStack';
 import { SignedOutScreen } from './SignedOutScreen';
@@ -101,9 +97,12 @@ const IDLE_NOTICE_LOGGER: NoticeLogger = {
 };
 
 /**
- * Synthetic detail fetch for the installed V1 shell. No authoritative detail
- * route exists yet, so the fetch resolves to no value and no clinical text can
- * enter the delivery path.
+ * Synthetic detail fetch for the installed V1 shell.
+ *
+ * WHY: no authoritative detail route exists yet, so the fetch resolves to no
+ * value and no clinical text can enter the delivery path.
+ *
+ * @returns a resolved empty detail
  */
 function idleStatusDetail(): Promise<unknown> {
   return Promise.resolve(undefined);
@@ -177,17 +176,35 @@ export interface RootNavigatorProps {
   readonly onSessionExpired?: () => void;
 }
 
-/** Appointments tab: the patient appointment list (PAT-01). */
+/**
+ * Appointments tab: the patient appointment list (PAT-01).
+ *
+ * @param props page inputs including transport, ids and optional device/status seams
+ * @returns the appointments page
+ */
 function AppointmentsTab(props: AppointmentListPageProps) {
   return <AppointmentListPage {...props} />;
 }
 
-/** Reports tab: released reports with revision context (PAT-02). */
+/**
+ * Reports tab: released reports with revision context (PAT-02).
+ *
+ * @param props page inputs including transport and session-expiry handler
+ * @returns the released-reports page
+ */
 function ReportsTab(props: PatientPageProps) {
   return <ReleasedReportsPage {...props} />;
 }
 
-/** Messages tab: inbox plus pushed attachment and instruction screens (MSG-01–05). */
+/**
+ * Messages tab: inbox plus pushed attachment and instruction screens (MSG-01–05).
+ *
+ * The nested stack is local state (not a navigator dependency) so the tab works
+ * in the shell's minimal navigation setup and keeps back behavior explicit.
+ *
+ * @param props locale plus page inputs forwarded to the inbox
+ * @returns the messages stack
+ */
 function MessagesTab({ locale, ...pageProps }: PatientPageProps) {
   const routes: readonly StackRoute[] = [
     {
@@ -243,7 +260,15 @@ function MessagesTab({ locale, ...pageProps }: PatientPageProps) {
   );
 }
 
-/** Account tab: a menu that pushes the account access flows (PAT-03). */
+/**
+ * Account tab: a menu that pushes the account access flows (PAT-03).
+ *
+ * Each flow is rendered only when its route is active to avoid constructing
+ * unused callbacks/state for screens the patient has not opened.
+ *
+ * @param props locale, transport, patient id and session-expiry handler
+ * @returns the account stack
+ */
 function AccountTab({ locale, transport, patientId, onSessionExpired }: PatientPageProps) {
   const routes: readonly StackRoute[] = [
     {
@@ -339,7 +364,12 @@ function AccountTab({ locale, transport, patientId, onSessionExpired }: PatientP
   );
 }
 
-/** Select the screen owned by one tab. */
+/**
+ * Select the screen owned by one tab.
+ *
+ * @param props tab id and the shared page props
+ * @returns the active tab's screen
+ */
 function TabContent({
   id,
   pageProps,
@@ -421,8 +451,7 @@ export function RootNavigator({
   }, [locale]);
 
   const api = useMemo(
-    () =>
-      transport ?? createPatientTransport(PATIENT_API_BASE_URL, locale, fetch),
+    () => transport ?? createPatientTransport(PATIENT_API_BASE_URL, locale, fetch),
     [transport, locale],
   );
 
@@ -500,12 +529,13 @@ export function RootNavigator({
         accessibilityLanguage={locale}
         allowFontScaling
         testID="app-title"
-        style={styles.title}>
+        style={styles.title}
+      >
         {appText(locale, 'appTitle')}
       </Text>
       <NavigationContainer>
         <Tab.Navigator screenOptions={{ tabBarStyle }}>
-          {TAB_DEFINITIONS.map(tab => (
+          {TAB_DEFINITIONS.map((tab) => (
             <Tab.Screen
               key={tab.id}
               name={tab.id}
@@ -514,7 +544,8 @@ export function RootNavigator({
                 tabBarLabel: appText(locale, tab.labelKey),
                 tabBarAccessibilityLabel: appText(locale, tab.accessibilityLabelKey),
                 tabBarButtonTestID: `tab-button-${tab.id}`,
-              }}>
+              }}
+            >
               {() => (
                 <TabViewport layout={layout} isRTL={isRTL}>
                   <TabContent id={tab.id} pageProps={pageProps} />

@@ -1,3 +1,10 @@
+/**
+ * Patient appointment list screen (PAT-01, OPS-02).
+ *
+ * Renders server-projected appointments with a generic notice, confirmation
+ * controls, device revocation entry points, and a responsive list/detail layout.
+ * The screen is presentational: commands and navigation are injected callbacks.
+ */
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { ViewStyle } from 'react-native';
@@ -150,11 +157,22 @@ function paneGutter(fontScale: number): number {
 
 /** Status word and icon role for one card; colour is reinforcement only. */
 interface StatusPresentation {
+  /** Human-readable status label shown in the pill. */
   readonly label: string;
+  /** Visual/token variant; meaning is also conveyed by label and glyph. */
   readonly variant: PillVariant;
 }
 
-/** Derive the human-readable status pill from confirmation and lifecycle state. */
+/**
+ * Derive the human-readable status pill from confirmation and lifecycle state.
+ *
+ * WHY: status meaning must not rely on colour alone; the pill carries a word and
+ * glyph, and confirmation state takes precedence over the raw lifecycle status.
+ *
+ * @param row appointment view row
+ * @param locale active display locale
+ * @returns label and pill variant for the row
+ */
 function statusPresentation(row: AppointmentView, locale: Locale): StatusPresentation {
   if (row.confirmation.kind === 'pending') {
     return { label: screenText(locale, 'pleaseConfirm'), variant: 'warning' };
@@ -200,7 +218,12 @@ export function AppointmentListScreen({
   onTab,
 }: AppointmentListScreenProps) {
   const { width, fontScale } = useWindowDimensions();
-  const panes = responsiveStyles(windowClassFor(width), fontScale, readSafeAreaInsets(), locale === 'ar');
+  const panes = responsiveStyles(
+    windowClassFor(width),
+    fontScale,
+    readSafeAreaInsets(),
+    locale === 'ar',
+  );
   return (
     <ScreenFrame
       testID="appointment-list"
@@ -209,7 +232,8 @@ export function AppointmentListScreen({
       subtitle={screenText(locale, 'appointmentsSubtitle')}
       showTabBar={showTabBar}
       activeTab={activeTab}
-      onTab={onTab}>
+      onTab={onTab}
+    >
       <View testID="appointment-content" style={panes.content}>
         <View testID="appointment-list-pane" style={panes.listPane}>
           <Text testID="generic-notice" accessibilityLanguage={locale} style={styles.notice}>
@@ -222,7 +246,8 @@ export function AppointmentListScreen({
           ) : null}
           {appointments.map((row) => {
             const status = statusPresentation(row, locale);
-            const time = `${row.dateLabel ?? ''} ${row.timeLabel ?? row.localStart} (${row.timeZone})`.trim();
+            const time =
+              `${row.dateLabel ?? ''} ${row.timeLabel ?? row.localStart} (${row.timeZone})`.trim();
             const facility = `${row.facilityLine ?? ''} ${row.timeZone}`.trim();
             return (
               <Card key={row.key} testID={`appointment-${row.id}`}>
@@ -232,20 +257,37 @@ export function AppointmentListScreen({
                   label={status.label}
                   locale={locale}
                 />
-                <Text testID={`time-${row.id}`} accessibilityLanguage={locale} style={styles.dateTime}>
+                <Text
+                  testID={`time-${row.id}`}
+                  accessibilityLanguage={locale}
+                  style={styles.dateTime}
+                >
                   {time}
                 </Text>
                 {row.visitLine === undefined ? null : (
-                  <Text accessibilityLabel={`visit-${row.id}`} accessibilityLanguage={locale} style={styles.visitLine}>
+                  <Text
+                    accessibilityLabel={`visit-${row.id}`}
+                    accessibilityLanguage={locale}
+                    style={styles.visitLine}
+                  >
                     {row.visitLine}
                   </Text>
                 )}
-                <Text accessibilityLabel={`facility-${row.id}`} accessibilityLanguage={locale} style={styles.facility}>
+                <Text
+                  accessibilityLabel={`facility-${row.id}`}
+                  accessibilityLanguage={locale}
+                  style={styles.facility}
+                >
                   {facility}
                 </Text>
                 {/* Kept as the authoritative machine status; the pill above is the
                     patient-facing word with a shape-distinct icon (UX-01). */}
-                <Text testID={`status-${row.id}`} accessibilityLabel={status.label} accessibilityLanguage={locale} style={styles.statusCode}>
+                <Text
+                  testID={`status-${row.id}`}
+                  accessibilityLabel={status.label}
+                  accessibilityLanguage={locale}
+                  style={styles.statusCode}
+                >
                   {row.status}
                 </Text>
                 {row.confirmation.kind === 'pending' ? (
@@ -258,7 +300,11 @@ export function AppointmentListScreen({
                   />
                 ) : null}
                 {row.confirmation.kind === 'confirmed' ? (
-                  <Text testID={`confirmed-${row.id}`} accessibilityLanguage={locale} style={styles.confirmed}>
+                  <Text
+                    testID={`confirmed-${row.id}`}
+                    accessibilityLanguage={locale}
+                    style={styles.confirmed}
+                  >
                     {`${screenText(locale, 'confirmed')} at ${row.confirmedLocal}`}
                   </Text>
                 ) : null}
@@ -269,7 +315,8 @@ export function AppointmentListScreen({
                   accessibilityLanguage={locale}
                   accessibilityState={{ selected: row.id === selectedAppointmentId }}
                   onPress={() => onOpenDetails(row.id)}
-                  style={styles.details}>
+                  style={styles.details}
+                >
                   <Text accessibilityLanguage={locale}>{screenText(locale, 'viewDetails')}</Text>
                 </Pressable>
               </Card>
@@ -288,7 +335,8 @@ export function AppointmentListScreen({
                 accessibilityLabel={screenText(locale, 'revokeDevice')}
                 accessibilityLanguage={locale}
                 onPress={() => onRevokeDevice(device.id)}
-                style={styles.details}>
+                style={styles.details}
+              >
                 <Text accessibilityLanguage={locale}>{screenText(locale, 'revokeDevice')}</Text>
               </Pressable>
             ))}
@@ -299,8 +347,16 @@ export function AppointmentListScreen({
 }
 
 const styles = StyleSheet.create({
-  notice: { color: SCREEN_TOKENS.color.textSecondary, fontSize: SCREEN_TOKENS.font.label, marginBottom: SCREEN_TOKENS.space.four },
-  dateTime: { color: SCREEN_TOKENS.color.textPrimary, fontSize: SCREEN_TOKENS.font.numericLg, fontWeight: SCREEN_TOKENS.font.semibold },
+  notice: {
+    color: SCREEN_TOKENS.color.textSecondary,
+    fontSize: SCREEN_TOKENS.font.label,
+    marginBottom: SCREEN_TOKENS.space.four,
+  },
+  dateTime: {
+    color: SCREEN_TOKENS.color.textPrimary,
+    fontSize: SCREEN_TOKENS.font.numericLg,
+    fontWeight: SCREEN_TOKENS.font.semibold,
+  },
   visitLine: { color: SCREEN_TOKENS.color.textPrimary, fontSize: SCREEN_TOKENS.font.body },
   facility: { color: SCREEN_TOKENS.color.textSecondary, fontSize: SCREEN_TOKENS.font.label },
   statusCode: { color: SCREEN_TOKENS.color.textSecondary, fontSize: SCREEN_TOKENS.font.caption },

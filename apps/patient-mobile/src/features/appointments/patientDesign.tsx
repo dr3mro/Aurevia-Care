@@ -22,6 +22,7 @@ import type { Locale } from '../../app/messages';
 import { TAB_DEFINITIONS } from '../../app/tabs';
 import type { TabId } from '../../app/tabs';
 
+/** Re-export locale/tab identity types used by patient screen props. */
 export type { Locale, TabId };
 
 /** Measured presentation values from the v1 token contract. */
@@ -130,7 +131,8 @@ const SCREEN_TEXT: Record<Locale, Record<ScreenTextKey, string>> = {
     appointmentDetails: 'Appointment details',
     back: 'Back',
     revokeConfirmTitle: 'Revoke this device?',
-    revokeConfirmBody: 'It will stop receiving appointment updates. You can register it again later.',
+    revokeConfirmBody:
+      'It will stop receiving appointment updates. You can register it again later.',
     revokeCancel: 'Keep device',
     revokeConfirm: 'Revoke device',
     revokeError: 'The device could not be revoked. Please try again.',
@@ -139,7 +141,8 @@ const SCREEN_TEXT: Record<Locale, Record<ScreenTextKey, string>> = {
     revision: 'Revision',
     corrected: 'Corrected',
     downloadPdf: 'Download PDF',
-    downloadCheck: 'Each download checks that you are linked to this chart and that the release is still active.',
+    downloadCheck:
+      'Each download checks that you are linked to this chart and that the release is still active.',
     withdrawnTitle: 'Report withdrawn',
     withdrawnBody: 'This report is no longer available. Contact the clinic if you have questions.',
     result: 'Result',
@@ -260,10 +263,22 @@ const PILL_GLYPH: Record<PillVariant, string> = {
 };
 
 const PILL_FILL: Record<PillVariant, ViewStyle> = {
-  warning: { backgroundColor: SCREEN_TOKENS.color.warningSurface, borderColor: SCREEN_TOKENS.color.warningBorder },
-  success: { backgroundColor: SCREEN_TOKENS.color.successSurface, borderColor: SCREEN_TOKENS.color.successBorder },
-  neutral: { backgroundColor: SCREEN_TOKENS.color.surfaceSunken, borderColor: SCREEN_TOKENS.color.borderDefault },
-  info: { backgroundColor: SCREEN_TOKENS.color.infoSurface, borderColor: SCREEN_TOKENS.color.infoBorder },
+  warning: {
+    backgroundColor: SCREEN_TOKENS.color.warningSurface,
+    borderColor: SCREEN_TOKENS.color.warningBorder,
+  },
+  success: {
+    backgroundColor: SCREEN_TOKENS.color.successSurface,
+    borderColor: SCREEN_TOKENS.color.successBorder,
+  },
+  neutral: {
+    backgroundColor: SCREEN_TOKENS.color.surfaceSunken,
+    borderColor: SCREEN_TOKENS.color.borderDefault,
+  },
+  info: {
+    backgroundColor: SCREEN_TOKENS.color.infoSurface,
+    borderColor: SCREEN_TOKENS.color.infoBorder,
+  },
 };
 
 const PILL_TEXT: Record<PillVariant, TextStyle> = {
@@ -291,9 +306,18 @@ export interface StatusPillProps {
 /** A short status word with a shape-distinct glyph; colour is reinforcement only. */
 export function StatusPill({ testID, variant, label, locale }: StatusPillProps): React.JSX.Element {
   return (
-    <View testID={testID} accessibilityLabel={label} accessibilityLanguage={locale} style={[styles.pill, PILL_FILL[variant]]}>
-      <Text accessibilityLanguage={locale} style={[styles.pillGlyph, PILL_TEXT[variant]]}>{PILL_GLYPH[variant]}</Text>
-      <Text accessibilityLanguage={locale} style={[styles.pillLabel, PILL_TEXT[variant]]}>{label}</Text>
+    <View
+      testID={testID}
+      accessibilityLabel={label}
+      accessibilityLanguage={locale}
+      style={[styles.pill, PILL_FILL[variant]]}
+    >
+      <Text accessibilityLanguage={locale} style={[styles.pillGlyph, PILL_TEXT[variant]]}>
+        {PILL_GLYPH[variant]}
+      </Text>
+      <Text accessibilityLanguage={locale} style={[styles.pillLabel, PILL_TEXT[variant]]}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -324,8 +348,14 @@ export interface NoticeBoxProps {
 }
 
 const NOTICE_FILL: Record<NoticeBoxProps['variant'], ViewStyle> = {
-  info: { backgroundColor: SCREEN_TOKENS.color.infoSurface, borderColor: SCREEN_TOKENS.color.infoBorder },
-  warning: { backgroundColor: SCREEN_TOKENS.color.warningSurface, borderColor: SCREEN_TOKENS.color.warningBorder },
+  info: {
+    backgroundColor: SCREEN_TOKENS.color.infoSurface,
+    borderColor: SCREEN_TOKENS.color.infoBorder,
+  },
+  warning: {
+    backgroundColor: SCREEN_TOKENS.color.warningSurface,
+    borderColor: SCREEN_TOKENS.color.warningBorder,
+  },
 };
 
 /** An informational or cautionary box whose text carries the meaning. */
@@ -333,7 +363,12 @@ export function NoticeBox({ testID, variant, locale, lines }: NoticeBoxProps): R
   return (
     <View testID={testID} accessibilityLabel={testID} style={[styles.notice, NOTICE_FILL[variant]]}>
       {lines.map((line, index) => (
-        <Text key={`${testID}-${index}`} accessibilityLabel={line} accessibilityLanguage={locale} style={styles.noticeText}>
+        <Text
+          key={`${testID}-${index}`}
+          accessibilityLabel={line}
+          accessibilityLanguage={locale}
+          style={styles.noticeText}
+        >
           {line}
         </Text>
       ))}
@@ -351,7 +386,13 @@ export interface PrimaryButtonProps {
 }
 
 /** A touch-first primary command with a word label, not colour alone. */
-export function PrimaryButton({ testID, label, locale, onPress, disabled = false }: PrimaryButtonProps): React.JSX.Element {
+export function PrimaryButton({
+  testID,
+  label,
+  locale,
+  onPress,
+  disabled = false,
+}: PrimaryButtonProps): React.JSX.Element {
   return (
     <Pressable
       testID={testID}
@@ -361,8 +402,12 @@ export function PrimaryButton({ testID, label, locale, onPress, disabled = false
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[styles.primaryButton, disabled ? styles.primaryButtonDisabled : null]}>
-      <Text accessibilityLanguage={locale} style={[styles.primaryButtonText, disabled ? styles.primaryButtonTextDisabled : null]}>
+      style={[styles.primaryButton, disabled ? styles.primaryButtonDisabled : null]}
+    >
+      <Text
+        accessibilityLanguage={locale}
+        style={[styles.primaryButtonText, disabled ? styles.primaryButtonTextDisabled : null]}
+      >
         {label}
       </Text>
     </Pressable>
@@ -381,11 +426,26 @@ export interface MessageBubbleProps {
 }
 
 /** A message bubble; `alignSelf` mirrors with the native layout direction. */
-export function MessageBubble({ testID, own, label, body, time, locale }: MessageBubbleProps): React.JSX.Element {
+export function MessageBubble({
+  testID,
+  own,
+  label,
+  body,
+  time,
+  locale,
+}: MessageBubbleProps): React.JSX.Element {
   return (
     <View testID={testID} style={[styles.bubble, own ? styles.ownBubble : styles.otherBubble]}>
-      <Text accessibilityLabel={label} accessibilityLanguage={locale} style={styles.bubbleBody}>{body}</Text>
-      <Text accessibilityLabel={`time ${time}`} accessibilityLanguage={locale} style={styles.bubbleTime}>{time}</Text>
+      <Text accessibilityLabel={label} accessibilityLanguage={locale} style={styles.bubbleBody}>
+        {body}
+      </Text>
+      <Text
+        accessibilityLabel={`time ${time}`}
+        accessibilityLanguage={locale}
+        style={styles.bubbleTime}
+      >
+        {time}
+      </Text>
     </View>
   );
 }
@@ -427,11 +487,21 @@ export function ScreenFrame({
     <View
       testID={testID}
       accessibilityLabel={rootLabel}
-      style={[styles.screen, { direction: layoutDirection }]}>
-      <Text testID={`${testID}-title`} accessibilityRole="header" accessibilityLanguage={locale} style={styles.title}>
+      style={[styles.screen, { direction: layoutDirection }]}
+    >
+      <Text
+        testID={`${testID}-title`}
+        accessibilityRole="header"
+        accessibilityLanguage={locale}
+        style={styles.title}
+      >
         {title}
       </Text>
-      <Text accessibilityLabel="screen-subtitle" accessibilityLanguage={locale} style={styles.subtitle}>
+      <Text
+        accessibilityLabel="screen-subtitle"
+        accessibilityLanguage={locale}
+        style={styles.subtitle}
+      >
         {subtitle}
       </Text>
       {children}
@@ -452,7 +522,8 @@ function BottomTabBar({ locale, activeTab, onTab }: BottomTabBarProps): React.JS
   return (
     <View accessibilityLabel="bottom tab bar" accessibilityLanguage={locale} style={styles.tabBar}>
       {TAB_DEFINITIONS.map((tab) => {
-        const label = tab.id === 'appointments' ? screenText(locale, 'visits') : appText(locale, tab.labelKey);
+        const label =
+          tab.id === 'appointments' ? screenText(locale, 'visits') : appText(locale, tab.labelKey);
         const active = tab.id === activeTab;
         return (
           <Pressable
@@ -463,11 +534,18 @@ function BottomTabBar({ locale, activeTab, onTab }: BottomTabBarProps): React.JS
             accessibilityLanguage={locale}
             accessibilityState={{ selected: active }}
             onPress={() => onTab?.(tab.id)}
-            style={[styles.tab, active ? styles.tabActive : null]}>
-            <Text accessibilityLanguage={locale} style={[styles.tabIcon, active ? styles.tabIconActive : null]}>
+            style={[styles.tab, active ? styles.tabActive : null]}
+          >
+            <Text
+              accessibilityLanguage={locale}
+              style={[styles.tabIcon, active ? styles.tabIconActive : null]}
+            >
               {TAB_GLYPH[tab.id]}
             </Text>
-            <Text accessibilityLanguage={locale} style={[styles.tabLabel, active ? styles.tabLabelActive : null]}>
+            <Text
+              accessibilityLanguage={locale}
+              style={[styles.tabLabel, active ? styles.tabLabelActive : null]}
+            >
               {label}
             </Text>
           </Pressable>
@@ -478,7 +556,11 @@ function BottomTabBar({ locale, activeTab, onTab }: BottomTabBarProps): React.JS
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: SCREEN_TOKENS.color.surfaceDefault, padding: SCREEN_TOKENS.space.four },
+  screen: {
+    flex: 1,
+    backgroundColor: SCREEN_TOKENS.color.surfaceDefault,
+    padding: SCREEN_TOKENS.space.four,
+  },
   title: {
     color: SCREEN_TOKENS.color.textPrimary,
     fontSize: SCREEN_TOKENS.font.headingMd,
@@ -510,7 +592,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: SCREEN_TOKENS.space.two,
     paddingVertical: SCREEN_TOKENS.space.one,
   },
-  pillGlyph: { fontSize: SCREEN_TOKENS.font.label, fontWeight: SCREEN_TOKENS.font.semibold, marginEnd: SCREEN_TOKENS.space.one },
+  pillGlyph: {
+    fontSize: SCREEN_TOKENS.font.label,
+    fontWeight: SCREEN_TOKENS.font.semibold,
+    marginEnd: SCREEN_TOKENS.space.one,
+  },
   pillLabel: { fontSize: SCREEN_TOKENS.font.label, fontWeight: SCREEN_TOKENS.font.medium },
   notice: {
     borderColor: SCREEN_TOKENS.color.borderDefault,
@@ -519,7 +605,11 @@ const styles = StyleSheet.create({
     marginBottom: SCREEN_TOKENS.space.three,
     padding: SCREEN_TOKENS.space.three,
   },
-  noticeText: { color: SCREEN_TOKENS.color.textPrimary, fontSize: SCREEN_TOKENS.font.body, lineHeight: SCREEN_TOKENS.font.body * 1.5 },
+  noticeText: {
+    color: SCREEN_TOKENS.color.textPrimary,
+    fontSize: SCREEN_TOKENS.font.body,
+    lineHeight: SCREEN_TOKENS.font.body * 1.5,
+  },
   primaryButton: {
     alignItems: 'center',
     backgroundColor: SCREEN_TOKENS.color.actionPrimaryBackground,
@@ -530,7 +620,11 @@ const styles = StyleSheet.create({
     padding: SCREEN_TOKENS.space.two,
   },
   primaryButtonDisabled: { backgroundColor: SCREEN_TOKENS.color.borderSubtle },
-  primaryButtonText: { color: SCREEN_TOKENS.color.actionPrimaryText, fontSize: SCREEN_TOKENS.font.body, fontWeight: SCREEN_TOKENS.font.semibold },
+  primaryButtonText: {
+    color: SCREEN_TOKENS.color.actionPrimaryText,
+    fontSize: SCREEN_TOKENS.font.body,
+    fontWeight: SCREEN_TOKENS.font.semibold,
+  },
   primaryButtonTextDisabled: { color: SCREEN_TOKENS.color.textSecondary },
   bubble: {
     borderRadius: SCREEN_TOKENS.radius.md,
@@ -541,7 +635,11 @@ const styles = StyleSheet.create({
   ownBubble: { alignSelf: 'flex-start', backgroundColor: SCREEN_TOKENS.color.surfaceSunken },
   otherBubble: { alignSelf: 'flex-end', backgroundColor: SCREEN_TOKENS.color.infoSurface },
   bubbleBody: { color: SCREEN_TOKENS.color.textPrimary, fontSize: SCREEN_TOKENS.font.body },
-  bubbleTime: { color: SCREEN_TOKENS.color.textSecondary, fontSize: SCREEN_TOKENS.font.caption, marginTop: SCREEN_TOKENS.space.one },
+  bubbleTime: {
+    color: SCREEN_TOKENS.color.textSecondary,
+    fontSize: SCREEN_TOKENS.font.caption,
+    marginTop: SCREEN_TOKENS.space.one,
+  },
   tabBar: {
     borderTopColor: SCREEN_TOKENS.color.borderSubtle,
     borderTopWidth: SCREEN_TOKENS.border.thin,
@@ -550,10 +648,19 @@ const styles = StyleSheet.create({
     marginTop: 'auto',
     paddingTop: SCREEN_TOKENS.space.two,
   },
-  tab: { alignItems: 'center', flex: 1, justifyContent: 'center', minHeight: SCREEN_TOKENS.size.target, opacity: 0.85 },
+  tab: {
+    alignItems: 'center',
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: SCREEN_TOKENS.size.target,
+    opacity: 0.85,
+  },
   tabActive: { opacity: 1 },
   tabIcon: { color: SCREEN_TOKENS.color.textSecondary, fontSize: SCREEN_TOKENS.font.headingSm },
   tabIconActive: { color: SCREEN_TOKENS.color.actionPrimaryBackground },
   tabLabel: { color: SCREEN_TOKENS.color.textSecondary, fontSize: SCREEN_TOKENS.font.caption },
-  tabLabelActive: { color: SCREEN_TOKENS.color.actionPrimaryBackground, fontWeight: SCREEN_TOKENS.font.semibold },
+  tabLabelActive: {
+    color: SCREEN_TOKENS.color.actionPrimaryBackground,
+    fontWeight: SCREEN_TOKENS.font.semibold,
+  },
 });

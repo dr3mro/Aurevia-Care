@@ -76,10 +76,7 @@ const MAX_READABLE_WIDTH = 720;
  * @param insets safe-area insets of the current window
  * @returns the container style for one state view
  */
-function stateContainerStyle(
-  windowClass: WindowClass,
-  insets: WindowLayout['insets'],
-): ViewStyle {
+function stateContainerStyle(windowClass: WindowClass, insets: WindowLayout['insets']): ViewStyle {
   const horizontalPadding = BASE_PADDING + Math.max(insets.left, insets.right);
   const safeArea: ViewStyle = {
     paddingTop: BASE_PADDING + insets.top,
@@ -134,9 +131,10 @@ export type ResourceState<T> =
 /**
  * Map a typed transport failure to a patient-facing state.
  *
- * A missing credential or a 401 is session expiry; connectivity and deadline
- * failures are offline; every other failure is a generic error. A transport
- * acknowledgement can never be mistaken for a successful load.
+ * WHY: offline/timeout are separated from generic errors so the patient sees an
+ * actionable connectivity message and a retry path, while a 401 becomes session
+ * expiry (never a silent stale screen). A transport acknowledgement can never be
+ * mistaken for a successful load.
  *
  * @param error the typed failure raised by the transport
  * @returns the state that presents this failure
@@ -190,7 +188,8 @@ export function ScreenStateView<T>({
           testID="screen-loading"
           accessibilityRole="text"
           accessibilityLiveRegion="polite"
-          style={containerStyle}>
+          style={containerStyle}
+        >
           <Text>{messages.loading}</Text>
         </View>
       );
@@ -213,7 +212,8 @@ export function ScreenStateView<T>({
               accessibilityRole="button"
               accessibilityLabel={messages.retry}
               onPress={onRetry}
-              style={styles.control}>
+              style={styles.control}
+            >
               <Text>{messages.retry}</Text>
             </Pressable>
           ) : null}
@@ -229,7 +229,8 @@ export function ScreenStateView<T>({
               accessibilityRole="button"
               accessibilityLabel={messages.retry}
               onPress={onRetry}
-              style={styles.control}>
+              style={styles.control}
+            >
               <Text>{messages.retry}</Text>
             </Pressable>
           ) : null}
