@@ -11,6 +11,10 @@ import java.time.ZoneOffset;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aurevia.api.ApiException;
 import com.aurevia.messaging.acknowledgment.InstructionFacts.AcknowledgeCommand;
@@ -58,7 +62,7 @@ class InstructionFactServiceEdgeCasesTest {
     void setUp() {
         store = new InMemoryInstructionFactStore();
         service = new InstructionFactService(store, new InstructionFactActions(),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                testTransactions(), Clock.fixed(NOW, ZoneOffset.UTC));
         TenantContext.set(new TenantContext(ORG, SUBJECT, "PATIENT_MESSAGE", CORRELATION));
         store.addMember(ORG, SUBJECT, "patient", true);
         store.addMember(ORG, OTHER_SUBJECT, "patient", true);
@@ -71,6 +75,30 @@ class InstructionFactServiceEdgeCasesTest {
         store.addConnection(ORG, OTHER_PATIENT, OTHER_UNIT, true);
         store.assignStaffUnit(ORG, STAFF, UNIT);
         store.assignStaffUnit(ORG, OTHER_STAFF, OTHER_UNIT);
+    }
+
+    private static TransactionTemplate testTransactions() {
+        return new TransactionTemplate(new AbstractPlatformTransactionManager() {
+            @Override
+            protected Object doGetTransaction() {
+                return new Object();
+            }
+
+            @Override
+            protected void doBegin(Object transaction, TransactionDefinition definition) {
+                // No-op: the in-memory store is not a transactional resource.
+            }
+
+            @Override
+            protected void doCommit(DefaultTransactionStatus status) {
+                // No-op.
+            }
+
+            @Override
+            protected void doRollback(DefaultTransactionStatus status) {
+                // No-op: tests simulate rollback in the store wrapper when needed.
+            }
+        });
     }
 
     @AfterEach
@@ -235,7 +263,7 @@ class InstructionFactServiceEdgeCasesTest {
     void lostIdempotencyReservationFailsClosedForDispatchAndAcknowledgment() {
         RaceStore raceStore = new RaceStore();
         InstructionFactService raceService = new InstructionFactService(raceStore,
-                new InstructionFactActions(), Clock.fixed(NOW, ZoneOffset.UTC));
+                new InstructionFactActions(), testTransactions(), Clock.fixed(NOW, ZoneOffset.UTC));
         raceStore.addMember(ORG, STAFF, "lab_collector", true);
         raceStore.assignStaffUnit(ORG, STAFF, UNIT);
         raceStore.addMember(ORG, SUBJECT, "patient", true);

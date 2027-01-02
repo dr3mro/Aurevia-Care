@@ -1,6 +1,7 @@
-- [ ] INTERFACE-HEALTH-LIVE · Real turnaround and partner-health data for the lab and partner boards
+- [-] INTERFACE-HEALTH-LIVE · Real turnaround and partner-health data for the lab and partner boards
+  - agent: swarm-2
+  - attempts: 1
   - priority: normal
-  - attempts: 0
   - requirements: OPS-05, LAB-01, ADM-02
   - scope: apps/api/src/main/java/com/aurevia/observability/interfacehealth, apps/api/src/test/java/com/aurevia/observability/interfacehealth, apps/staff-web/src/features/labboard, apps/staff-web/src/features/partnerboard, contracts
   - details:

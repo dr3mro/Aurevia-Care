@@ -20,6 +20,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aurevia.api.ApiErrorHandler;
 import com.aurevia.messaging.acknowledgment.InstructionFacts.AcknowledgeCommand;
@@ -378,13 +382,37 @@ class InstructionFactControllerEdgeCasesTest {
     /** Build the MVC pipeline for one store, so a custom store can be injected for the race loser. */
     private MockMvc mvcFor(InMemoryInstructionFactStore factStore) {
         InstructionFactService service = new InstructionFactService(factStore,
-                new InstructionFactActions(), Clock.fixed(NOW, ZoneOffset.UTC));
+                new InstructionFactActions(), testTransactions(), Clock.fixed(NOW, ZoneOffset.UTC));
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("synthetic-auth");
         return MockMvcBuilders.standaloneSetup(new InstructionFactController(service))
                 .setControllerAdvice(new ApiErrorHandler())
                 .addInterceptors(new TenantContextInterceptor(environment))
                 .build();
+    }
+
+    private static TransactionTemplate testTransactions() {
+        return new TransactionTemplate(new AbstractPlatformTransactionManager() {
+            @Override
+            protected Object doGetTransaction() {
+                return new Object();
+            }
+
+            @Override
+            protected void doBegin(Object transaction, TransactionDefinition definition) {
+                // No-op: the in-memory store is not a transactional resource.
+            }
+
+            @Override
+            protected void doCommit(DefaultTransactionStatus status) {
+                // No-op.
+            }
+
+            @Override
+            protected void doRollback(DefaultTransactionStatus status) {
+                // No-op: tests simulate rollback in the store wrapper when needed.
+            }
+        });
     }
 
     /** Seed one synthetic patient, one owning-unit staff member and their verified connection. */
