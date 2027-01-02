@@ -102,7 +102,7 @@ jobs:
     runs-on: ubuntu-24.04
     # Up to ten PRs, each with the full gate. Reserve the candidate budget plus
     # 45m stack + 5m plan diagnostics and setup/upload overhead inside the job.
-    timeout-minutes: 180
+    timeout-minutes: 300
     outputs:
       conflicted: ${{ steps.candidate.outputs.conflicted }}
       accepted: ${{ steps.candidate.outputs.accepted }}
@@ -158,7 +158,7 @@ jobs:
       - uses: ./.github/actions/setup-tooling-python
       - name: Merge each PR locally and gate it without credentials
         id: candidate
-        timeout-minutes: 120
+        timeout-minutes: 180
         env:
           # Read-only token for listing PR heads only. No SWARM_TOKEN and no NVD key:
           # OWASP scans the restored cache and still fails on CVSS >= 7.

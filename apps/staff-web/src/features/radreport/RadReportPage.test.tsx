@@ -846,9 +846,12 @@ describe('RadReportPage concurrency and abort', () => {
     });
 
     await waitFor(() => expect(screen.getByText('This signed report is read-only. Use an addendum for changes.')).toBeTruthy());
-    const afterPublishUnload = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(afterPublishUnload);
-    expect(afterPublishUnload.defaultPrevented).toBe(false);
+    // The guard is removed in a passive effect, which can run after the new text is in the DOM.
+    await waitFor(() => {
+      const afterPublishUnload = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(afterPublishUnload);
+      expect(afterPublishUnload.defaultPrevented).toBe(false);
+    });
 
     // Addendum double-click + acknowledge double-click
     expect(screen.queryByLabelText('Referring clinician')).toBeNull();
@@ -893,9 +896,11 @@ describe('RadReportPage concurrency and abort', () => {
       await pendingAddendum.promise;
     });
     await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Addendum reason').value).toBe(''));
-    const afterAddendumUnload = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(afterAddendumUnload);
-    expect(afterAddendumUnload.defaultPrevented).toBe(false);
+    await waitFor(() => {
+      const afterAddendumUnload = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(afterAddendumUnload);
+      expect(afterAddendumUnload.defaultPrevented).toBe(false);
+    });
   });
 });
 
@@ -1034,9 +1039,11 @@ describe('RadReportPage validation, cues, and leave guard', () => {
     mockLoad(criticalReport, criticalReport.revisions, [], []);
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Addendum reason').value).toBe(''));
-    const cleanAfterReload = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(cleanAfterReload);
-    expect(cleanAfterReload.defaultPrevented).toBe(false);
+    await waitFor(() => {
+      const cleanAfterReload = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(cleanAfterReload);
+      expect(cleanAfterReload.defaultPrevented).toBe(false);
+    });
   });
 
   it('shows unpublished server summary when comparing conflict before first publish and hides critical cue for normal text', async () => {

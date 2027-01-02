@@ -1001,6 +1001,12 @@ cmd_reconcile() {
     record_configuration_error
     return 1
   fi
+  if [[ "$result" != ok ]]; then
+    printf '%s' "$result" > "$out/result"
+    emit result "$result"
+    printf 'Reconciliation worker stopped: %s; the originals stay for the next run.\n' "$result" >&2
+    return 1
+  fi
   # Only instruction documents may change; everything else is thrown away, the rest goes out as a patch.
   git diff --binary -- AGENTS.md '.opencode/**/*.md' 'docs/*.md' > "$out/reconcile/rules.patch" || true
   printf '%s' "$result" > "$out/result"
