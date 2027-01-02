@@ -53,7 +53,7 @@ class PatientInstructionAcceptanceTest {
     void setUp() {
         store = new InMemoryInstructionFactStore();
         service = new InstructionFactService(store, new InstructionFactActions(),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                instructionTransactions(), Clock.fixed(NOW, ZoneOffset.UTC));
         store.addMember(ORG, STAFF, "clinician", true);
         store.assignStaffUnit(ORG, STAFF, UNIT);
         store.addMember(ORG, PATIENT_SUBJECT, "patient", true);
@@ -122,4 +122,32 @@ class PatientInstructionAcceptanceTest {
     private static void bind(String subject) {
         TenantContext.set(new TenantContext(ORG, subject, "PURPOSE", "corr-g3-instruction"));
     }
+    private static org.springframework.transaction.support.TransactionTemplate instructionTransactions() {
+        return new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
+                    @Override
+                    protected Object doGetTransaction() {
+                        return new Object();
+                    }
+
+                    @Override
+                    protected void doBegin(Object transaction,
+                            org.springframework.transaction.TransactionDefinition definition) {
+                        // No-op: the in-memory store is not a transactional resource.
+                    }
+
+                    @Override
+                    protected void doCommit(
+                            org.springframework.transaction.support.DefaultTransactionStatus status) {
+                        // No-op.
+                    }
+
+                    @Override
+                    protected void doRollback(
+                            org.springframework.transaction.support.DefaultTransactionStatus status) {
+                        // No-op.
+                    }
+                });
+    }
+
 }

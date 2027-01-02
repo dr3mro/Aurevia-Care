@@ -436,18 +436,23 @@ public class JdbcInstructionFactStore implements InstructionFactStore {
                 throw new IllegalStateException("no follow-up to resolve");
             }
             FollowUp existing = current.orElseThrow();
-            jdbc.update("""
+            int updated = jdbc.update("""
                     UPDATE public.instruction_fact_follow_up
                        SET state = :state, resolved_by = :resolver,
                            resolved_at = CAST(:resolvedAt AS timestamptz), reason = :reason
                      WHERE organization_id = CAST(:organizationId AS uuid)
                        AND instruction_id = CAST(:instructionId AS uuid) AND revision = :revision
+                       AND state <> :resolved
                     """, new MapSqlParameterSource().addValue("organizationId", organizationId)
                             .addValue("instructionId", instructionId).addValue("revision", revision)
                             .addValue("state", FollowUpState.RESOLVED.wire())
+                            .addValue("resolved", FollowUpState.RESOLVED.wire())
                             .addValue("resolver", resolver)
                             .addValue("resolvedAt", dateTime(resolvedAt))
                             .addValue("reason", reason));
+            if (updated != 1) {
+                throw new IllegalStateException("follow-up is already resolved");
+            }
             return new FollowUp(existing.organizationId(), existing.instructionId(),
                     existing.revision(), existing.unitId(), existing.routedAt(),
                     FollowUpState.RESOLVED, resolver, resolvedAt, reason);
