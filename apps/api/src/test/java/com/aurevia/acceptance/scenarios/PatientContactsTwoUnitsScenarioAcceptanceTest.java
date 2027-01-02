@@ -122,7 +122,7 @@ class PatientContactsTwoUnitsScenarioAcceptanceTest {
         attachmentStore.putGrant(new ConnectionGrant(CLINIC_ALPHA, radConnection.id(), RAD_UNIT, PATIENT, true));
 
         instructionStore = new InMemoryInstructionFactStore();
-        instructionService = new InstructionFactService(instructionStore, new InstructionFactActions(), CLOCK);
+        instructionService = new InstructionFactService(instructionStore, new InstructionFactActions(), instructionTransactions(), CLOCK);
         instructionStore.addMember(CLINIC_ALPHA, RAD_STAFF, "clinician", true);
         instructionStore.assignStaffUnit(CLINIC_ALPHA, RAD_STAFF, RAD_UNIT);
         instructionStore.addMember(CLINIC_ALPHA, PATIENT_SUBJECT, "patient", true);
@@ -195,4 +195,32 @@ class PatientContactsTwoUnitsScenarioAcceptanceTest {
         }).when(template).execute(any());
         return template;
     }
+    private static org.springframework.transaction.support.TransactionTemplate instructionTransactions() {
+        return new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
+                    @Override
+                    protected Object doGetTransaction() {
+                        return new Object();
+                    }
+
+                    @Override
+                    protected void doBegin(Object transaction,
+                            org.springframework.transaction.TransactionDefinition definition) {
+                        // No-op: the in-memory store is not a transactional resource.
+                    }
+
+                    @Override
+                    protected void doCommit(
+                            org.springframework.transaction.support.DefaultTransactionStatus status) {
+                        // No-op.
+                    }
+
+                    @Override
+                    protected void doRollback(
+                            org.springframework.transaction.support.DefaultTransactionStatus status) {
+                        // No-op.
+                    }
+                });
+    }
+
 }
