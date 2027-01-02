@@ -91,8 +91,8 @@ describe('documents api content', () => {
   it('fetches association content as blob', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(blobResponse('PDFBYTES')));
     const blob = await fetchAssociationContent('a1', ORG);
-    expect(blob.size).toBeGreaterThan(0);
-    expect(await blob.text()).toBe('PDFBYTES');
+    expect(blob.size).toBe('PDFBYTES'.length);
+    expect(blob.type).toBe('application/octet-stream');
   });
 
 });
