@@ -8085,7 +8085,7 @@ def main(argv=None):
         # pushes only once at the end. An unbounded batch exceeds the 120-min
         # job timeout, so no PR merges at all. Merge in bounded waves; the next
         # plan picks up the remainder after this batch pushes.
-        limit = max(1, int(os.environ.get("SWARM_INTEGRATE_BATCH", "4")))
+        limit = max(1, int(os.environ.get("SWARM_INTEGRATE_BATCH", "3")))
         if len(queue) > limit:
             print(f"integration batch capped at {limit} of {len(queue)} ready PRs")
             queue = queue[:limit]
