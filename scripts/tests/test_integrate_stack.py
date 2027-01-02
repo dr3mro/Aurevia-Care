@@ -593,7 +593,7 @@ class StackWorkflowTests(unittest.TestCase):
         self.assertEqual(step.get("timeout-minutes"), 45)
         self.assertEqual(validate.get("timeout-minutes"), 180)
         candidate = self.step("Merge each PR locally and gate it without credentials")
-        self.assertEqual(candidate.get("timeout-minutes"), 120)
+        self.assertEqual(candidate.get("timeout-minutes"), 180)
         plan = self.step("Plan stacked pull requests from the validated batch")
         self.assertGreaterEqual(
             validate["timeout-minutes"],
