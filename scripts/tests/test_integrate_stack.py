@@ -591,7 +591,7 @@ class StackWorkflowTests(unittest.TestCase):
         self.assertIs(step.get("continue-on-error"), True)
         self.assertEqual(step.get("id"), "stack")
         self.assertEqual(step.get("timeout-minutes"), 45)
-        self.assertEqual(validate.get("timeout-minutes"), 180)
+        self.assertEqual(validate.get("timeout-minutes"), 300)
         candidate = self.step("Merge each PR locally and gate it without credentials")
         self.assertEqual(candidate.get("timeout-minutes"), 180)
         plan = self.step("Plan stacked pull requests from the validated batch")

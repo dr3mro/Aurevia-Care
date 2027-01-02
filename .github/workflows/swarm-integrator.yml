@@ -102,7 +102,7 @@ jobs:
     runs-on: ubuntu-24.04
     # Up to ten PRs, each with the full gate. Reserve the candidate budget plus
     # 45m stack + 5m plan diagnostics and setup/upload overhead inside the job.
-    timeout-minutes: 180
+    timeout-minutes: 300
     outputs:
       conflicted: ${{ steps.candidate.outputs.conflicted }}
       accepted: ${{ steps.candidate.outputs.accepted }}
