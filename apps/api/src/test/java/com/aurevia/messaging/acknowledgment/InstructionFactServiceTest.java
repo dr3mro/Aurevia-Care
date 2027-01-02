@@ -3,6 +3,7 @@ package com.aurevia.messaging.acknowledgment;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -15,6 +16,10 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aurevia.api.ApiException;
 import com.aurevia.messaging.acknowledgment.InstructionFacts.Acknowledgment;
@@ -66,7 +71,7 @@ class InstructionFactServiceTest {
     void setUp() {
         store = new InMemoryInstructionFactStore();
         service = new InstructionFactService(store, new InstructionFactActions(),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                testTransactions(), Clock.fixed(NOW, ZoneOffset.UTC));
         context(ORG, SUBJECT, "patient");
         store.addMember(ORG, SUBJECT, "patient", true);
         store.addMember(ORG, OTHER_SUBJECT, "patient", true);
@@ -79,6 +84,30 @@ class InstructionFactServiceTest {
         store.addConnection(ORG, OTHER_PATIENT, OTHER_UNIT, true);
         store.assignStaffUnit(ORG, STAFF, UNIT);
         store.assignStaffUnit(ORG, OTHER_STAFF, OTHER_UNIT);
+    }
+
+    private static TransactionTemplate testTransactions() {
+        return new TransactionTemplate(new AbstractPlatformTransactionManager() {
+            @Override
+            protected Object doGetTransaction() {
+                return new Object();
+            }
+
+            @Override
+            protected void doBegin(Object transaction, TransactionDefinition definition) {
+                // No-op: the in-memory store is not a transactional resource.
+            }
+
+            @Override
+            protected void doCommit(DefaultTransactionStatus status) {
+                // No-op.
+            }
+
+            @Override
+            protected void doRollback(DefaultTransactionStatus status) {
+                // No-op: tests simulate rollback in the store wrapper when needed.
+            }
+        });
     }
 
     @AfterEach
@@ -723,7 +752,7 @@ class InstructionFactServiceTest {
     void aLostIdempotencyReservationFailsClosedWithoutWritingAFact() {
         RaceStore raceStore = new RaceStore();
         InstructionFactService raceService = new InstructionFactService(raceStore,
-                new InstructionFactActions(), Clock.fixed(NOW, ZoneOffset.UTC));
+                new InstructionFactActions(), testTransactions(), Clock.fixed(NOW, ZoneOffset.UTC));
         raceStore.addMember(ORG, STAFF, "lab_collector", true);
         raceStore.assignStaffUnit(ORG, STAFF, UNIT);
         raceStore.addConnection(ORG, PATIENT, UNIT, true);
@@ -734,6 +763,203 @@ class InstructionFactServiceTest {
         assertEquals(409, error.status());
         assertEquals("CONFLICT", error.code());
         assertTrue(raceStore.publications(ORG, INSTRUCTION, 1).isEmpty());
+    }
+
+    @Test
+    void publishRetriesOnceAfterAPostReserveFailureWithoutWedge() {
+        PostReserveFailureStore failureStore = new PostReserveFailureStore();
+        InstructionFactService failureService = new InstructionFactService(failureStore,
+                new InstructionFactActions(), testTransactions(), Clock.fixed(NOW, ZoneOffset.UTC));
+        failureStore.addMember(ORG, STAFF, "lab_collector", true);
+        failureStore.assignStaffUnit(ORG, STAFF, UNIT);
+        failureStore.addConnection(ORG, PATIENT, UNIT, true);
+        asStaff();
+        PublishCommand command = publish(INSTRUCTION, PATIENT, UNIT, 1, false, null, true, "client-retry");
+        failureStore.arm();
+
+        assertThrows(RuntimeException.class, () -> failureService.publish(command));
+        assertTrue(failureStore.publications(ORG, INSTRUCTION, 1).isEmpty());
+        assertTrue(failureStore.clientDigest(ORG, STAFF, "PUBLISH", "client-retry").isEmpty());
+
+        Publication publication = failureService.publish(command);
+        assertEquals(1, publication.revision());
+        assertEquals(publication, failureService.publish(command));
+        assertEquals(1, failureStore.publications(ORG, INSTRUCTION, 1).size());
+        assertEquals(1, failureStore.dispatches(ORG, INSTRUCTION, 1).size());
+        assertEquals(1, failureStore.clientDigestCount(ORG, STAFF, "PUBLISH"));
+    }
+
+    @Test
+    void retryDispatchRetriesOnceAfterAPostReserveFailureWithoutWedge() {
+        PostReserveFailureStore failureStore = new PostReserveFailureStore();
+        InstructionFactService failureService = new InstructionFactService(failureStore,
+                new InstructionFactActions(), testTransactions(), Clock.fixed(NOW, ZoneOffset.UTC));
+        failureStore.addMember(ORG, STAFF, "lab_collector", true);
+        failureStore.assignStaffUnit(ORG, STAFF, UNIT);
+        failureStore.addConnection(ORG, PATIENT, UNIT, true);
+        asStaff();
+        failureService.publish(publish(INSTRUCTION, PATIENT, UNIT, 1, false, null, true, "client-pub"));
+        RetryCommand retry = new RetryCommand(INSTRUCTION, 1, "retry-once");
+        failureStore.arm();
+
+        assertThrows(RuntimeException.class, () -> failureService.retryDispatch(retry));
+        assertEquals(1, failureStore.dispatches(ORG, INSTRUCTION, 1).size());
+        assertTrue(failureStore.clientDigest(ORG, STAFF, "DISPATCH", "retry-once").isEmpty());
+
+        Dispatch dispatch = failureService.retryDispatch(retry);
+        assertEquals(1, dispatch.revision());
+        assertEquals(dispatch, failureService.retryDispatch(retry));
+        assertEquals(2, failureStore.dispatches(ORG, INSTRUCTION, 1).size());
+        assertEquals(1, failureStore.clientDigestCount(ORG, STAFF, "DISPATCH"));
+    }
+
+    @Test
+    void acknowledgeRetriesOnceAfterAPostReserveFailureWithoutWedge() {
+        PostReserveFailureStore failureStore = new PostReserveFailureStore();
+        InstructionFactService failureService = new InstructionFactService(failureStore,
+                new InstructionFactActions(), testTransactions(), Clock.fixed(NOW, ZoneOffset.UTC));
+        failureStore.addMember(ORG, SUBJECT, "patient", true);
+        failureStore.addMember(ORG, STAFF, "lab_collector", true);
+        failureStore.linkPatient(ORG, SUBJECT, PATIENT);
+        failureStore.assignStaffUnit(ORG, STAFF, UNIT);
+        failureStore.addConnection(ORG, PATIENT, UNIT, true);
+        TenantContext.set(new TenantContext(ORG, STAFF, "PATIENT_MESSAGE", CORRELATION));
+        failureService.publish(publish(INSTRUCTION, PATIENT, UNIT, 1, true, NOW.plusSeconds(60).toString(),
+                true, "client-pub"));
+        TenantContext.set(new TenantContext(ORG, SUBJECT, "PATIENT_MESSAGE", CORRELATION));
+        AcknowledgeCommand ack = new AcknowledgeCommand(INSTRUCTION, 1, "ack-once");
+        failureStore.arm();
+
+        assertThrows(RuntimeException.class, () -> failureService.acknowledge(ack));
+        assertTrue(failureStore.acknowledgments(ORG, INSTRUCTION, 1).isEmpty());
+        assertTrue(failureStore.clientDigest(ORG, SUBJECT, "ACKNOWLEDGE", "ack-once").isEmpty());
+
+        Acknowledgment acknowledgment = failureService.acknowledge(ack);
+        assertEquals(1, acknowledgment.revision());
+        assertEquals(acknowledgment, failureService.acknowledge(ack));
+        assertEquals(1, failureStore.acknowledgments(ORG, INSTRUCTION, 1).size());
+        assertEquals(1, failureStore.clientDigestCount(ORG, SUBJECT, "ACKNOWLEDGE"));
+    }
+
+    @Test
+    void resolveFollowUpMapsStoreAlreadyResolvedRaceToConflict() {
+        asStaff();
+        service.publish(publish(INSTRUCTION, PATIENT, UNIT, 1, true, NOW.minusSeconds(1).toString(),
+                true, "client-1"));
+        service.overdueFollowUps(UNIT);
+
+        // Simulate a race: the service sees ROUTED, but the store rejects the write as already resolved.
+        InMemoryInstructionFactStore racingStore = new InMemoryInstructionFactStore() {
+            @Override
+            public FollowUp resolveFollowUp(String organizationId, String instructionId, int revision,
+                                            String resolver, String reason, Instant resolvedAt) {
+                throw new IllegalStateException("follow-up is already resolved");
+            }
+        };
+        racingStore.addMember(ORG, STAFF, "lab_collector", true);
+        racingStore.assignStaffUnit(ORG, STAFF, UNIT);
+        racingStore.putInstruction(ORG, rev(1, true, NOW.minusSeconds(1)));
+        racingStore.putPublication(ORG, new Publication(ORG, INSTRUCTION, 1, STAFF, NOW));
+        racingStore.putFollowUpIfAbsent(ORG, new FollowUp(ORG, INSTRUCTION, 1, UNIT, NOW,
+                FollowUpState.ROUTED, null, null, null));
+
+        InstructionFactService racingService = new InstructionFactService(racingStore,
+                new InstructionFactActions(), testTransactions(), Clock.fixed(NOW, ZoneOffset.UTC));
+        ApiException error = assertThrows(ApiException.class,
+                () -> racingService.resolveFollowUp(new ResolveCommand(INSTRUCTION, 1, "owner contacted")));
+        assertEquals(409, error.status());
+        assertEquals("CONFLICT", error.code());
+        assertEquals("follow-up is already resolved", error.getMessage());
+    }
+
+    @Test
+    void resolveFollowUpRethrowsUnexpectedIllegalState() {
+        asStaff();
+        service.publish(publish(INSTRUCTION, PATIENT, UNIT, 1, true, NOW.minusSeconds(1).toString(),
+                true, "client-1"));
+        service.overdueFollowUps(UNIT);
+
+        InMemoryInstructionFactStore brokenStore = new InMemoryInstructionFactStore() {
+            @Override
+            public FollowUp resolveFollowUp(String organizationId, String instructionId, int revision,
+                                            String resolver, String reason, Instant resolvedAt) {
+                throw new IllegalStateException("no follow-up to resolve");
+            }
+        };
+        brokenStore.addMember(ORG, STAFF, "lab_collector", true);
+        brokenStore.assignStaffUnit(ORG, STAFF, UNIT);
+        brokenStore.putInstruction(ORG, rev(1, true, NOW.minusSeconds(1)));
+        brokenStore.putPublication(ORG, new Publication(ORG, INSTRUCTION, 1, STAFF, NOW));
+        brokenStore.putFollowUpIfAbsent(ORG, new FollowUp(ORG, INSTRUCTION, 1, UNIT, NOW,
+                FollowUpState.ROUTED, null, null, null));
+
+        InstructionFactService brokenService = new InstructionFactService(brokenStore,
+                new InstructionFactActions(), testTransactions(), Clock.fixed(NOW, ZoneOffset.UTC));
+        IllegalStateException error = assertThrows(IllegalStateException.class,
+                () -> brokenService.resolveFollowUp(new ResolveCommand(INSTRUCTION, 1, "owner contacted")));
+        assertEquals("no follow-up to resolve", error.getMessage());
+    }
+
+    @Test
+    void storeResolveFollowUpRejectsMissingAndAlreadyResolved() {
+        asStaff();
+        IllegalStateException missing = assertThrows(IllegalStateException.class,
+                () -> store.resolveFollowUp(ORG, INSTRUCTION, 1, STAFF, "x", NOW));
+        assertEquals("no follow-up to resolve", missing.getMessage());
+
+        service.publish(publish(INSTRUCTION, PATIENT, UNIT, 1, true, NOW.minusSeconds(1).toString(),
+                true, "client-1"));
+        service.overdueFollowUps(UNIT);
+        service.resolveFollowUp(new ResolveCommand(INSTRUCTION, 1, "owner contacted"));
+        IllegalStateException alreadyResolved = assertThrows(IllegalStateException.class,
+                () -> store.resolveFollowUp(ORG, INSTRUCTION, 1, STAFF, "again", NOW));
+        assertEquals("follow-up is already resolved", alreadyResolved.getMessage());
+    }
+
+    @Test
+    void concurrentResolveFollowUpYieldsOneSuccessAndOneConflict() throws Exception {
+        asStaff();
+        service.publish(publish(INSTRUCTION, PATIENT, UNIT, 1, true, NOW.minusSeconds(1).toString(),
+                true, "client-1"));
+        service.overdueFollowUps(UNIT);
+
+        java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(2);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<FollowUp> resolved =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<ApiException> conflict =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        Runnable task = () -> {
+            TenantContext.set(new TenantContext(ORG, STAFF, "PATIENT_MESSAGE", CORRELATION));
+            try {
+                ready.countDown();
+                start.await();
+                resolved.compareAndSet(null,
+                        service.resolveFollowUp(new ResolveCommand(INSTRUCTION, 1, "owner contacted")));
+            } catch (ApiException e) {
+                conflict.compareAndSet(null, e);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                TenantContext.clear();
+            }
+        };
+
+        Thread t1 = new Thread(task);
+        Thread t2 = new Thread(task);
+        t1.start();
+        t2.start();
+        ready.await();
+        start.countDown();
+        t1.join();
+        t2.join();
+
+        assertNotNull(resolved.get());
+        assertEquals(FollowUpState.RESOLVED, resolved.get().state());
+        assertNotNull(conflict.get());
+        assertEquals(409, conflict.get().status());
+        assertEquals("CONFLICT", conflict.get().code());
+        assertEquals("follow-up is already resolved", conflict.get().getMessage());
     }
 
     @Test
@@ -818,6 +1044,66 @@ class InstructionFactServiceTest {
         public boolean putClientDigest(String organizationId, String subject, String action,
                                        String clientId, String digest) {
             return false;
+        }
+    }
+
+    /**
+     * Synthetic store that commits a digest reservation then fails the next fact
+     * write. The digest is removed to simulate the rollback a real transaction
+     * would perform after the post-reserve failure.
+     */
+    private static final class PostReserveFailureStore extends InMemoryInstructionFactStore {
+        private boolean armed;
+        private String digestOrg;
+        private String digestSubject;
+        private String digestAction;
+        private String digestClientId;
+
+        void arm() {
+            armed = true;
+        }
+
+        @Override
+        public boolean putClientDigest(String organizationId, String subject, String action,
+                                       String clientId, String digest) {
+            boolean stored = super.putClientDigest(organizationId, subject, action, clientId, digest);
+            if (stored && armed) {
+                this.digestOrg = organizationId;
+                this.digestSubject = subject;
+                this.digestAction = action;
+                this.digestClientId = clientId;
+            }
+            return stored;
+        }
+
+        @Override
+        public Instruction putInstruction(String organizationId, Instruction instruction) {
+            if (armed) {
+                armed = false;
+                removeClientDigest(digestOrg, digestSubject, digestAction, digestClientId);
+                throw new RuntimeException("simulated post-reserve failure");
+            }
+            return super.putInstruction(organizationId, instruction);
+        }
+
+        @Override
+        public Dispatch appendDispatch(String organizationId, Dispatch dispatch) {
+            if (armed) {
+                armed = false;
+                removeClientDigest(digestOrg, digestSubject, digestAction, digestClientId);
+                throw new RuntimeException("simulated post-reserve failure");
+            }
+            return super.appendDispatch(organizationId, dispatch);
+        }
+
+        @Override
+        public Acknowledgment putAcknowledgmentIfAbsent(String organizationId, Acknowledgment acknowledgment) {
+            if (armed) {
+                armed = false;
+                removeClientDigest(digestOrg, digestSubject, digestAction, digestClientId);
+                throw new RuntimeException("simulated post-reserve failure");
+            }
+            return super.putAcknowledgmentIfAbsent(organizationId, acknowledgment);
         }
     }
 
