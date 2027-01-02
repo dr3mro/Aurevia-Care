@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -23,6 +24,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -470,5 +472,141 @@ class FinanceServiceEdgeCasesTest {
         verify(repository).query("2026-03-29T01:00:00Z", ID_A, null, null, 51);
         verify(repository).query("2026-10-25T01:00:00Z", ID_A, null, null, 51);
         verify(repository, times(3)).query(anyString(), anyString(), any(), any(), eq(51));
+    }
+
+    /**
+     * A concurrent duplicate-key race where the winner stored a different payload must resolve as
+     * a REFERENCE_CONFLICT, not a 500. The savepoint rolls back the aborted insert so the re-read
+     * can see the winner's row, the conflict is audited, and no invoice balance/entry is written.
+     */
+    @Test
+    void duplicateKeyRaceDifferentDigestConflictsWithoutSideEffects() {
+        String reference = "RACE-CONFLICT";
+        TransactionStatus status = mock(TransactionStatus.class);
+        Object savepoint = new Object();
+        when(status.createSavepoint()).thenReturn(savepoint);
+        TransactionTemplate localTransactions = mock(TransactionTemplate.class);
+        doAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(status);
+        }).when(localTransactions).execute(any());
+        FinanceService localService = new FinanceService(repository, new FinanceActions(), localTransactions, audit);
+
+        Invoice issued = invoice(InvoiceState.ISSUED, 2, 1300L, 0L, 0L, 0L, 1300L);
+        when(repository.loadForUpdate(ID_A)).thenReturn(Optional.of(issued));
+        when(repository.findByReference(reference))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(new Replay("winner-digest",
+                        entry(reference, EntryType.PAYMENT, 500L, null, null, 9L))));
+        when(repository.nextReceiptNo()).thenReturn(11L);
+        doThrow(new DuplicateKeyException("duplicate reference"))
+                .when(repository).insertEntry(eq(ID_A), eq(2), eq(EntryType.PAYMENT), eq(100L),
+                        eq("USD"), eq(reference), eq(null), eq(null), eq(11L), anyString());
+
+        ApiException conflict = assertThrows(ApiException.class, () -> localService.postEntry(ID_A,
+                EntryType.PAYMENT, new EntryRequest(100L, reference, null, null), 2));
+
+        assertEquals(409, conflict.status());
+        assertEquals("REFERENCE_CONFLICT", conflict.code());
+        assertEquals("the reference was used with a different payload", conflict.getMessage());
+        verify(status).createSavepoint();
+        verify(status).rollbackToSavepoint(savepoint);
+        verify(audit).append(TenantContext.current(), FinanceActions.PAYMENT, FinanceActions.PAYMENT,
+                "FINANCE_INVOICE", "FINANCE", ID_A, "CONFLICT");
+        verify(repository).nextReceiptNo();
+        verify(repository).insertEntry(eq(ID_A), eq(2), eq(EntryType.PAYMENT), eq(100L),
+                eq("USD"), eq(reference), eq(null), eq(null), eq(11L), anyString());
+        verify(repository, never()).updateInvoice(anyString(), anyInt(), anyLong(), anyLong(),
+                anyLong(), anyLong(), any());
+        verify(repository, times(2)).findByReference(reference);
+    }
+
+    /**
+     * If a duplicate-key race is reported but the winning row is not visible on re-read, the
+     * original duplicate-key failure is surfaced rather than guessing an outcome.
+     */
+    @Test
+    void duplicateKeyRaceMissingWinnerRethrowsOriginalFailure() {
+        String reference = "RACE-MISSING";
+        TransactionStatus status = mock(TransactionStatus.class);
+        Object savepoint = new Object();
+        when(status.createSavepoint()).thenReturn(savepoint);
+        TransactionTemplate localTransactions = mock(TransactionTemplate.class);
+        doAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(status);
+        }).when(localTransactions).execute(any());
+        FinanceService localService = new FinanceService(repository, new FinanceActions(), localTransactions, audit);
+
+        Invoice issued = invoice(InvoiceState.ISSUED, 2, 1300L, 0L, 0L, 0L, 1300L);
+        when(repository.loadForUpdate(ID_A)).thenReturn(Optional.of(issued));
+        when(repository.findByReference(reference)).thenReturn(Optional.empty(), Optional.empty());
+        when(repository.nextReceiptNo()).thenReturn(11L);
+        DuplicateKeyException duplicate = new DuplicateKeyException("duplicate reference");
+        doThrow(duplicate).when(repository).insertEntry(eq(ID_A), eq(2), eq(EntryType.PAYMENT), eq(100L),
+                eq("USD"), eq(reference), eq(null), eq(null), eq(11L), anyString());
+
+        DuplicateKeyException thrown = assertThrows(DuplicateKeyException.class,
+                () -> localService.postEntry(ID_A, EntryType.PAYMENT,
+                        new EntryRequest(100L, reference, null, null), 2));
+
+        assertEquals(duplicate, thrown);
+        verify(status).rollbackToSavepoint(savepoint);
+        verify(repository, never()).updateInvoice(anyString(), anyInt(), anyLong(), anyLong(),
+                anyLong(), anyLong(), any());
+        verify(audit, never()).append(any(), any(), any(), any(), any(), any(), eq("CONFLICT"));
+        verify(audit, never()).append(any(), any(), any(), any(), any(), any(), eq("SUCCESS"));
+    }
+
+    /**
+     * A concurrent duplicate-key race where the winner stored the same payload must replay the
+     * original outcome. The savepoint rolls back the losing insert, no balance/entry is written,
+     * and the replay is audited as a durable no-op.
+     */
+    @Test
+    void duplicateKeyRaceSameDigestReplaysWithoutSideEffects() {
+        String reference = "RACE-REPLAY";
+        TransactionStatus status = mock(TransactionStatus.class);
+        Object savepoint = new Object();
+        when(status.createSavepoint()).thenReturn(savepoint);
+        TransactionTemplate localTransactions = mock(TransactionTemplate.class);
+        doAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(status);
+        }).when(localTransactions).execute(any());
+        FinanceService localService = new FinanceService(repository, new FinanceActions(), localTransactions, audit);
+
+        Invoice issued = invoice(InvoiceState.ISSUED, 2, 1300L, 0L, 0L, 0L, 1300L);
+        when(repository.loadForUpdate(ID_A)).thenReturn(Optional.of(issued));
+        when(repository.findInvoice(ID_A)).thenReturn(Optional.of(issued));
+        when(repository.items(ID_A)).thenReturn(List.of());
+        when(repository.entries(ID_A)).thenReturn(List.of(entry(reference, EntryType.PAYMENT, 100L, null, null, 9L)));
+        String digest = FinanceInputs.digest(ID_A, EntryType.PAYMENT, 100L, "USD", null, null);
+        when(repository.findByReference(reference))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(new Replay(digest,
+                        entry(reference, EntryType.PAYMENT, 100L, null, null, 9L))));
+        when(repository.nextReceiptNo()).thenReturn(11L);
+        doThrow(new DuplicateKeyException("duplicate reference"))
+                .when(repository).insertEntry(eq(ID_A), eq(2), eq(EntryType.PAYMENT), eq(100L),
+                        eq("USD"), eq(reference), eq(null), eq(null), eq(11L), eq(digest));
+
+        View replay = localService.postEntry(ID_A, EntryType.PAYMENT,
+                new EntryRequest(100L, reference, null, null), 2);
+
+        assertEquals(ID_A, replay.invoice().id());
+        assertEquals(2, replay.invoice().version());
+        assertEquals(1300L, replay.invoice().balanceMinor());
+        assertEquals(1, replay.entries().size());
+        verify(status).createSavepoint();
+        verify(status).rollbackToSavepoint(savepoint);
+        verify(audit).append(TenantContext.current(), "FINANCE_PAYMENT_RECORD_REPLAY",
+                "FINANCE_PAYMENT_RECORD_REPLAY", "FINANCE_INVOICE", "FINANCE", ID_A, "SUCCESS");
+        verify(repository).nextReceiptNo();
+        verify(repository).insertEntry(ID_A, 2, EntryType.PAYMENT, 100L, "USD", reference, null,
+                null, 11L, digest);
+        verify(repository, never()).updateInvoice(anyString(), anyInt(), anyLong(), anyLong(),
+                anyLong(), anyLong(), any());
+        verify(repository, times(2)).findByReference(reference);
     }
 }
