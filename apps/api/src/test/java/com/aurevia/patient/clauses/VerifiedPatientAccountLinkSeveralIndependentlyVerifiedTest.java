@@ -222,9 +222,9 @@ class VerifiedPatientAccountLinkSeveralIndependentlyVerifiedTest {
         assertTrue(body.contains("\"accountSubject\":\"" + subject + "\""), body);
         for (String chartId : List.of(CHART_A, CHART_B, CHART_C)) {
             assertTrue(body.contains("\"chartId\":\"" + chartId + "\""), body);
-            ResponseEntity<String> access = request(HttpMethod.GET,
-                    "/api/v1/patient-identity/accounts/" + subject + "/access?chartId=" + chartId,
-                    null, subject);
+            ResponseEntity<String> access = request(HttpMethod.POST,
+                    "/api/v1/patient-identity/accounts/" + subject + "/access",
+                    "{\"chartId\":\"" + chartId + "\"}", subject);
             assertEquals(HttpStatus.OK, access.getStatusCode(), access.getBody());
             assertEquals("true", access.getBody(), "each verified chart must grant access");
         }

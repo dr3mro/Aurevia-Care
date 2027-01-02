@@ -186,9 +186,9 @@ class IdentityProofingIsolationTest {
         assertEquals(HttpStatus.CREATED, enroll(subject, "Patient A", "registrar-a", ORG_A).getStatusCode());
         issueAndClaim(subject, CHART_A, "registrar-a", ORG_A);
 
-        ResponseEntity<String> access = request(HttpMethod.GET,
-                "/api/v1/patient-identity/accounts/" + subject + "/access?chartId=" + CHART_A,
-                null, subject, ORG_A);
+        ResponseEntity<String> access = request(HttpMethod.POST,
+                "/api/v1/patient-identity/accounts/" + subject + "/access",
+                "{\"chartId\":\"" + CHART_A + "\"}", subject, ORG_A);
         assertEquals(HttpStatus.OK, access.getStatusCode());
         assertEquals("true", access.getBody());
 
@@ -214,12 +214,12 @@ class IdentityProofingIsolationTest {
         assertEquals(HttpStatus.OK, unlink.getStatusCode(), unlink.getBody());
         assertEquals("unlinked", field(unlink.getBody(), "event"));
 
-        String first = request(HttpMethod.GET,
-                "/api/v1/patient-identity/accounts/" + subject + "/access?chartId=" + CHART_A,
-                null, subject, ORG_A).getBody();
-        String second = request(HttpMethod.GET,
-                "/api/v1/patient-identity/accounts/" + subject + "/access?chartId=" + CHART_B,
-                null, subject, ORG_A).getBody();
+        String first = request(HttpMethod.POST,
+                "/api/v1/patient-identity/accounts/" + subject + "/access",
+                "{\"chartId\":\"" + CHART_A + "\"}", subject, ORG_A).getBody();
+        String second = request(HttpMethod.POST,
+                "/api/v1/patient-identity/accounts/" + subject + "/access",
+                "{\"chartId\":\"" + CHART_B + "\"}", subject, ORG_A).getBody();
         assertEquals("false", first, "unlinked chart access must end on the next request");
         assertEquals("true", second, "other verified links survive an unlink");
 
@@ -263,16 +263,16 @@ class IdentityProofingIsolationTest {
         assertEquals(HttpStatus.OK, reverify.getStatusCode(), reverify.getBody());
         assertFalse(field(reverify.getBody(), "token").isEmpty());
 
-        assertEquals("false", request(HttpMethod.GET,
-                "/api/v1/patient-identity/accounts/" + subject + "/access?chartId=" + CHART_A,
-                null, subject, ORG_A).getBody());
+        assertEquals("false", request(HttpMethod.POST,
+                "/api/v1/patient-identity/accounts/" + subject + "/access",
+                "{\"chartId\":\"" + CHART_A + "\"}", subject, ORG_A).getBody());
 
         ResponseEntity<String> claim = request(HttpMethod.POST, "/api/v1/patient-identity/links/claim",
                 "{\"token\":\"" + field(reverify.getBody(), "token") + "\"}", subject, ORG_A);
         assertEquals(HttpStatus.OK, claim.getStatusCode(), claim.getBody());
-        assertEquals("true", request(HttpMethod.GET,
-                "/api/v1/patient-identity/accounts/" + subject + "/access?chartId=" + CHART_A,
-                null, subject, ORG_A).getBody());
+        assertEquals("true", request(HttpMethod.POST,
+                "/api/v1/patient-identity/accounts/" + subject + "/access",
+                "{\"chartId\":\"" + CHART_A + "\"}", subject, ORG_A).getBody());
     }
 
     @Test
@@ -301,9 +301,9 @@ class IdentityProofingIsolationTest {
                     + "' AND subject = 'registrar-a'))");
         }
 
-        assertEquals("true", request(HttpMethod.GET,
-                "/api/v1/patient-identity/accounts/" + subject + "/access?chartId=" + CHART_A,
-                null, subject, ORG_A).getBody());
+        assertEquals("true", request(HttpMethod.POST,
+                "/api/v1/patient-identity/accounts/" + subject + "/access",
+                "{\"chartId\":\"" + CHART_A + "\"}", subject, ORG_A).getBody());
         ResponseEntity<String> links = request(HttpMethod.GET,
                 "/api/v1/patient-identity/accounts/" + subject + "/links", null, subject, ORG_A);
         assertTrue(links.getBody().contains("\"accountSubject\":\"" + subject + "\""));
@@ -430,5 +430,25 @@ class IdentityProofingIsolationTest {
             }
             assertTrue(rejected, "append-only link events must reject UPDATE for every role");
         }
+    }
+
+    @Test
+    void accessQueryParamRouteIsNotAccepted() {
+        String subject = uniqueSubject("route-gone");
+        assertEquals(HttpStatus.CREATED, enroll(subject, "Route Gone", "registrar-a", ORG_A).getStatusCode());
+        issueAndClaim(subject, CHART_A, "registrar-a", ORG_A);
+
+        // Old GET query-param route must not be the supported command (chartId would leak in URL).
+        ResponseEntity<String> oldGet = request(HttpMethod.GET,
+                "/api/v1/patient-identity/accounts/" + subject + "/access?chartId=" + CHART_A,
+                null, subject, ORG_A);
+        assertEquals(HttpStatus.METHOD_NOT_ALLOWED, oldGet.getStatusCode(), oldGet.getBody());
+
+        // POST body command is the supported route.
+        ResponseEntity<String> postBody = request(HttpMethod.POST,
+                "/api/v1/patient-identity/accounts/" + subject + "/access",
+                "{\"chartId\":\"" + CHART_A + "\"}", subject, ORG_A);
+        assertEquals(HttpStatus.OK, postBody.getStatusCode(), postBody.getBody());
+        assertEquals("true", postBody.getBody());
     }
 }

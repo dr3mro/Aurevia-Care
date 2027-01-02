@@ -29,11 +29,12 @@ import org.springframework.web.client.RestClient;
  * IAM-05 clause 3 proof through the real HTTP entry point: unlinking ends
  * future account access for the affected chart on the next protected request.
  *
- * <p>The assertion is an HTTP GET of the access endpoint after the unlink
- * command, so it exercises the append-only link event, the database current-link
- * fold and the injected domain service together. A negative case proves that an
- * unauthorised actor cannot end a verified relationship. All fixtures are
- * synthetic; the dedicated database is created and dropped by this class.</p>
+ * <p>The assertion is an HTTP POST to the access endpoint (chart identifier in
+ * the JSON body, never the URL) after the unlink command, so it exercises the
+ * append-only link event, the database current-link fold and the injected domain
+ * service together. A negative case proves that an unauthorised actor cannot
+ * end a verified relationship. All fixtures are synthetic; the dedicated
+ * database is created and dropped by this class.</p>
  */
 @Tag("integration")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -151,9 +152,9 @@ class UnlinkingImmediatelyEndsFutureAccountAccessAffectedTest {
     }
 
     private String access(String subject, String chartId) {
-        ResponseEntity<String> response = request(HttpMethod.GET,
-                "/api/v1/patient-identity/accounts/" + subject + "/access?chartId=" + chartId,
-                null, subject);
+        ResponseEntity<String> response = request(HttpMethod.POST,
+                "/api/v1/patient-identity/accounts/" + subject + "/access",
+                "{\"chartId\":\"" + chartId + "\"}", subject);
         assertEquals(HttpStatus.OK, response.getStatusCode(), response.getBody());
         return response.getBody();
     }

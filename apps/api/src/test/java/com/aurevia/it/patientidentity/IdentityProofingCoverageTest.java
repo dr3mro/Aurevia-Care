@@ -226,7 +226,8 @@ class IdentityProofingCoverageTest {
         verify(mockedService).reverify("patient.one", CHART, "reason");
 
         when(mockedService.hasAccess("patient.one", CHART)).thenReturn(true);
-        assertTrue(controller.hasAccess("patient.one", CHART));
+        assertTrue(controller.hasAccess("patient.one", new IdentityProofingController.AccessRequest(CHART)));
+        verify(mockedService).hasAccess("patient.one", CHART);
 
         when(mockedService.links("patient.one")).thenReturn(List.of());
         assertTrue(controller.links("patient.one").isEmpty());
@@ -319,5 +320,30 @@ class IdentityProofingCoverageTest {
         assertEquals(reverify.hashCode(),
                 new IdentityProofingController.ReverifyRequest("patient.one", CHART, "reason").hashCode());
         assertTrue(reverify.toString().contains("reason"));
+
+        var access = new IdentityProofingController.AccessRequest(CHART);
+        assertEquals(CHART, access.chartId());
+        assertEquals(access, new IdentityProofingController.AccessRequest(CHART));
+        assertEquals(access.hashCode(), new IdentityProofingController.AccessRequest(CHART).hashCode());
+        assertTrue(access.toString().contains(CHART));
+        assertNotEquals(access, new IdentityProofingController.AccessRequest("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"));
+    }
+
+    @Test
+    void noPatientIdentityRouteTakesChartIdAsQueryParam() throws Exception {
+        for (java.lang.reflect.Method method : IdentityProofingController.class.getDeclaredMethods()) {
+            for (java.lang.reflect.Parameter parameter : method.getParameters()) {
+                assertFalse(parameter.isAnnotationPresent(
+                                org.springframework.web.bind.annotation.RequestParam.class),
+                        "patient-identity route must not take chartId (or any param) as query parameter: "
+                                + method.getName());
+            }
+        }
+        java.lang.reflect.Method hasAccess = IdentityProofingController.class.getDeclaredMethod(
+                "hasAccess", String.class, IdentityProofingController.AccessRequest.class);
+        assertTrue(hasAccess.isAnnotationPresent(
+                org.springframework.web.bind.annotation.PostMapping.class));
+        assertFalse(hasAccess.isAnnotationPresent(
+                org.springframework.web.bind.annotation.GetMapping.class));
     }
 }

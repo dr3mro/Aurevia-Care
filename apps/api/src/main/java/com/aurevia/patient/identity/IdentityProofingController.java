@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -95,13 +94,16 @@ public class IdentityProofingController {
     /**
      * Check whether an account currently has verified access to a chart.
      *
+     * <p>The chart identifier is supplied in the request body (not the URL) so
+     * patient chart identifiers do not leak into access logs or proxies.</p>
+     *
      * @param subject account subject
-     * @param chartId patient chart identifier
+     * @param request access-check command carrying the chart identifier
      * @return access decision
      */
-    @GetMapping("/accounts/{subject}/access")
-    public boolean hasAccess(@PathVariable String subject, @RequestParam String chartId) {
-        return service.hasAccess(subject, chartId);
+    @PostMapping("/accounts/{subject}/access")
+    public boolean hasAccess(@PathVariable String subject, @RequestBody AccessRequest request) {
+        return service.hasAccess(subject, request.chartId());
     }
 
     /**
@@ -166,5 +168,15 @@ public class IdentityProofingController {
      * @return the immutable request
      */
     public record ReverifyRequest(String subject, String chartId, String reason) {
+    }
+
+    /**
+     * Access-check command carrying the chart identifier in the body so it is
+     * never placed in a URL.
+     *
+     * @param chartId patient chart identifier
+     * @return the immutable request
+     */
+    public record AccessRequest(String chartId) {
     }
 }
