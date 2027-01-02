@@ -563,9 +563,12 @@ describe('ClinicVisitPage WEB-09 conflicts, copy, and leave guard', () => {
     await waitFor(() =>
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Assign' }).disabled).toBe(false),
     );
-    const saved = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(saved);
-    expect(saved.defaultPrevented).toBe(false);
+    // The guard is removed in a passive effect, which can run after the new text is in the DOM.
+    await waitFor(() => {
+      const saved = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(saved);
+      expect(saved.defaultPrevented).toBe(false);
+    });
   });
 
   it('prevents double submission while a mutation is in flight', async () => {

@@ -390,7 +390,8 @@ CREDENTIALS = re.compile(
     re.I,
 )
 TEST_STEP = re.compile(
-    r"unittest|pytest|\bmvn\b|vitest|jest|npm (?:run )?test|check\.sh|verify|require every",
+    r"unittest|pytest|\bmvn\b|vitest|jest|npm (?:run )?test|check\.sh|verify|require every|"
+    r"tooling tests|canonical check",
     re.I,
 )
 QUOTA = re.compile(r"rate limit|quota|insufficient balance|budget", re.I)
@@ -693,6 +694,9 @@ ERROR_LINE = re.compile(
     r"\b(?:FAIL(?:ED)?|AssertionError|TypeError|ReferenceError|SyntaxError|Error:|error TS\d+|"
     r"ERROR|Exception|BUILD FAILURE|Tests? failed)\b|✗|×"
 )
+# unittest's own failure headline. Tooling tests also print the "FAIL ..." lines of the
+# checkers they exercise, so this headline names the real cause and those lines do not.
+UNITTEST_FAILURE = re.compile(r"^(?:FAIL|ERROR): \w+ \(")
 NOISE_LINE = re.compile(
     r"Process completed|exit code|\bLOG:|^\s*$|##\[(?:group|endgroup)\]"
 )
@@ -700,16 +704,20 @@ NOISE_LINE = re.compile(
 
 def first_error(log):
     """The first line of a failed log that names an error, without timestamp, colour codes or
-    numbers. It tells one cause from another when the same job and step fail for different reasons."""
+    numbers. It tells one cause from another when the same job and step fail for different reasons.
+    A unittest failure headline wins over earlier lines, which may be output of the code under test."""
+    first = ""
     for raw in (log or "").splitlines():
         line = re.sub(r"\x1b\[[0-9;]*m", "", raw)
         line = re.sub(
             r"^.*?\t\d{4}-\d\d-\d\dT[\d:.]+Z\s*", "", line
         )  # gh's "job<TAB>step<TAB>timestamp " prefix
         line = line.removeprefix("##[error]").strip()
-        if ERROR_LINE.search(line) and not NOISE_LINE.search(line):
+        if UNITTEST_FAILURE.match(line):
             return re.sub(r"\s+", " ", line)[:100]
-    return ""
+        if not first and ERROR_LINE.search(line) and not NOISE_LINE.search(line):
+            first = re.sub(r"\s+", " ", line)[:100]
+    return first
 
 
 # Signatures that name the tool which produced a log, in priority order.

@@ -16,7 +16,13 @@ afterEach(() => {
   clearRenderFailure();
 });
 
-function ThrowingChild({ fail }: { marker: string; fail?: boolean }): ReactNode {
+interface ThrowingChildProps {
+  /** Only passed in, never read: the boundary must not leak props into its fallback. */
+  marker: string;
+  fail?: boolean;
+}
+
+function ThrowingChild({ fail }: ThrowingChildProps): ReactNode {
   if (fail === false) {
     return <p>synthetic recovered child</p>;
   }

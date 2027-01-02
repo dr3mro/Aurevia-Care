@@ -452,6 +452,27 @@ class RunEventTests(unittest.TestCase):
         self.assertEqual(swarm.classify_failure(log, gate), "unknown")
         self.assertEqual(swarm.classify_failure(log, [("Publish", "Push the branch")]), "credentials")
 
+    def test_delivery_test_steps_are_not_a_credentials_failure(self):
+        log = "git push: permission denied\nFAIL: test_x\nProcess completed with exit code 1"
+        gate = ("Delivery gate", "Require every verification job to pass")
+        for step in (
+            "Tooling tests with the changed-line coverage gate",
+            "Staff web canonical check (typecheck, lint, size gate, 100% coverage)",
+        ):
+            with self.subTest(step=step):
+                self.assertEqual(swarm.classify_failure(log, [("Delivery", step), gate]), "unknown")
+
+    def test_first_error_prefers_the_unittest_headline_over_fixture_output(self):
+        log = (
+            "FAIL unreferenced-service: apps/api/src/main/java/com/x/NewService.java\n"
+            "FAIL: test_stack (test_integrate_stack.StackWorkflowTests.test_stack)\n"
+            "AssertionError: 180 != 120"
+        )
+        self.assertEqual(
+            swarm.first_error(log),
+            "FAIL: test_stack (test_integrate_stack.StackWorkflowTests.test_stack)",
+        )
+
     def test_test_output_is_not_a_quota_failure(self):
         log = "FAIL: test_budget_gate_allows_well_under_cap\nProcess completed with exit code 1"
         failed = [("Delivery tooling tests", "Run python3 -I -m unittest discover -s scripts/tests -q")]

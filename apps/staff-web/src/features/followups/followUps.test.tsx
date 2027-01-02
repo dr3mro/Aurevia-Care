@@ -595,9 +595,12 @@ describe('FollowUpsPanel unsaved guard and page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Suggest follow-up' }));
     await screen.findByText('2027-01-11');
 
-    const afterSave = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(afterSave);
-    expect(afterSave.defaultPrevented).toBe(false);
+    // The guard is removed in a passive effect, which can run after the new text is in the DOM.
+    await waitFor(() => {
+      const afterSave = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(afterSave);
+      expect(afterSave.defaultPrevented).toBe(false);
+    });
   });
 
   it('shows no-suggestion guidance initially', () => {
