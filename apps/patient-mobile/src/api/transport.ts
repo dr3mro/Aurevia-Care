@@ -9,13 +9,7 @@
 
 /** The distinct failure modes a patient screen can present. */
 export type TransportErrorKind =
-  | 'network'
-  | 'timeout'
-  | 'unauthenticated'
-  | 'forbidden'
-  | 'conflict'
-  | 'validation'
-  | 'server';
+  'network' | 'timeout' | 'unauthenticated' | 'forbidden' | 'conflict' | 'validation' | 'server';
 
 /** One server-reported field problem on an invalid command. */
 export interface FieldError {
@@ -79,18 +73,39 @@ export function asTransportError(
   return new TransportError(kind, {});
 }
 
-/** Supplies the current session credential immediately before each request. */
+/**
+ * Supplies the current session credential immediately before each request.
+ *
+ * Reading on demand (rather than caching) is why a revoked or cleared session
+ * takes effect on the next action instead of reusing a stale bearer token.
+ */
 export type TokenProvider = () => string | null | undefined | Promise<string | null | undefined>;
 
-/** Minimal response surface used by the transport; the platform fetch fits it. */
+/**
+ * Minimal response surface used by the transport; the platform fetch fits it.
+ *
+ * Keeping this narrow lets tests inject synthetic responses without a real
+ * network stack while preserving the status/header/json contract the transport
+ * relies on.
+ */
 export interface HttpResponse {
+  /** True when the HTTP status is in the 2xx range. */
   ok: boolean;
+  /** HTTP status code. */
   status: number;
+  /** Response headers; lookup is case-insensitive per Fetch semantics. */
   headers: { get(name: string): string | null };
+  /** Parse the response body as JSON. */
   json(): Promise<unknown>;
 }
 
-/** Injectable fetch seam so tests can supply synthetic responses. */
+/**
+ * Injectable fetch seam so tests can supply synthetic responses.
+ *
+ * @param url absolute request URL
+ * @param init request method, headers, body and abort signal
+ * @returns a response-shaped value
+ */
 export type FetchImpl = (url: string, init: RequestInit) => Promise<HttpResponse>;
 
 /** Configuration for one authenticated API transport. */
@@ -105,17 +120,51 @@ export interface TransportConfig {
   language?: string;
 }
 
-/** Versioned JSON operations exposed by the transport. */
+/**
+ * Versioned JSON operations exposed by the transport.
+ *
+ * Each operation authenticates, applies a bounded timeout, and throws a typed
+ * {@link TransportError} on failure so screens can render offline/expired/error
+ * states without inspecting raw response bodies.
+ */
 export interface Transport {
+  /**
+   * Issue an authenticated GET.
+   *
+   * @param path API path joined to the configured base URL
+   * @returns the parsed JSON body
+   * @throws TransportError on missing auth, network/timeout or non-ok status
+   */
   get<T = unknown>(path: string): Promise<T>;
+  /**
+   * Issue an authenticated POST with an optional JSON body and extra headers.
+   *
+   * Extra headers are caller-owned conditional controls (for example
+   * Idempotency-Key); reserved auth/correlation headers cannot be overridden.
+   *
+   * @param path API path joined to the configured base URL
+   * @param body JSON-serializable payload, or undefined for no body
+   * @param headers caller-supplied non-reserved headers
+   * @returns the parsed JSON body
+   * @throws TransportError on missing auth, network/timeout or non-ok status
+   */
   post<T = unknown>(
     path: string,
     body?: unknown,
     headers?: Readonly<Record<string, string>>,
   ): Promise<T>;
+  /**
+   * Issue an authenticated PUT with an optional JSON body.
+   *
+   * @param path API path joined to the configured base URL
+   * @param body JSON-serializable payload, or undefined for no body
+   * @returns the parsed JSON body
+   * @throws TransportError on missing auth, network/timeout or non-ok status
+   */
   put<T = unknown>(path: string, body?: unknown): Promise<T>;
 }
 
+/** Fully resolved transport configuration with defaults applied. */
 interface ResolvedConfig {
   baseUrl: string;
   getToken: TokenProvider;
@@ -123,6 +172,7 @@ interface ResolvedConfig {
   language: string;
 }
 
+/** Untrusted error-body shape; only structured fields are read from it. */
 interface ErrorBody {
   code?: unknown;
   fieldErrors?: unknown;
@@ -130,7 +180,13 @@ interface ErrorBody {
 
 const CORRELATION_HEADER = 'X-Correlation-Id';
 
-/** Header names the transport owns; callers may not supply any case variant. */
+/**
+ * Header names the transport owns; callers may not supply any case variant.
+ *
+ * WHY: authorization and correlation headers carry identity/tracing; allowing a
+ * caller-supplied override (even lower-cased) would let a forged credential or
+ * request id reach the server or logs.
+ */
 const RESERVED_HEADERS = new Set([
   'authorization',
   'x-correlation-id',
@@ -138,6 +194,7 @@ const RESERVED_HEADERS = new Set([
   'accept-language',
   'content-type',
 ]);
+/** Bounded deadline so a stalled network becomes a typed timeout, not a hung UI. */
 const TIMEOUT_MS = 15_000;
 const DEV_LOCALHOST = /^http:\/\/localhost(?::\d+)?(?:\/|$)/;
 /** Only bounded opaque identifiers are accepted from a response header. */

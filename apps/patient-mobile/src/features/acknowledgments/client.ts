@@ -1,4 +1,15 @@
-import { acknowledgeRevisionBound, EMPTY_FACTS, overdueInstructions, recordFirstViewOnce } from './facts';
+/**
+ * Synthetic authenticated client for MSG-05 instruction facts.
+ *
+ * Wraps pure fact transitions behind an auth gate so protected reads and
+ * commands fail closed when no OS-backed credential is present.
+ */
+import {
+  acknowledgeRevisionBound,
+  EMPTY_FACTS,
+  overdueInstructions,
+  recordFirstViewOnce,
+} from './facts';
 import type {
   AckResult,
   DeliveryFacts,
@@ -60,11 +71,19 @@ export function createMessageFactsClient(fixture: MessageFactsFixture): MessageF
       }
       const current = factsFor(instructionId);
       const updated = recordFirstViewOnce(
-        current, instructionId, revision, fixture.viewer, fixture.now,
+        current,
+        instructionId,
+        revision,
+        fixture.viewer,
+        fixture.now,
       );
       facts = { ...facts, [instructionId]: updated };
       const recorded = updated.firstView;
-      if (recorded === null || recorded.revision !== revision || recorded.viewer !== fixture.viewer) {
+      if (
+        recorded === null ||
+        recorded.revision !== revision ||
+        recorded.viewer !== fixture.viewer
+      ) {
         throw new Error('FIRST_VIEW_MISMATCH');
       }
       return recorded;
@@ -74,7 +93,11 @@ export function createMessageFactsClient(fixture: MessageFactsFixture): MessageF
       requireAuth();
       const view = findInstruction(instructionId);
       const result = acknowledgeRevisionBound(
-        view, factsFor(instructionId), revision, fixture.viewer, fixture.now,
+        view,
+        factsFor(instructionId),
+        revision,
+        fixture.viewer,
+        fixture.now,
       );
       if (result.ok) {
         facts = {
@@ -87,8 +110,10 @@ export function createMessageFactsClient(fixture: MessageFactsFixture): MessageF
 
     overdueInstructions(now: string): readonly InstructionView[] {
       requireAuth();
-      const visible = fixture.instructions.filter((item) =>
-        item.organizationId === fixture.organizationId && item.patientId === fixture.viewer);
+      const visible = fixture.instructions.filter(
+        (item) =>
+          item.organizationId === fixture.organizationId && item.patientId === fixture.viewer,
+      );
       return overdueInstructions(visible, facts, now);
     },
 

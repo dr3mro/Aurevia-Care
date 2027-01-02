@@ -104,12 +104,22 @@ export interface AppointmentListPageProps extends PatientPageProps {
   readonly statusNotices?: StatusNoticeSeam;
 }
 
-/** Stable emptiness test for a loaded list. */
+/**
+ * Stable emptiness test for a loaded list.
+ *
+ * @param rows loaded rows
+ * @returns true when there are no rows to render
+ */
 function isEmptyRows(rows: readonly unknown[]): boolean {
   return rows.length === 0;
 }
 
-/** Stable emptiness test for the conversation inbox projection. */
+/**
+ * Stable emptiness test for the conversation inbox projection.
+ *
+ * @param data loaded inbox projection
+ * @returns true when no conversations are present
+ */
 function isEmptyInbox(data: ConversationInboxData): boolean {
   return data.conversations.length === 0;
 }
@@ -129,9 +139,12 @@ const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 const readInsets = SafeArea.useSafeAreaInsets ?? ((): Insets => NO_INSETS);
 
 /**
- * Resolve the responsive inputs for one page from the current window. The
- * breakpoint rule is shared with `windowClassFor`, so rotation and
+ * Resolve the responsive inputs for one page from the current window.
+ *
+ * WHY: the breakpoint rule is shared with `windowClassFor`, so rotation and
  * split-screen classify a window exactly as they do elsewhere in the app.
+ *
+ * @returns current window class and safe-area insets
  */
 function usePageLayout(): { windowClass: WindowClass; insets: Insets } {
   const { width } = useWindowDimensions();
@@ -168,7 +181,12 @@ interface PatientPageFrameProps {
  * @param props page identifier, locale and existing page content
  * @returns the framed page
  */
-function PatientPageFrame({ pageId, locale, children, detail }: PatientPageFrameProps): React.JSX.Element {
+function PatientPageFrame({
+  pageId,
+  locale,
+  children,
+  detail,
+}: PatientPageFrameProps): React.JSX.Element {
   const { windowClass, insets } = usePageLayout();
   const large = windowClass === 'large';
   const rtl = locale === 'ar';
@@ -183,7 +201,8 @@ function PatientPageFrame({ pageId, locale, children, detail }: PatientPageFrame
           paddingStart: rtl ? insets.right : insets.left,
           paddingEnd: rtl ? insets.left : insets.right,
         },
-      ]}>
+      ]}
+    >
       <View testID={`${pageId}-column`} style={large ? styles.columnLarge : styles.column}>
         {large ? (
           <View testID={`${pageId}-panes`} style={rtl ? styles.panesRtl : styles.panes}>
@@ -231,7 +250,11 @@ export function AppointmentListPage({
   const writeClient = useMemo(
     () =>
       deviceClient ??
-      createDeviceWriteClient({ baseUrl: PATIENT_API_BASE_URL, fetchImpl: fetch, language: locale }),
+      createDeviceWriteClient({
+        baseUrl: PATIENT_API_BASE_URL,
+        fetchImpl: fetch,
+        language: locale,
+      }),
     [deviceClient, locale],
   );
   /** Only the host's tenant-scoped, active devices of this patient are offered. */
@@ -405,7 +428,8 @@ export function AppointmentListPage({
         isEmpty={isEmptyRows}
         emptyMessage={appText(locale, 'emptyAppointments')}
         messages={messages}
-        onSessionExpired={onSessionExpired}>
+        onSessionExpired={onSessionExpired}
+      >
         {(appointments) => {
           const visible = appointments.map((row) => confirmedRows[row.key] ?? row);
           const selected = visible.find((row) => row.id === selectedId);
@@ -481,10 +505,12 @@ export interface ReleasedReportsPageProps extends PatientPageProps {
 /**
  * Installed document handoff until a patient-document fetch route exists.
  *
- * The deployed report GET replies with an authorized reference, not bytes or a
- * signed URL, so this seam retains no document, checksum or clinical state. The
- * authorization is valid for the one confirmed action and must not outlive it;
- * a platform save action is a recorded dependency, not a local cache.
+ * WHY: the deployed report GET replies with an authorized reference, not bytes
+ * or a signed URL, so this seam retains no document, checksum or clinical state.
+ * The authorization is valid for the one confirmed action and must not outlive
+ * it; a platform save action is a recorded dependency, not a local cache.
+ *
+ * @param _authorization one-time download authorization (intentionally unused)
  */
 function deferredDocumentHandoff(_authorization: DownloadAuthorization): void {
   // The reference is consumed by the host's download surface in a later release.
@@ -539,7 +565,8 @@ export function ReleasedReportsPage({
         isEmpty={isEmptyRows}
         emptyMessage={appText(locale, 'emptyReports')}
         messages={messages}
-        onSessionExpired={onSessionExpired}>
+        onSessionExpired={onSessionExpired}
+      >
         {(reports) => (
           <ReleasedReportsScreen
             reports={reports}
@@ -554,7 +581,17 @@ export function ReleasedReportsPage({
   );
 }
 
-/** Messages tab root: one conversation inbox for the verified patient. */
+/**
+ * Messages tab root: one conversation inbox for the verified patient.
+ *
+ * Opening a thread loads its detail, marks it read with a versioned/idempotent
+ * command, and keeps the unread badge in sync with the server's read position.
+ * A 401 clears the session; other failures return to the inbox without leaking
+ * details.
+ *
+ * @param props transport, locale, organization/patient ids and session-expiry handler
+ * @returns the inbox (and on compact screens, the selected thread)
+ */
 export function ConversationInboxPage({
   transport,
   locale,
@@ -572,41 +609,49 @@ export function ConversationInboxPage({
     () => loadConversations(transport, organizationId),
     [transport, organizationId],
   );
-  const openConversation = useCallback(async (conversationId: string) => {
-    if (pending.current !== null || selected?.conversation.id === conversationId) {
-      return;
-    }
-    pending.current = conversationId;
-    try {
-      const detail = await loadConversationDetail(transport, organizationId, conversationId);
-      setSelected(detail);
-      // Use the authoritative read position from the reply: a concurrent staff
-      // message must stay visible rather than being hidden by a blanket zero.
-      const read = await markConversationRead(
-        transport, conversationId, detail.version, newCorrelationId());
-      const viewed = {
-        ...detail.conversation,
-        lastReadSequence: read.patientReadSequence,
-      };
-      setSelected({ conversation: viewed, version: read.version });
-      setReadPositions((current) => ({ ...current, [conversationId]: unreadCount(viewed) }));
-    } catch (error) {
-      const typed = asTransportError(error);
-      setSelected(null);
-      if (typed.kind === 'unauthenticated') {
-        onSessionExpired();
+  const openConversation = useCallback(
+    async (conversationId: string) => {
+      if (pending.current !== null || selected?.conversation.id === conversationId) {
+        return;
       }
-    } finally {
-      pending.current = null;
-    }
-  }, [transport, organizationId, onSessionExpired, selected?.conversation.id]);
+      pending.current = conversationId;
+      try {
+        const detail = await loadConversationDetail(transport, organizationId, conversationId);
+        setSelected(detail);
+        // Use the authoritative read position from the reply: a concurrent staff
+        // message must stay visible rather than being hidden by a blanket zero.
+        const read = await markConversationRead(
+          transport,
+          conversationId,
+          detail.version,
+          newCorrelationId(),
+        );
+        const viewed = {
+          ...detail.conversation,
+          lastReadSequence: read.patientReadSequence,
+        };
+        setSelected({ conversation: viewed, version: read.version });
+        setReadPositions((current) => ({ ...current, [conversationId]: unreadCount(viewed) }));
+      } catch (error) {
+        const typed = asTransportError(error);
+        setSelected(null);
+        if (typed.kind === 'unauthenticated') {
+          onSessionExpired();
+        }
+      } finally {
+        pending.current = null;
+      }
+    },
+    [transport, organizationId, onSessionExpired, selected?.conversation.id],
+  );
   const detail = selected ? (
     <View>
       {windowClass !== 'large' ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={screenText(locale, 'back')}
-          onPress={() => setSelected(null)}>
+          onPress={() => setSelected(null)}
+        >
           <Text>{screenText(locale, 'back')}</Text>
         </Pressable>
       ) : null}
@@ -624,7 +669,8 @@ export function ConversationInboxPage({
         isEmpty={isEmptyInbox}
         emptyMessage={appText(locale, 'emptyConversations')}
         messages={messages}
-        onSessionExpired={onSessionExpired}>
+        onSessionExpired={onSessionExpired}
+      >
         {(inbox) => (
           <ConversationInbox
             conversations={inbox.conversations}

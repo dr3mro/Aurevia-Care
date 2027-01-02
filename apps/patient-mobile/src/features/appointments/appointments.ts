@@ -1,3 +1,10 @@
+/**
+ * Pure projection helpers for the patient appointment list (PAT-01).
+ *
+ * These functions format server-owned appointment data for display without
+ * inventing status, time zone, or confirmation timestamps. They stay side-effect
+ * free so the same projection rules are testable and reusable across screens.
+ */
 import { tenantKey } from './tenancy';
 import type {
   Appointment,

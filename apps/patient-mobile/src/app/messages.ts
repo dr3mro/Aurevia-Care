@@ -46,7 +46,12 @@ export const appMessageKeys = [
 /** One application-level label key. */
 export type AppMessageKey = (typeof appMessageKeys)[number];
 
-/** Bilingual application labels with identical key sets. */
+/**
+ * Bilingual application labels with identical key sets.
+ *
+ * WHY: both locales are typed against the same key union so a missing Arabic or
+ * English label fails typecheck, preserving message-key parity (UX-01).
+ */
 const labels: Record<Locale, Record<AppMessageKey, string>> = {
   en: {
     appTitle: 'Aurevia Care',

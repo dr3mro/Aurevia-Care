@@ -1,3 +1,10 @@
+/**
+ * Tenant-scoped device registry helpers for appointment notifications (PAT-01).
+ *
+ * Filters, indexes, and updates device registrations so only the verified
+ * patient's active devices in the active organization can receive or revoke
+ * pushes. No provider token is logged or exposed.
+ */
 import { tenantKey } from './tenancy';
 import type {
   DeviceState,

@@ -1,3 +1,10 @@
+/**
+ * Patient screen for instruction receipt facts (MSG-05).
+ *
+ * Shows published instructions, records a first in-app view once per revision,
+ * and offers an explicit revision-bound receipt acknowledgment. The screen is
+ * presentational over already-fetched projections and never renders raw payloads.
+ */
 import React, { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -12,7 +19,8 @@ export const MESSAGE_FACT_LABELS = {
   pending: 'Acknowledgment requested',
   notRequested: 'No acknowledgment requested',
   withdrawn: 'Instruction withdrawn',
-  acknowledge: (revision: number): string => `Acknowledge receipt of instruction revision ${revision}`,
+  acknowledge: (revision: number): string =>
+    `Acknowledge receipt of instruction revision ${revision}`,
   revision: (revision: number): string => `Revision ${revision}`,
 } as const;
 
@@ -78,16 +86,20 @@ export function InstructionAcknowledgmentScreen({
     <View
       accessible
       accessibilityLabel={MESSAGE_FACT_LABELS.inbox}
-      style={[styles.container, { direction: isRTL ? 'rtl' : 'ltr' }]}>
+      // WHY: direction follows the active locale so Arabic reads right-to-left
+      // without hand-mirrored layout; row order comes from the native direction.
+      style={[styles.container, { direction: isRTL ? 'rtl' : 'ltr' }]}
+    >
       {instructions.map((instruction) => {
         const current = facts[instruction.id];
         const status = acknowledgmentStatus(instruction, current ?? EMPTY_FACTS, now);
         const acknowledged = status === 'acknowledged';
-        const canAcknowledge = !acknowledged
-          && status !== 'withdrawn'
-          && status !== 'not_requested'
-          && instruction.revision === instruction.latestRevision
-          && instruction.request?.revision === instruction.revision;
+        const canAcknowledge =
+          !acknowledged &&
+          status !== 'withdrawn' &&
+          status !== 'not_requested' &&
+          instruction.revision === instruction.latestRevision &&
+          instruction.request?.revision === instruction.revision;
         return (
           <View key={instruction.id} testID={`instruction-${instruction.id}`} style={styles.row}>
             <Text accessibilityRole="header">{instruction.title}</Text>
@@ -102,7 +114,8 @@ export function InstructionAcknowledgmentScreen({
                 accessibilityRole="button"
                 accessibilityLabel={MESSAGE_FACT_LABELS.acknowledge(instruction.revision)}
                 style={styles.button}
-                onPress={() => onAcknowledge(instruction.id, instruction.revision)}>
+                onPress={() => onAcknowledge(instruction.id, instruction.revision)}
+              >
                 <Text>{MESSAGE_FACT_LABELS.acknowledge(instruction.revision)}</Text>
               </Pressable>
             ) : null}
