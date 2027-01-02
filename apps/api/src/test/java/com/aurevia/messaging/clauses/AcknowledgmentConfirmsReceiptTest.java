@@ -65,7 +65,7 @@ class AcknowledgmentConfirmsReceiptTest {
     void setUp() {
         store = new InMemoryInstructionFactStore();
         InstructionFactService service = new InstructionFactService(store,
-                new InstructionFactActions(), Clock.fixed(NOW, ZoneOffset.UTC));
+                new InstructionFactActions(), instructionTransactions(), Clock.fixed(NOW, ZoneOffset.UTC));
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("synthetic-auth");
         mvc = MockMvcBuilders.standaloneSetup(new InstructionFactController(service))
@@ -191,5 +191,33 @@ class AcknowledgmentConfirmsReceiptTest {
                                                   String org) {
         return builder.header("X-Synthetic-Subject", subject)
                 .header("X-Active-Organization", org);
+    }
+
+    private static org.springframework.transaction.support.TransactionTemplate instructionTransactions() {
+        return new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
+                    @Override
+                    protected Object doGetTransaction() {
+                        return new Object();
+                    }
+
+                    @Override
+                    protected void doBegin(Object transaction,
+                            org.springframework.transaction.TransactionDefinition definition) {
+                        // No-op: the in-memory store is not a transactional resource.
+                    }
+
+                    @Override
+                    protected void doCommit(
+                            org.springframework.transaction.support.DefaultTransactionStatus status) {
+                        // No-op.
+                    }
+
+                    @Override
+                    protected void doRollback(
+                            org.springframework.transaction.support.DefaultTransactionStatus status) {
+                        // No-op.
+                    }
+                });
     }
 }

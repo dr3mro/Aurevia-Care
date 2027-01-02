@@ -603,4 +603,87 @@ class FinanceFlowTest {
                 "finance responses never expose the synthetic clinical marker");
         assertFalse(get(org, "finance-4444", id).getBody().contains(CLINICAL_MARKER));
     }
+
+    @Test
+    void concurrentDuplicateReferenceAcrossInvoicesReturnsConflictNotServerError() throws Exception {
+        String org = ORG_A;
+        String firstId = text(create(org, "finance-1111"), "/invoice/id");
+        String secondId = text(create(org, "finance-1111"), "/invoice/id");
+        assertEquals(HttpStatus.OK, issue(org, "finance-1111", firstId, 1).getStatusCode());
+        assertEquals(HttpStatus.OK, issue(org, "finance-1111", secondId, 1).getStatusCode());
+
+        String reference = "RACE-PAY-1";
+        String body = entryBody(100L, reference, null, null);
+        java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(2);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Future<ResponseEntity<String>> first = pool.submit(() -> {
+                ready.countDown();
+                start.await();
+                return postEntry(org, "finance-1111", "payments", firstId, 2, body);
+            });
+            java.util.concurrent.Future<ResponseEntity<String>> second = pool.submit(() -> {
+                ready.countDown();
+                start.await();
+                return postEntry(org, "finance-1111", "payments", secondId, 2, body);
+            });
+            assertTrue(ready.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            start.countDown();
+            ResponseEntity<String> firstResponse = first.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            ResponseEntity<String> secondResponse = second.get(30, java.util.concurrent.TimeUnit.SECONDS);
+
+            java.util.List<ResponseEntity<String>> responses = java.util.List.of(firstResponse, secondResponse);
+            long okCount = responses.stream().filter(r -> r.getStatusCode() == HttpStatus.OK).count();
+            long conflictCount = responses.stream().filter(r -> r.getStatusCode().value() == 409).count();
+            assertEquals(1, okCount, "exactly one concurrent post wins");
+            assertEquals(1, conflictCount, "the loser is rejected as a reference conflict");
+            ResponseEntity<String> conflict = responses.stream()
+                    .filter(r -> r.getStatusCode().value() == 409).findFirst().orElseThrow();
+            assertEquals("REFERENCE_CONFLICT", json(conflict).at("/code").asText());
+        } finally {
+            pool.shutdownNow();
+        }
+
+        JsonNode firstInvoice = json(get(org, "finance-1111", firstId));
+        JsonNode secondInvoice = json(get(org, "finance-1111", secondId));
+        int totalEntries = firstInvoice.at("/entries").size() + secondInvoice.at("/entries").size();
+        assertEquals(1, totalEntries, "the reference posts exactly one ledger entry");
+        int postedCount = 0;
+        if (firstInvoice.at("/entries").size() == 1) {
+            postedCount++;
+            assertEquals("100", firstInvoice.at("/invoice/paidMinor").asText());
+            assertEquals("1200", firstInvoice.at("/invoice/balanceMinor").asText());
+            assertEquals(reference, firstInvoice.at("/entries/0/reference").asText());
+            assertEquals("0", secondInvoice.at("/invoice/paidMinor").asText());
+            assertEquals("1300", secondInvoice.at("/invoice/balanceMinor").asText());
+        }
+        if (secondInvoice.at("/entries").size() == 1) {
+            postedCount++;
+            assertEquals("100", secondInvoice.at("/invoice/paidMinor").asText());
+            assertEquals("1200", secondInvoice.at("/invoice/balanceMinor").asText());
+            assertEquals(reference, secondInvoice.at("/entries/0/reference").asText());
+            assertEquals("0", firstInvoice.at("/invoice/paidMinor").asText());
+            assertEquals("1300", firstInvoice.at("/invoice/balanceMinor").asText());
+        }
+        assertEquals(1, postedCount, "only the winning invoice records the receipt-backed entry");
+        assertEquals(1, countLedgerEntries(org, reference), "the database stores one entry for the reference");
+    }
+
+    private static int countLedgerEntries(String org, String reference) throws Exception {
+        try (Connection connection = DriverManager.getConnection(URL, "aurevia_migrate", "")) {
+            connection.setAutoCommit(false);
+            bind(connection, org, "finance-" + suffix(org));
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT COUNT(*) FROM public.finance_ledger_entry WHERE reference = ?")) {
+                statement.setString(1, reference);
+                try (ResultSet result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    return result.getInt(1);
+                }
+            } finally {
+                connection.rollback();
+            }
+        }
+    }
 }

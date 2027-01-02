@@ -101,7 +101,7 @@ class PatientTwoUnitsAcceptanceTest extends FirstSliceFixture {
         attachmentStore = new InMemoryAttachmentStore();
         attachments = new AttachmentService(attachmentStore, clock());
         instructionStore = new InMemoryInstructionFactStore();
-        instructions = new InstructionFactService(instructionStore, new InstructionFactActions(), clock());
+        instructions = new InstructionFactService(instructionStore, new InstructionFactActions(), instructionTransactions(), clock());
 
         unitStore.addMember(CLINIC_A, PATIENT_SUBJECT, "patient", true);
         unitStore.addPatient(CLINIC_A, PATIENT);
@@ -220,4 +220,32 @@ class PatientTwoUnitsAcceptanceTest extends FirstSliceFixture {
     private UploadRequest pdf(String connectionId) {
         return new UploadRequest(connectionId, "notes.pdf", "application/pdf", "25504446", 128, CHECKSUM);
     }
+    private static org.springframework.transaction.support.TransactionTemplate instructionTransactions() {
+        return new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
+                    @Override
+                    protected Object doGetTransaction() {
+                        return new Object();
+                    }
+
+                    @Override
+                    protected void doBegin(Object transaction,
+                            org.springframework.transaction.TransactionDefinition definition) {
+                        // No-op: the in-memory store is not a transactional resource.
+                    }
+
+                    @Override
+                    protected void doCommit(
+                            org.springframework.transaction.support.DefaultTransactionStatus status) {
+                        // No-op.
+                    }
+
+                    @Override
+                    protected void doRollback(
+                            org.springframework.transaction.support.DefaultTransactionStatus status) {
+                        // No-op.
+                    }
+                });
+    }
+
 }

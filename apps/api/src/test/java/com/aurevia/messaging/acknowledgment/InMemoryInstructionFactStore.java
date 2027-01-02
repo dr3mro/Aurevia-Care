@@ -264,15 +264,31 @@ public class InMemoryInstructionFactStore implements InstructionFactStore {
     public FollowUp resolveFollowUp(String organizationId, String instructionId, int revision,
                                     String resolver, String reason, Instant resolvedAt) {
         String composite = revisionKey(organizationId, instructionId, revision);
-        FollowUp current = followUps.get(composite);
-        if (current == null) {
-            throw new IllegalStateException("no follow-up to resolve");
-        }
-        FollowUp resolved = new FollowUp(current.organizationId(), current.instructionId(),
-                current.revision(), current.unitId(), current.routedAt(), FollowUpState.RESOLVED,
-                resolver, resolvedAt, reason);
-        followUps.put(composite, resolved);
-        return resolved;
+        return java.util.Objects.requireNonNull(followUps.compute(composite, (key, current) -> {
+            if (current == null) {
+                throw new IllegalStateException("no follow-up to resolve");
+            }
+            if (current.state() == FollowUpState.RESOLVED) {
+                throw new IllegalStateException("follow-up is already resolved");
+            }
+            return new FollowUp(current.organizationId(), current.instructionId(),
+                    current.revision(), current.unitId(), current.routedAt(), FollowUpState.RESOLVED,
+                    resolver, resolvedAt, reason);
+        }), "resolved follow-up must be present");
+    }
+
+    /**
+     * Test support: remove a reserved idempotency digest to simulate a transaction
+     * rollback after a post-reserve failure. Production rollback is owned by the
+     * tenant-guarded JDBC transaction.
+     *
+     * @param organizationId active organization
+     * @param subject        authenticated caller
+     * @param action         action key
+     * @param clientId       caller-supplied idempotency key
+     */
+    void removeClientDigest(String organizationId, String subject, String action, String clientId) {
+        clientDigests.remove(key(organizationId, subject + "|" + action + "|" + clientId));
     }
 
     @Override

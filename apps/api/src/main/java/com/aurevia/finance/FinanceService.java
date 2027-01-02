@@ -5,12 +5,15 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aurevia.api.ApiException;
@@ -161,7 +164,7 @@ public class FinanceService {
         String approver = type == EntryType.PAYMENT
                 ? null : FinanceInputs.subject(request.approverSubject(), "approverSubject");
         String action = actionFor(type);
-        return execute(action, id, sink -> {
+        return execute(action, id, (sink, status) -> {
             Invoice current = repository.loadForUpdate(id).orElseThrow(notFound());
             String digest = FinanceInputs.digest(id, type, amount, current.currency(), reason, approver);
             var prior = repository.findByReference(reference);
@@ -214,11 +217,29 @@ public class FinanceService {
                 balance += amount;
             }
             InvoiceState target = targetState(balance, current.totalMinor());
-            long receiptNo = repository.nextReceiptNo();
-            repository.insertEntry(id, expectedVersion, type, amount, current.currency(),
-                    reference, reason, approver, receiptNo, digest);
-            // The locked row and matched version make this a safe compare-and-set.
-            repository.updateInvoice(id, expectedVersion, paid, refunded, credited, balance, target);
+            // A savepoint keeps the outer transaction usable after a concurrent
+            // duplicate-key race: rolling back restores the gap-free receipt counter
+            // and the locked invoice row so the losing thread can re-read the winner.
+            Object savepoint = status.createSavepoint();
+            try {
+                long receiptNo = repository.nextReceiptNo();
+                repository.insertEntry(id, expectedVersion, type, amount, current.currency(),
+                        reference, reason, approver, receiptNo, digest);
+                // The locked row and matched version make this a safe compare-and-set.
+                repository.updateInvoice(id, expectedVersion, paid, refunded, credited, balance, target);
+            } catch (DuplicateKeyException duplicate) {
+                status.rollbackToSavepoint(savepoint);
+                Replay raced = repository.findByReference(reference).orElseThrow(() -> duplicate);
+                if (!raced.digest().equals(digest)) {
+                    conflict(sink, action, id, 409, "REFERENCE_CONFLICT",
+                            "the reference was used with a different payload");
+                    return null;
+                }
+                // A durable replay reuses the original outcome: no second entry,
+                // no second receipt and no change to the committed balance.
+                success(action + "_REPLAY", id);
+                return view(id);
+            }
             success(action, id);
             return view(id);
         });
@@ -391,6 +412,21 @@ public class FinanceService {
     }
 
     private <T> T execute(String action, String resourceId, Function<Sink, T> work) {
+        return execute(action, resourceId, (sink, status) -> work.apply(sink));
+    }
+
+    /**
+     * Run a command inside one tenant-guarded transaction, passing the transaction
+     * status so callers can create a savepoint for race-safe duplicate handling.
+     *
+     * @param action     authoritative action name
+     * @param resourceId resource identifier recorded in audit
+     * @param work       guarded work that may record a durable failure on the sink
+     * @param <T>        result type
+     * @return the committed result
+     * @throws ApiException on denial or a recorded durable failure
+     */
+    private <T> T execute(String action, String resourceId, BiFunction<Sink, TransactionStatus, T> work) {
         Sink sink = new Sink();
         T value = transactions.execute(status -> {
             TenantContext context = context();
@@ -399,7 +435,7 @@ public class FinanceService {
                 sink.failure = denial;
                 return null;
             }
-            return work.apply(sink);
+            return work.apply(sink, status);
         });
         if (sink.failure != null) {
             throw sink.failure;
