@@ -2675,10 +2675,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Has Access (GET /api/v1/patient-identity/accounts/{subject}/access) */
-        get: operations["identityproofinghasaccess"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** Has Access (POST /api/v1/patient-identity/accounts/{subject}/access) */
+        post: operations["identityproofinghasaccess"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8288,7 +8288,7 @@ export interface components {
         IdentityProofingEnrollView: {
             [key: string]: unknown;
         };
-        /** @description Synthetic response projection for GET /api/v1/patient-identity/accounts/{subject}/access. */
+        /** @description Synthetic response projection for POST /api/v1/patient-identity/accounts/{subject}/access. */
         IdentityProofingHasAccessView: {
             [key: string]: unknown;
         };
@@ -15490,23 +15490,27 @@ export interface operations {
     };
     identityproofinghasaccess: {
         parameters: {
-            query?: {
-                chartId?: string;
-            };
+            query?: never;
             header: {
                 /** @description Explicit active organization UUID; membership is verified server-side. */
                 "X-Active-Organization": components["parameters"]["ActiveOrganization"];
                 /** @description Generated and echoed when absent. */
                 "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Opaque client retry key for state-changing commands; the owning service applies replay safety where the command supports it. */
+                "Idempotency-Key"?: components["parameters"]["RetryKey"];
             };
             path: {
                 subject: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApiCommand"];
+            };
+        };
         responses: {
-            /** @description Successful get response */
+            /** @description Successful post response */
             200: {
                 headers: {
                     [name: string]: unknown;
