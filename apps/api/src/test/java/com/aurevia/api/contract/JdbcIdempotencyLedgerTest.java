@@ -1,5 +1,6 @@
 package com.aurevia.api.contract;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -83,16 +84,28 @@ class JdbcIdempotencyLedgerTest {
     @Test
     void anUnknownKeyProceedsWhenTheQueryReturnsNoRow() {
         rows(List.of());
+        when(jdbc.update(anyString(), any(MapSqlParameterSource.class))).thenReturn(1, 1);
 
         ResponseResolution resolution = store.evaluate(scope, key, digest);
 
         assertEquals(Decision.PROCEED, resolution.decision());
         assertNull(resolution.response());
+        ArgumentCaptor<SqlParameterSource> bound = ArgumentCaptor.forClass(SqlParameterSource.class);
+        verify(jdbc, times(2)).update(anyString(), bound.capture());
+        SqlParameterSource insert = bound.getAllValues().get(1);
+        assertEquals(scope.command(), insert.getValue("command"));
+        assertEquals(digest.hex(), insert.getValue("requestHash"));
+        assertEquals(JdbcIdempotencyLedger.CLAIM_BODY, insert.getValue("body"));
+        assertEquals(JdbcIdempotencyLedger.CLAIM_STATUS_CODE, insert.getValue("statusCode"));
+        Timestamp created = (Timestamp) insert.getValue("createdAt");
+        Timestamp expires = (Timestamp) insert.getValue("expiresAt");
+        assertEquals(created.toInstant().plus(JdbcIdempotencyLedger.CLAIM_TTL), expires.toInstant());
     }
 
     @Test
     void theCommandIsBoundToTheKeyOnEveryLookup() {
         rows(List.of());
+        when(jdbc.update(anyString(), any(MapSqlParameterSource.class))).thenReturn(1, 1);
 
         store.evaluate(scope, key, digest);
 
@@ -157,5 +170,135 @@ class JdbcIdempotencyLedgerTest {
         ResponseResolution resolution = store.evaluate(scope, key, digest);
 
         assertEquals("", resolution.response().body());
+    }
+
+    @Test
+    void anExpiredClaimCanBeReclaimed() {
+        // Expired rows are excluded by SELECT (expires_at > now) and purged; a missing active row is reclaimed.
+        rows(List.of());
+        when(jdbc.update(anyString(), any(MapSqlParameterSource.class))).thenReturn(1, 1);
+
+        ResponseResolution resolution = store.evaluate(scope, key, digest);
+
+        assertEquals(Decision.PROCEED, resolution.decision());
+        assertNull(resolution.response());
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<SqlParameterSource> bound = ArgumentCaptor.forClass(SqlParameterSource.class);
+        verify(jdbc, times(2)).update(sql.capture(), bound.capture());
+        assertTrue(sql.getAllValues().get(0).contains("DELETE FROM public.idempotency_record"),
+                "expired rows must be purged before claiming");
+        assertTrue(sql.getAllValues().get(1).contains("INSERT INTO public.idempotency_record"),
+                "a fresh claim must be inserted after the expired row is gone");
+        assertEquals(JdbcIdempotencyLedger.CLAIM_BODY, bound.getAllValues().get(1).getValue("body"));
+    }
+
+    @Test
+    void anInProgressClaimConflicts() {
+        rows(List.of(new JdbcIdempotencyLedger.Row(digest.hex(), JdbcIdempotencyLedger.CLAIM_STATUS_CODE,
+                JdbcIdempotencyLedger.CLAIM_BODY)));
+
+        ResponseResolution resolution = store.evaluate(scope, key, digest);
+
+        assertEquals(Decision.CONFLICT, resolution.decision());
+        assertNull(resolution.response());
+    }
+
+    @Test
+    void storeCompletesClaimAndReleaseDeletesClaim() {
+        when(jdbc.update(anyString(), any(MapSqlParameterSource.class))).thenReturn(1, 1);
+
+        store.store(scope, key, digest, new StoredResponse(201, OUTCOME));
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<SqlParameterSource> bound = ArgumentCaptor.forClass(SqlParameterSource.class);
+        verify(jdbc, times(2)).update(sql.capture(), bound.capture());
+        assertTrue(sql.getAllValues().get(0).contains("DELETE FROM public.idempotency_record"));
+        assertTrue(sql.getAllValues().get(0).contains("response_body = CAST(:claimBody AS jsonb)"));
+        assertEquals(JdbcIdempotencyLedger.CLAIM_BODY, bound.getAllValues().get(0).getValue("claimBody"));
+        assertEquals(digest.hex(), bound.getAllValues().get(0).getValue("requestHash"));
+        assertTrue(sql.getAllValues().get(1).contains("INSERT INTO public.idempotency_record"));
+        assertEquals(201, bound.getAllValues().get(1).getValue("statusCode"));
+        assertEquals(OUTCOME, bound.getAllValues().get(1).getValue("body"));
+
+        org.mockito.Mockito.reset(jdbc);
+        when(jdbc.update(anyString(), any(MapSqlParameterSource.class))).thenReturn(1);
+
+        store.release(scope, key, digest);
+
+        ArgumentCaptor<String> releaseSql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<SqlParameterSource> releaseBound = ArgumentCaptor.forClass(SqlParameterSource.class);
+        verify(jdbc, times(1)).update(releaseSql.capture(), releaseBound.capture());
+        assertTrue(releaseSql.getValue().contains("DELETE FROM public.idempotency_record"));
+        assertTrue(releaseSql.getValue().contains("response_body = CAST(:claimBody AS jsonb)"));
+        assertEquals(JdbcIdempotencyLedger.CLAIM_BODY, releaseBound.getValue().getValue("claimBody"));
+        assertEquals(digest.hex(), releaseBound.getValue().getValue("requestHash"));
+        assertEquals(scope.command(), releaseBound.getValue().getValue("command"));
+    }
+
+    @Test
+    void aLostClaimInsertRaceReSelectsTheWinningClaimAsConflict() {
+        when(jdbc.update(anyString(), any(MapSqlParameterSource.class))).thenReturn(1, 0);
+        doReturn(List.of(), List.of(new JdbcIdempotencyLedger.Row(digest.hex(),
+                JdbcIdempotencyLedger.CLAIM_STATUS_CODE, JdbcIdempotencyLedger.CLAIM_BODY)))
+                .when(jdbc).query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class));
+
+        ResponseResolution resolution = store.evaluate(scope, key, digest);
+
+        assertEquals(Decision.CONFLICT, resolution.decision());
+        assertNull(resolution.response());
+    }
+
+    @Test
+    void aLostClaimInsertRaceReSelectsACompletedResponseAsReplay() {
+        when(jdbc.update(anyString(), any(MapSqlParameterSource.class))).thenReturn(1, 0);
+        doReturn(List.of(), List.of(new JdbcIdempotencyLedger.Row(digest.hex(), 201, OUTCOME)))
+                .when(jdbc).query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class));
+
+        ResponseResolution resolution = store.evaluate(scope, key, digest);
+
+        assertEquals(Decision.REPLAY, resolution.decision());
+        assertNotNull(resolution.response());
+        assertEquals(201, resolution.response().statusCode());
+    }
+
+    @Test
+    void aLostClaimInsertRaceWithDifferentDigestConflicts() {
+        when(jdbc.update(anyString(), any(MapSqlParameterSource.class))).thenReturn(1, 0);
+        doReturn(List.of(), List.of(new JdbcIdempotencyLedger.Row("b".repeat(64), 201, OUTCOME)))
+                .when(jdbc).query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class));
+
+        ResponseResolution resolution = store.evaluate(scope, key, digest);
+
+        assertEquals(Decision.CONFLICT, resolution.decision());
+        assertNull(resolution.response());
+    }
+
+    @Test
+    void aLostClaimInsertRaceWithEmptyReSelectConflicts() {
+        when(jdbc.update(anyString(), any(MapSqlParameterSource.class))).thenReturn(1, 0);
+        doReturn(List.of(), List.of())
+                .when(jdbc).query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class));
+
+        ResponseResolution resolution = store.evaluate(scope, key, digest);
+
+        assertEquals(Decision.CONFLICT, resolution.decision());
+        assertNull(resolution.response());
+    }
+
+    @Test
+    void defaultReleaseIsANoOp() {
+        IdempotencyResponseStore noOpStore = new IdempotencyResponseStore() {
+            @Override
+            public ResponseResolution evaluate(Scope scope, IdempotencyKey key, RequestDigest digest) {
+                return new ResponseResolution(Decision.PROCEED, null);
+            }
+
+            @Override
+            public void store(Scope scope, IdempotencyKey key, RequestDigest digest, StoredResponse response) {
+                // no-op
+            }
+        };
+
+        assertDoesNotThrow(() -> noOpStore.release(scope, key, digest));
     }
 }
