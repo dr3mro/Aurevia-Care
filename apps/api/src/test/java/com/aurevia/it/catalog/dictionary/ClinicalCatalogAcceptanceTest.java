@@ -11,15 +11,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
 import com.aurevia.catalog.dictionary.Approval;
 import com.aurevia.catalog.dictionary.CatalogVersion;
-import com.aurevia.catalog.dictionary.ClinicalDictionaryService;
-import com.aurevia.catalog.dictionary.DiagnosisCatalogService;
+import com.aurevia.catalog.dictionary.ClinicalCatalogController;
 import com.aurevia.catalog.dictionary.DiagnosisCode;
 import com.aurevia.catalog.dictionary.DictionaryField;
 import com.aurevia.catalog.dictionary.Direction;
@@ -35,47 +33,20 @@ import com.aurevia.catalog.dictionary.UiLocale;
 /**
  * Acceptance-level backend evidence for CLN-03, CLN-04, PRD-05 and UX-01.
  *
- * <p>All fixtures are synthetic. These tests exercise the domain services through
- * their public entry points and cover the boundary validation, governance fold,
- * mapping preservation and bidirectional/time data contracts owned by this slice.
- * Client-only rendering, real authentication, database persistence and tenant
- * policy belong to other layers and are deliberately not asserted here.</p>
+ * <p>All fixtures are synthetic. This class covers the domain value-object and
+ * contract rules that do not require Spring wiring: market mapping preservation,
+ * locale/direction, mixed-script isolation, measurement/time formatting and
+ * catalog-version invariants. The service-backed governance, null-entry rejection
+ * and no-allocation-on-reject acceptance cases are proven through
+ * {@link com.aurevia.catalog.dictionary.ClinicalCatalogController} with Spring
+ * wiring, RLS and a real PostgreSQL store in
+ * {@link ClinicalCatalogHttpIntegrationTest}.</p>
  */
 class ClinicalCatalogAcceptanceTest {
 
-    private static final String DICTIONARY_KEY = "intake_dictionary";
-    private static final String CATALOG_KEY = "diagnosis_catalog";
-
     private final MixedScriptSupport mixedScript = new MixedScriptSupport();
 
-    // --- Boundary validation (trust boundary: an entries list supplied by a caller) ---
-
-    @Test
-    void defineRejectsNullDictionaryEntryWithoutAllocatingAVersion() {
-        ClinicalDictionaryService service = new ClinicalDictionaryService();
-        List<DictionaryField> entries = new ArrayList<>();
-        entries.add(null);
-
-        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> service.define(DICTIONARY_KEY, entries, "author-1"));
-        assertEquals("entry must not be null", error.getMessage());
-        assertTrue(service.history(DICTIONARY_KEY).isEmpty());
-        assertNull(service.effective(DICTIONARY_KEY));
-    }
-
-    @Test
-    void defineRejectsNullCatalogEntryWithoutAllocatingAVersion() {
-        DiagnosisCatalogService service = new DiagnosisCatalogService();
-        List<DiagnosisCode> entries = new ArrayList<>();
-        entries.add(null);
-
-        assertThrows(IllegalArgumentException.class,
-                () -> service.define(CATALOG_KEY, entries, "author-1"));
-        assertTrue(service.history(CATALOG_KEY).isEmpty());
-        assertNull(service.effective(CATALOG_KEY));
-    }
-
-    // --- CLN-03 / CLN-04: market mapping, governance approval and preserved history ---
+    // --- CLN-03 / CLN-04: market mapping preserves original code and text ---
 
     @Test
     void marketMappingAddsAnEntryWithoutRewritingTheOriginalCodeOrText() {
@@ -93,51 +64,55 @@ class ClinicalCatalogAcceptanceTest {
     }
 
     @Test
-    void governanceApprovalRequiresADistinctNamedReviewerAndOnlyApprovedVersionsAreEffective() {
-        ClinicalDictionaryService service = new ClinicalDictionaryService();
-        List<DictionaryField> fields = List.of(new DictionaryField(
-                "chief_concern", new LocalizedText("Chief concern", "en"),
+    void defineDictionaryRequestRejectsNullListAndDefensivelyCopies() {
+        IllegalArgumentException nullList = assertThrows(IllegalArgumentException.class,
+                () -> new ClinicalCatalogController.DefineDictionaryRequest(null));
+        assertEquals("fields are required", nullList.getMessage());
+
+        List<DictionaryField> entries = new java.util.ArrayList<>();
+        entries.add(new DictionaryField("chief_concern", new LocalizedText("Chief concern", "en"),
                 Requiredness.REQUIRED, List.of()));
+        ClinicalCatalogController.DefineDictionaryRequest request =
+                new ClinicalCatalogController.DefineDictionaryRequest(entries);
+        entries.clear();
+        assertEquals(1, request.fields().size());
+        assertEquals("chief_concern", request.fields().get(0).code());
+        assertThrows(UnsupportedOperationException.class, () -> request.fields().clear());
 
-        int version = service.define(DICTIONARY_KEY, fields, "author-1");
-        assertEquals(1, version);
-        assertNull(service.effective(DICTIONARY_KEY));
-
-        assertThrows(IllegalArgumentException.class, () -> service.approve(
-                DICTIONARY_KEY, version, new Approval("author-1", "2026-11-19T00:00:00Z", null)));
-
-        CatalogVersion<DictionaryField> approved = service.approve(DICTIONARY_KEY, version,
-                new Approval("reviewer-1", "2026-11-19T01:00:00Z", "clinical governance approval"));
-        assertTrue(approved.isApproved());
-        assertEquals(1, service.effective(DICTIONARY_KEY).version());
-
-        int second = service.define(DICTIONARY_KEY, fields, "author-1");
-        assertEquals(2, second);
-        assertEquals(1, service.effective(DICTIONARY_KEY).version());
-        service.approve(DICTIONARY_KEY, second,
-                new Approval("reviewer-2", "2026-11-19T02:00:00Z", null));
-        assertEquals(2, service.effective(DICTIONARY_KEY).version());
-
-        List<CatalogVersion<DictionaryField>> history = service.history(DICTIONARY_KEY);
-        assertEquals(2, history.size());
-        assertEquals("Chief concern", history.get(0).entries().get(0).label().text());
+        List<DictionaryField> nullEntry = new java.util.ArrayList<>();
+        nullEntry.add(null);
+        ClinicalCatalogController.DefineDictionaryRequest nullRequest =
+                new ClinicalCatalogController.DefineDictionaryRequest(nullEntry);
+        nullEntry.set(0, new DictionaryField("mutated", new LocalizedText("mutated", "en"),
+                Requiredness.OPTIONAL, List.of()));
+        assertEquals(1, nullRequest.fields().size());
+        assertNull(nullRequest.fields().get(0));
+        assertThrows(UnsupportedOperationException.class, () -> nullRequest.fields().clear());
     }
 
     @Test
-    void searchReadsOnlyTheApprovedVersionAndNeverMutatesTheStoredSpellings() {
-        DiagnosisCatalogService service = new DiagnosisCatalogService();
-        DiagnosisCode original = new DiagnosisCode("R51", new LocalizedText(" Headache ", "en"), null, null);
-        service.define(CATALOG_KEY, List.of(original), "author-1");
-        assertTrue(service.search(CATALOG_KEY, "head").isEmpty());
+    void defineDiagnosisRequestRejectsNullListAndDefensivelyCopies() {
+        IllegalArgumentException nullList = assertThrows(IllegalArgumentException.class,
+                () -> new ClinicalCatalogController.DefineDiagnosisRequest(null));
+        assertEquals("codes are required", nullList.getMessage());
 
-        service.approve(CATALOG_KEY, 1,
-                new Approval("reviewer-1", "2026-11-19T00:00:00Z", null));
-        List<DiagnosisCode> found = service.search(CATALOG_KEY, "head");
-        assertEquals(1, found.size());
-        assertEquals("R51", found.get(0).code());
-        assertEquals(" Headache ", found.get(0).originalText().text());
-        assertTrue(service.search(CATALOG_KEY, " ").isEmpty());
-        assertTrue(service.search(CATALOG_KEY, null).isEmpty());
+        List<DiagnosisCode> entries = new java.util.ArrayList<>();
+        entries.add(new DiagnosisCode("R51", new LocalizedText("Headache", "en"), null, null));
+        ClinicalCatalogController.DefineDiagnosisRequest request =
+                new ClinicalCatalogController.DefineDiagnosisRequest(entries);
+        entries.clear();
+        assertEquals(1, request.codes().size());
+        assertEquals("R51", request.codes().get(0).code());
+        assertThrows(UnsupportedOperationException.class, () -> request.codes().clear());
+
+        List<DiagnosisCode> nullEntry = new java.util.ArrayList<>();
+        nullEntry.add(null);
+        ClinicalCatalogController.DefineDiagnosisRequest nullRequest =
+                new ClinicalCatalogController.DefineDiagnosisRequest(nullEntry);
+        nullEntry.set(0, new DiagnosisCode("X99", new LocalizedText("mutated", "en"), null, null));
+        assertEquals(1, nullRequest.codes().size());
+        assertNull(nullRequest.codes().get(0));
+        assertThrows(UnsupportedOperationException.class, () -> nullRequest.codes().clear());
     }
 
     // --- PRD-05 / UX-01: RTL direction, mixed-script text, measurement and time ---

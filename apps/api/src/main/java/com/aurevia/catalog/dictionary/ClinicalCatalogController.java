@@ -1,7 +1,10 @@
 package com.aurevia.catalog.dictionary;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -182,19 +185,36 @@ public final class ClinicalCatalogController {
      */
     public record DefineDictionaryRequest(List<DictionaryField> fields) {
         /**
-         * Freeze the field list.
+         * Validate and freeze the field list.
+         *
+         * <p>The list itself must be present; null elements are left for domain validation so
+         * JSON binding does not turn them into a malformed-request error before the controller
+         * and service can map them to the invalid-input contract. The list is defensively copied
+         * with {@link java.util.List#copyOf(java.util.Collection)} when elements are present and valid.</p>
+         *
+         * @throws IllegalArgumentException when the field list is null
          */
         public DefineDictionaryRequest {
-            fields = List.copyOf(fields);
+            if (fields == null) {
+                throw new IllegalArgumentException("fields are required");
+            }
+            if (fields.stream().anyMatch(Objects::isNull)) {
+                fields = Collections.unmodifiableList(new ArrayList<>(fields));
+            } else {
+                fields = List.copyOf(fields);
+            }
         }
 
         /**
-         * Return an immutable copy of the fields.
+         * Return an immutable defensive copy of the fields.
          *
          * @return the fields
          */
         @Override
         public List<DictionaryField> fields() {
+            if (fields.stream().anyMatch(Objects::isNull)) {
+                return Collections.unmodifiableList(new ArrayList<>(fields));
+            }
             return List.copyOf(fields);
         }
     }
@@ -207,19 +227,36 @@ public final class ClinicalCatalogController {
      */
     public record DefineDiagnosisRequest(List<DiagnosisCode> codes) {
         /**
-         * Freeze the code list.
+         * Validate and freeze the code list.
+         *
+         * <p>The list itself must be present; null elements are left for domain validation so
+         * JSON binding does not turn them into a malformed-request error before the controller
+         * and service can map them to the invalid-input contract. The list is defensively copied
+         * with {@link java.util.List#copyOf(java.util.Collection)} when elements are present and valid.</p>
+         *
+         * @throws IllegalArgumentException when the code list is null
          */
         public DefineDiagnosisRequest {
-            codes = List.copyOf(codes);
+            if (codes == null) {
+                throw new IllegalArgumentException("codes are required");
+            }
+            if (codes.stream().anyMatch(Objects::isNull)) {
+                codes = Collections.unmodifiableList(new ArrayList<>(codes));
+            } else {
+                codes = List.copyOf(codes);
+            }
         }
 
         /**
-         * Return an immutable copy of the codes.
+         * Return an immutable defensive copy of the codes.
          *
          * @return the codes
          */
         @Override
         public List<DiagnosisCode> codes() {
+            if (codes.stream().anyMatch(Objects::isNull)) {
+                return Collections.unmodifiableList(new ArrayList<>(codes));
+            }
             return List.copyOf(codes);
         }
     }
