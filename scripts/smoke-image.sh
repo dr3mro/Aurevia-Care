@@ -11,7 +11,7 @@ address=$(docker port "$container" 8080/tcp)
 wait_for_stack() {
   for ((attempt=0; attempt<30; attempt++)); do
     if body=$(curl -fsS --max-time 2 "http://$address/health.txt" 2>/dev/null) && [[ "$body" == 'aurevia bootstrap ready' ]]; then
-      docker exec "$container" psql -h 127.0.0.1 -U postgres -d aurevia_test -Atqc 'SELECT 1' | grep -qx 1
+      [[ "$(docker exec "$container" psql -h 127.0.0.1 -U postgres -d aurevia_test -Atqc 'SELECT 1')" == '1' ]]
       return 0
     fi
     sleep 1
@@ -25,4 +25,4 @@ docker exec "$container" psql -h 127.0.0.1 -U postgres -d aurevia_test -qc 'CREA
 docker restart "$container" >/dev/null
 address=$(docker port "$container" 8080/tcp)
 wait_for_stack
-docker exec "$container" psql -h 127.0.0.1 -U postgres -d aurevia_test -Atqc "SELECT to_regclass('public.restart_probe') IS NULL" | grep -qx t
+[[ "$(docker exec "$container" psql -h 127.0.0.1 -U postgres -d aurevia_test -Atqc "SELECT to_regclass('public.restart_probe') IS NULL")" == "t" ]]
