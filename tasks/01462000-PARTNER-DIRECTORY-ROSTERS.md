@@ -1,5 +1,4 @@
-- [-] PARTNER-DIRECTORY-ROSTERS · Referral partner directory and coverage rosters (API and staff web)
-  - agent: swarm-2
+- [ ] PARTNER-DIRECTORY-ROSTERS · Referral partner directory and coverage rosters (API and staff web)
   - attempts: 5
   - priority: high
   - requirements: ADM-01, XCH-05, MSG-06
