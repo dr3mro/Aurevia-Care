@@ -158,7 +158,7 @@ jobs:
       - uses: ./.github/actions/setup-tooling-python
       - name: Merge each PR locally and gate it without credentials
         id: candidate
-        timeout-minutes: 120
+        timeout-minutes: 180
         env:
           # Read-only token for listing PR heads only. No SWARM_TOKEN and no NVD key:
           # OWASP scans the restored cache and still fails on CVSS >= 7.
