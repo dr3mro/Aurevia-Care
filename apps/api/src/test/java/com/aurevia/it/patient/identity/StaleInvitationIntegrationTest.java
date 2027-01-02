@@ -139,9 +139,9 @@ class StaleInvitationIntegrationTest {
     }
 
     private String access(String subject) {
-        ResponseEntity<String> response = request(HttpMethod.GET,
-                "/api/v1/patient-identity/accounts/" + subject + "/access?chartId=" + CHART,
-                null, subject);
+        ResponseEntity<String> response = request(HttpMethod.POST,
+                "/api/v1/patient-identity/accounts/" + subject + "/access",
+                "{\"chartId\":\"" + CHART + "\"}", subject);
         assertEquals(HttpStatus.OK, response.getStatusCode(), response.getBody());
         return response.getBody();
     }

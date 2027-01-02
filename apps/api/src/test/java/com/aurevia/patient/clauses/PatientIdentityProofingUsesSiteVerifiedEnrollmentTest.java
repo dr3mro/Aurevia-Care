@@ -178,9 +178,9 @@ class PatientIdentityProofingUsesSiteVerifiedEnrollmentTest {
 
     /** Read the current verified-access decision for a patient account. */
     private String access(String subject, String organization) {
-        ResponseEntity<String> response = request(HttpMethod.GET,
-                "/api/v1/patient-identity/accounts/" + subject + "/access?chartId=" + CHART,
-                null, subject, organization);
+        ResponseEntity<String> response = request(HttpMethod.POST,
+                "/api/v1/patient-identity/accounts/" + subject + "/access",
+                "{\"chartId\":\"" + CHART + "\"}", subject, organization);
         assertEquals(HttpStatus.OK, response.getStatusCode(), response.getBody());
         return response.getBody();
     }
@@ -284,9 +284,9 @@ class PatientIdentityProofingUsesSiteVerifiedEnrollmentTest {
         assertEquals(HttpStatus.FORBIDDEN, reverify(subject, ORG, "registrar-a").getStatusCode(),
                 "reception may enrol and invite but must not re-verify");
         assertEquals(HttpStatus.FORBIDDEN,
-                request(HttpMethod.GET,
-                        "/api/v1/patient-identity/accounts/" + subject + "/access?chartId=" + CHART,
-                        null, "registrar-a", ORG).getStatusCode(),
+                request(HttpMethod.POST,
+                        "/api/v1/patient-identity/accounts/" + subject + "/access",
+                        "{\"chartId\":\"" + CHART + "\"}", "registrar-a", ORG).getStatusCode(),
                 "reception must not read another account's verified access");
         assertEquals(HttpStatus.FORBIDDEN,
                 enroll(uniqueSubject("iam05-nostaff"), ORG, "unknown-staff").getStatusCode(),
