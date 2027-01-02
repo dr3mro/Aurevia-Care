@@ -1,5 +1,4 @@
-- [-] INTERFACE-HEALTH-LIVE · Real turnaround and partner-health data for the lab and partner boards
-  - agent: swarm-2
+- [ ] INTERFACE-HEALTH-LIVE · Real turnaround and partner-health data for the lab and partner boards
   - attempts: 2
   - priority: normal
   - requirements: OPS-05, LAB-01, ADM-02
